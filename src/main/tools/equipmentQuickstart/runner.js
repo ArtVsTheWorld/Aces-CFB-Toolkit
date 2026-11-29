@@ -8,7 +8,7 @@ import {isOriginalEaPlayer,originalEaProtectionAudit} from '../../services/origi
 import {quickstartPlayerKey,equipmentDynastyId} from '../../services/quickstartMemory.js';
 import {saveFingerprint,takePlan} from '../jersey/planStore.js';
 import {normalizeEquipmentOptions} from '../equipment/runner.js';
-import {collectEquipmentDonors,patchFreshmanEquipment,randomizerLowestEntries} from '../equipment/core/patcher.js';
+import {collectEquipmentDonors,patchFreshmanEquipment,randomizerLowestEntries,mulberry32} from '../equipment/core/patcher.js';
 import {applyGlobalEquipmentFixes,omitUnwornLowestCoverage} from '../equipment/core/globalFixes.js';
 import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan} from '../equipment/shared.js';
 import {equipmentPreviewChanges,summarizeVisualChanges,limitEquipmentPreview} from '../equipment/preview.js';
@@ -21,7 +21,7 @@ import {applyQuickstartSleeveStyling} from './sleeveStyling.js';
 import {quickstartVisorFits,simplifyQuickstartAccessories} from './accessoryStyling.js';
 import {applyQuickstartQbGloves,capQuickstartQbGloves} from './qbGloves.js';
 import {limitQuickstartHangingMouthpieces} from './mouthpieces.js';
-import {createVisualDraft,finalizeVisualDraft,allowAcceptedLowestMidriffs,sortVisualAssignments,retainRandomizerResults,retainPatcherResults} from '../equipment/visualDraft.js';
+import {createVisualDraft,finalizeVisualDraft,finalizeRandomizedVisualDraft,allowAcceptedLowestMidriffs,sortVisualAssignments,retainRandomizerResults,retainPatcherResults} from '../equipment/visualDraft.js';
 import {loadEquipmentSettingsTables} from '../equipment/shared.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
 import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equipment/core/mouthpieceSettings.js';
@@ -93,7 +93,7 @@ async function preview(context){
   const limitHanging=()=>limitQuickstartHangingMouthpieces({players:loaded.players.records,visuals:loaded.visuals.records,
     visualsTableId:loaded.visuals.header.tableId,changes:randomized.changes,rosterRows:s.roster,originalVisuals:before,seed,settings});
   let hangingMouthpiecePopulation=limitHanging();
-  const storage=progressRange(82,94,()=>finalizeVisualDraft(draft));
+  const storage=progressRange(82,94,()=>finalizeRandomizedVisualDraft(draft,randomized.changes,settings.randomizer,mulberry32(seed^0x484f4f44)));
   retainRandomizerResults(randomized,storage.skippedRows);
   if(storage.skippedRows.size){
     // Skipped QBs retain their original gloves and consume the existing-player

@@ -11,7 +11,7 @@ import { mulberry32, preferLowestCompressionTee } from "./patcher.js";
 import { enforceArmSleeveCompatibility, enforceMouthpieceCompatibility, equippedMask } from "./compatibility.js";
 import { applyUnlockedTattooPlan, buildUnlockedTattooPopulationPlan, clearPlayerTattoos, repairUnlockedTattooLoadout, UNLOCKED_TATTOO_ELIGIBLE_POSITIONS } from "./tattoos.js";
 import { buildHelmetBalancePlan, canUseVicis, helmetFamily, VICIS_HELMET } from "./helmetBalance.js";
-import { conflictingFacemask, effectiveHelmetWeights, facemaskAllowedForPositions, helmetAllowed, helmetAllowedInMix, helmetModel, normalizeHelmetDistribution, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
+import { chooseFacemaskWithRareCages, conflictingFacemask, effectiveHelmetWeights, facemaskAllowedForPositions, facemaskPoolForPosition, facemaskPositionAllowed, helmetAllowed, helmetAllowedInMix, helmetModel, isCageFacemask, isDisabledFacemask, normalizeHelmetDistribution, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
 import { SPECTER_ITEMS, specterBaseHelmet, specterItem } from '../specterInventory.js';
 import { POSITION_GROUPS, UNDERSHIRT_ASSETS, normalizeUndershirtWeights, normalizeVisorFrequencies, positionGroup } from "./passSettings.js";
 import { normalizeFacemaskPools } from "./helmets.js";
@@ -136,10 +136,11 @@ export function rollApprovedHelmet(rng, allowVicis = false, position = "") {
 
 export function rollFacemask(helmet, position, rng) {
   const group = position === "QB" ? "qb" : /^(?:LOLB|MLB|ROLB|LB)$/.test(position) ? "lb" : "skill";
-  const normal = MASKS[specterBaseHelmet(helmet)]?.[group];
-  if (!normal) return rollCompatibleFacemask(helmet, position, rng);
-  const extra = helmetModel(helmet)?.observedMasks.filter(mask => !normal.some(([id])=>id===mask) && (!/Kicker/i.test(mask) || positionGroup(position)==='K/P')) ?? [];
-  return weightedChoice([...normal, ...extra.map(mask=>[mask,5])], rng);
+  const normal = MASKS[specterBaseHelmet(helmet)]?.[group]?.filter(([mask])=>!isDisabledFacemask(mask)&&!isCageFacemask(mask));
+  if (!normal?.length) return rollCompatibleFacemask(helmet, position, rng);
+  const extra = helmetModel(helmet)?.observedMasks.filter(mask => !isCageFacemask(mask)&&!normal.some(([id])=>id===mask) && (!/Kicker/i.test(mask) || positionGroup(position)==='K/P')) ?? [];
+  const cages=facemaskPoolForPosition(helmet,position).filter(isCageFacemask);
+  return chooseFacemaskWithRareCages(cages,rng,roll=>weightedChoice([...normal,...extra.map(mask=>[mask,5])],()=>roll));
 }
 
 export function rollRolledJerseyUndershirt(rng, colorMode = "weighted", bodyType = "", customWeights) {
@@ -565,7 +566,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     const maskNeedsFix = currentMasks.map((mask,index) => {
       const helmet = currentHelmets[index];
       if(!helmetFix || !helmetModel(helmet))return false;
-      return conflictingFacemask(mask,helmet) || Boolean(skillPlayers.length && (helmetDistribution || facemaskPools) && !facemaskAllowedForPositions(mask,helmet,linkedPositions,facemaskPools));
+      return conflictingFacemask(mask,helmet) || !facemaskPositionAllowed(mask,linkedPositions)
+        || Boolean(skillPlayers.length && (helmetDistribution || facemaskPools) && !facemaskAllowedForPositions(mask,helmet,linkedPositions,facemaskPools));
     });
     const plannedHelmet = helmetBalance?.plans.get(visualsRow);
     const replaceHelmet = skillPlayers.length && (plannedHelmet || invalidHelmet);
@@ -573,7 +575,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const position = players[0].position;
       const helmet = replaceHelmet ? plannedHelmet ?? (helmetDistribution ? rollCustomHelmet(helmetDistribution, linkedPositions, helmetRng)
         : rollApprovedHelmet(helmetRng, options.allowVicisZero2, players.every(player => canUseVicis(player.position)) ? position : "")) : null;
-      const roll = model => helmetDistribution || facemaskPools ? rollCompatibleFacemask(model, linkedPositions, helmetRng, facemaskPools) : rollFacemask(model, position, helmetRng);
+      const roll = model => helmetDistribution || facemaskPools || new Set(linkedPositions.map(positionGroup)).size>1
+        ? rollCompatibleFacemask(model, linkedPositions, helmetRng, facemaskPools) : rollFacemask(model, position, helmetRng);
       const replacementMask = helmet ? roll(helmet) : null;
       const oldHelmet = [...new Set(currentHelmets.filter(Boolean))].join(", ") || "None";
       const oldFacemask = [...new Set(currentMasks.filter(Boolean))].join(", ") || "None";

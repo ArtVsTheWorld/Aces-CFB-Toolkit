@@ -8,7 +8,7 @@
       {key:'eljax', name:'GameDay Gear', label:'Handwarmer Standard Logo'}
     ]
   }]);
-  const aceVersion='1.44';
+  const aceVersion='1.45';
   const dependencyMessage="Ace’s Equipment Additions requires CFB27 Unlocked 0.99+. Give Equipment Additions higher priority than Unlocked (and Real CFB Player Tattoos if you use it) in MMC.";
   const aceHelp=`Supports Ace’s Equipment Additions v${aceVersion}. ${dependencyMessage}`;
   const specterHelp='Supports Specter’s Helmets & Visors v1.13.4. Select this if you installed the mod. Some choices are still being checked in-game.';

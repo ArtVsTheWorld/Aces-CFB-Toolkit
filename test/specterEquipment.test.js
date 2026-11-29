@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {applyModdedRandomizerEquipment,patchFreshmanEquipment} from '../src/main/tools/equipment/core/patcher.js';
-import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
+import {applyGlobalEquipmentFixes,rollFacemask} from '../src/main/tools/equipment/core/globalFixes.js';
 import {normalizeModPools} from '../src/main/tools/equipment/core/modPools.js';
-import {facemaskFitsHelmet,helmetModelsFor,normalizeHelmetDistribution} from '../src/main/tools/equipment/core/helmets.js';
+import {facemaskFitsHelmet,facemaskPoolForPosition,facemaskPositionAllowed,isCageFacemask,isDisabledFacemask,helmetModelsFor,normalizeFacemaskPools,normalizeHelmetDistribution,rollCompatibleFacemask} from '../src/main/tools/equipment/core/helmets.js';
 import {mapperCatalog} from '../src/main/tools/equipmentMapper/catalog.js';
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 import {SPECTER_ITEMS} from '../src/main/tools/equipment/specterInventory.js';
 
-const stock='GearHelmet_Axiom', helmet='GearHelmet_AxiomShoc', mask='GearFaceMask_AxiomFullcage', visor='GearVisor_visormirror';
+const stock='GearHelmet_Axiom', helmet='GearHelmet_AxiomShoc', mask='GearFaceMask_AxiomRobotStraight', visor='GearVisor_visormirror';
 const e=(slotType,itemAssetName)=>({slotType,itemAssetName});
 const outfit=(head=stock,face=mask,shield)=>[{loadoutType:'PlayerOnField',loadoutElements:[e('HeadWear',head),e('FaceMask',face),...(shield?[e('Visor',shield)]:[])]}];
 const record=(row,Position='WR')=>({FirstName:'Test',LastName:String(row),Position,TeamIndex:1,SchoolYear:row?'Senior':'Freshman',OverallRating:80,CharacterVisuals:(0x140000+row).toString(2).padStart(32,'0')});
@@ -63,4 +63,38 @@ test('Improve Helmets repairs an incompatible mask without replacing an offensiv
   assert.equal(result.helmetPlayersChanged,1);
   assert.equal(asset(loadouts,'HeadWear'),helmet);
   assert.ok(facemaskFitsHelmet(asset(loadouts,'FaceMask'),helmet));
+});
+
+test('disabled Axiom masks are excluded from weighted rolls, inherited Specter pools, and saved presets',()=>{
+  const disabled=['GearFaceMask_Axiom2barsingle','GearFaceMask_Axiom3BarJagged','GearFaceMask_Axiom3BarLBJagged',
+    'GearFaceMask_Axiom3BarLBSingle','GearFaceMask_Axiom3BarSingle','GearFaceMask_AxiomVenom','GearFaceMask_AxiomCage'];
+  for(const model of [stock,helmet]){
+    assert.ok(disabled.every(id=>isDisabledFacemask(id)&&!facemaskFitsHelmet(id,model)));
+    const preset=normalizeFacemaskPools({global:{[model]:disabled}},true);
+    assert.ok(preset.global[model].length);
+    assert.ok(facemaskPoolForPosition(model,'LB',preset).every(id=>!isDisabledFacemask(id)));
+    for(let outcome=0;outcome<100;outcome++)assert.ok(!isDisabledFacemask(rollFacemask(model,'MLB',()=>outcome/100)));
+    const visuals=disabled.map(id=>visual(outfit(model,id)));
+    const result=applyGlobalEquipmentFixes(visuals.map((_,row)=>record(row,'MLB')),visuals,10,{usingSpecterMod:true,helmetFix:true,protectOriginalEaPlayers:false});
+    assert.equal(result.helmetPlayersChanged,disabled.length);
+    for(const row of visuals)assert.ok(!isDisabledFacemask(asset(JSON.parse(row.RawData).loadouts,'FaceMask')));
+  }
+  assert.ok(facemaskFitsHelmet('GearFaceMask_Axiom3BarLBJaggedDouble',stock));
+});
+
+test('cage masks require offensive linemen and share a 1% roll, even in an old cage-only preset',()=>{
+  for(const suffix of ['Grid','Snowflake','Spyder','Web'])assert.ok(isCageFacemask('GearFaceMask_Axiom'+suffix));
+  for(const [model,cage] of [[stock,'GearFaceMask_AxiomFullcage'],['GearHelmet_Speed_Flex','GearFaceMask_SpeedflexFullcage']]){
+    assert.ok(facemaskFitsHelmet(cage,model)&&isCageFacemask(cage));
+    assert.ok(!facemaskPositionAllowed(cage,['LT','WR']));
+    const preset=normalizeFacemaskPools({global:{[model]:[cage]}});
+    for(const position of ['WR','DT','K','C','RT']){
+      let count=0;
+      for(let trial=0;trial<1000;trial++) {
+        if(isCageFacemask(rollCompatibleFacemask(model,position,()=>trial/1000,preset)))count++;
+      }
+      assert.equal(count,position==='C'||position==='RT'?10:0,model+' '+position);
+    }
+    assert.equal(rollCompatibleFacemask(model,['RT','WR'],()=>0),facemaskPoolForPosition(model,'WR')[0]);
+  }
 });

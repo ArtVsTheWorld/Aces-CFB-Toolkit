@@ -43,7 +43,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.44.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
+  assert.match(EquipmentCollisions.aceHelp,/v1\.45.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -52,7 +52,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.44');
+  assert.equal(EquipmentCollisions.aceVersion,'1.45');
   assert.equal(ACE_ITEMS.length,98);
   assert.equal(library.items.filter(item => item.origin === 'ace' && item.copyable).length,102);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));

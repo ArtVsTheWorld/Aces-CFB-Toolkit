@@ -16,8 +16,9 @@ import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
 import {aceItem,ACE_PANTS_STRINGS} from '../aceInventory.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
-import {LOWEST_JERSEYS,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt} from './lowestJerseyFit.js';
-import {conflictingFacemask,facemaskFitsHelmet,helmetModel,rollCompatibleFacemask} from './helmets.js';
+import {LOWEST_JERSEYS,LOWEST_UNTUCKED,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt,isSleevelessHoodie,fitLowestLoadouts} from './lowestJerseyFit.js';
+import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from './lowestHoodies.js';
+import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,helmetModel,isCageFacemask,rollCompatibleFacemask} from './helmets.js';
 import {specterItem} from '../specterInventory.js';
 import {DEFAULT_VISOR_FREQUENCIES} from './passSettings.js';
 import {positionGroup} from '../../../../shared/positionGroups.js';
@@ -98,6 +99,16 @@ export function mulberry32(seed) {
 
 export function preferLowestCompressionTee(seed, playerRow) {
   return mulberry32(seed ^ 0x54454520 ^ playerRow)() < .2;
+}
+
+function restoreUniformSlots(elements, original, slots) {
+  for(const slot of slots){
+    const at=elements.findIndex(element=>element.slotType===slot);
+    const previous=original.find(element=>element.slotType===slot);
+    if(at!==-1&&previous)elements[at]=structuredClone(previous);
+    else if(at!==-1)elements.splice(at,1);
+    else if(previous)elements.push(structuredClone(previous));
+  }
 }
 
 export function normalizeMouthpieceColor(assetName, color) {
@@ -312,25 +323,38 @@ function rollSharedEquipment(loadouts,target,rng,baseChance,state,options,origin
   return changes;
 }
 
-function rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results){
+function rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results,alternate){
   if(!options.usingUnlockedMod)return;
   const definitions=modPoolDefinitions();
   for (const [origin, id, label] of [['ace','jerseys','Ultra Tight Sleeves'], ['unlocked','lowestJerseys','Lowest rolled jersey']]) {
     if (!results[origin] || state.added.some(slots => slots.has('OuterShirt'))) continue;
     const category=definitions[origin].find(entry=>entry.id===id);
-    const config=options.modPools?.[origin], slots=['OuterShirt'];
-    const item=rollConfiguredItem(configuredModItems(category.items,config,id), item=>{
+    const config=options.modPools?.[origin], slots=['OuterShirt'], choice=config?.[id];
+    const rate=modCategoryChance(config,id,origin==='unlocked'&&chance===0?0:category.defaultChance/100);
+    const pool=configuredModItems(category.items,config,id);
+    const fitOptions=alternate?{...options,allowLowestHoodie:true}:options;
+    const fitItem=(item,policy)=>{
+      const fits=fitLowestLoadouts(loadouts,item.itemName,policy);
+      if(!fits)return null;
       const planned=loadouts.map(outfit=>({...outfit,loadoutElements:[...outfit.loadoutElements]}));
-      for(const {loadoutElements} of planned){
-        const fit=lowestJerseyFit(loadoutElements,item.itemName,options);
-        if(!fit)return false;
-        putLowestUndershirt(loadoutElements,fit);
+      for(const fit of fits)putLowestUndershirt(planned[fit.index].loadoutElements,fit);
+      return canGenerateEquipment(planned,item,slots,target.position,policy)?fits:null;
+    };
+    const item=rollConfiguredItem(pool,item=>fitItem(item,fitOptions),lowestJerseyRng,rate,choice);
+    if(!item){
+      if(alternate && (rate>0 || choice?.rollGroups?.some(group=>group.chance>0))){
+        const spares=pool.filter(item=>(!choice?.rollGroups||choice.rollGroups.some(group=>group.chance>0&&group.items.includes(item.itemName)))&&fitItem(item,options));
+        if(spares.length)alternate.spare=choose(spares,alternate.rng).itemName;
       }
-      return canGenerateEquipment(planned,item,slots,target.position,options);
-    },lowestJerseyRng,modCategoryChance(config,id,origin==='unlocked'&&chance===0?0:category.defaultChance/100),config?.[id]);
-    if(!item)continue;
+      continue;
+    }
+    const fits=fitItem(item,fitOptions);
+    if(alternate && fits.some(fit=>isSleevelessHoodie(fit.shirt))){
+      alternate.request=item.itemName;
+      continue;
+    }
     loadouts.forEach(({loadoutElements},index)=>{
-      const fit=lowestJerseyFit(loadoutElements,item.itemName,options);
+      const fit=fits[index];
       putLowestUndershirt(loadoutElements,fit);
       lowestFits.push({index,jersey:item.itemName,bare:fit.bare,addedCompressionTee:fit.addedCompressionTee});
       if(fit.original!==fit.shirt)state.added[index].delete('InnerShirt');
@@ -339,7 +363,7 @@ function rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,
   }
 }
 
-export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,options={},lowestJerseyRng=rng,lowestFits=[]){
+export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,options={},lowestJerseyRng=rng,lowestFits=[],alternate){
   state??=createGeneratedEquipmentState(loadouts);
   const fitOptions={...options,deferSharedPoolRolls:true};
   const providers=[
@@ -358,7 +382,7 @@ export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,
     results=resolveModPoolRolls(loadouts,candidates,rng,state,target.position);
   }
   if(options.usingSpecterMod) results.specter=applySpecterEquipment(loadouts,target,rng,state,options);
-  rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results);
+  rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results,alternate);
   return Object.fromEntries(Object.entries(results).map(([origin,changes])=>[origin,[...finalGeneratedChanges(loadouts,shared[origin]??[],state.options),...changes]]));
 }
 
@@ -662,11 +686,12 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
       ? createGeneratedEquipmentState(targetVisuals.loadouts) : null;
     const lowestFits=[];
     const lowestOptions=options.usingAceEquipmentMod?{...options,preferLowestCompressionTee:preferLowestCompressionTee(seed,target.row)}:options;
-    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits);
+    const alternate=usingUnlockedMod&&!options.usingAceEquipmentMod?{rng:mulberry32(seed^0x484f4f44^target.row)}:undefined;
+    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,alternate);
     if(kickerJerseyPool){
       pools.unlocked=[];
       generated.options=lowestOptions;
-      rollLowestJerseys(targetVisuals.loadouts,target,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,pools);
+      rollLowestJerseys(targetVisuals.loadouts,target,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,pools,alternate);
     }
     let vanillaChanges=pools.vanilla??[],unlockedChanges=pools.unlocked??[],rawChanges=pools.raw??[],equipmentTruckChanges=pools.eljax??[],aceChanges=pools.ace??[];
     const noDrip = (!donorOnly||options.allowDonorOnlyNoDrip===true)&&noDripProfile && rng() < noDripChanceForPosition(target.position, options.noDripPercentages);
@@ -675,21 +700,34 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
 
     targetVisuals.loadouts.forEach(loadout => { sleeveCompatibilityCorrections += enforceArmSleeveCompatibility(loadout.loadoutElements, compatibilityOptions).length; });
     const generatedCorrections = enforceGeneratedEquipmentCompatibility(targetVisuals.loadouts, generated, target.position);
-    for(const loadout of targetVisuals.loadouts){
+    for(const [index,loadout] of targetVisuals.loadouts.entries()){
       const elements=loadout.loadoutElements,helmet=elements.find(element=>slotOf(element)==='HeadWear')?.itemAssetName;
       const mask=elements.find(element=>slotOf(element)==='FaceMask')?.itemAssetName;
-      if(!conflictingFacemask(mask,helmet))continue;
+      const cagePositionFit=facemaskPositionAllowed(mask,[target.position]);
+      const newCage=isCageFacemask(mask)&&mask!==uniformItem(originalLoadouts[index]?.loadoutElements??[],'FaceMask');
+      if((!conflictingFacemask(mask,helmet)&&cagePositionFit&&!newCage)||!helmetModel(helmet))continue;
       const replacement=rollCompatibleFacemask(helmet,target.position,helmetRng);
+      if(replacement===mask)continue;
       setSlot(elements,'FaceMask',replacement);
-      generatedCorrections.push({slot:'FaceMask',oldItem:mask,newItem:replacement,reason:'Facemask must match the helmet family'});
+      generatedCorrections.push({slot:'FaceMask',oldItem:mask,newItem:replacement,
+        reason:!cagePositionFit?'Cage masks are limited to offensive linemen':newCage?'Cage masks are rare on offensive linemen':'Facemask must be enabled and match the helmet family'});
     }
     enforceRandomizerPositionRestrictions(targetVisuals.loadouts, target.position, sf(record,'PLYR_HANDEDNESS'));
-    if(usingUnlockedMod&&!donorOnly)targetVisuals.loadouts.forEach(({loadoutElements:elements},index)=>{
+    if(usingUnlockedMod)targetVisuals.loadouts.forEach(({loadoutElements:elements},index)=>{
       const jersey=uniformItem(elements,'OuterShirt');
-      if(!LOWEST_JERSEYS.has(jersey)||lowestFits.some(fit=>fit.index===index&&fit.jersey===jersey)
-        ||uniformItem(originalLoadouts[index]?.loadoutElements??[],'OuterShirt')===jersey)return;
+      const original=originalLoadouts[index]?.loadoutElements??[];
+      if(!LOWEST_JERSEYS.has(jersey)||lowestFits.some(fit=>fit.index===index&&fit.jersey===jersey))return;
+      const oldJersey=uniformItem(original,'OuterShirt'), shirt=uniformItem(elements,'InnerShirt');
+      if(oldJersey===jersey){
+        if(jersey===LOWEST_UNTUCKED&&isSleevelessHoodie(shirt)&&!isSleevelessHoodie(uniformItem(original,'InnerShirt')))
+          restoreUniformSlots(elements,original,['InnerShirt']);
+        return;
+      }
       const fit=lowestJerseyFit(elements,jersey,lowestOptions);
-      if(!fit)return;
+      if(!fit || isSleevelessHoodie(fit.shirt)&&(jersey===LOWEST_UNTUCKED||!options.usingAceEquipmentMod)){
+        restoreUniformSlots(elements,original,['OuterShirt','InnerShirt']);
+        return;
+      }
       putLowestUndershirt(elements,fit);
       lowestFits.push({index,jersey,bare:fit.bare,addedCompressionTee:fit.addedCompressionTee});
     });
@@ -711,8 +749,19 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     if (apply) targetVisuals.visual.RawData = newRawData;
     changes.push({ fallbackNotes: [...(!explicit&&!ownPositionCandidates.length ? ["Used position-family donors because no eligible same-position donor was available."] : []), ...(crossPositions.length && !crossEligible ? [explicit?"Other selected sources unavailable; used allowed own-position donors.":"Cross-position sources unavailable; used the normal donor pool."] : []), ...(usedDonors.some(donor => donor.bodyType !== target.bodyType) ? ["Kept body-dependent gear where donor and receiver builds differ."] : [])], target, donor: donorUses[0].donor, donorUses, mixed, crossPositionMixed, isFcs, visualsRow: targetVisuals.ref.row, newRawData, ...(accessoryColors?.color?{accessoryColors}:{}), brandAssignments: branded.audits, brandCorrections, facePaint, ...(generatedCorrections.length ? { generatedCorrections } : {}), ...(options.usingVanillaPool ? { vanillaChanges } : {}), ...(usingUnlockedMod ? { unlockedChanges } : {}), ...(options.usingRawAccessoriesMod ? { rawChanges } : {}), ...(options.usingEquipmentTruckMod ? { equipmentTruckChanges } : {}), ...(options.usingAceEquipmentMod ? {aceChanges} : {}), ...(options.usingSpecterMod ? {specterChanges:finalGeneratedChanges(targetVisuals.loadouts,pools.specter??[],generated?.options)} : {}), ...(noDripProfile ? { noDrip, noDripChanges } : {}) });
     if (lowestFits.length) changes.at(-1).lowestFits = lowestFits;
+    if(alternate?.request||alternate?.spare)changes.at(-1).lowestAlternate={request:alternate.request,spare:alternate.spare};
+    if(alternate&&(lowestFits.length||alternate.request||alternate.spare)
+      &&originalLoadouts.some(({loadoutElements})=>LOWEST_JERSEYS.has(uniformItem(loadoutElements,'OuterShirt'))))changes.at(-1).previouslyWoreLowest=true;
   });
   if(!options.deferLowestMidriff) {
+    if(usingUnlockedMod&&!options.usingAceEquipmentMod){
+      const plan=makeLowestHoodiePlan(changes,change=>change.newRawData,options,mulberry32(seed^0x484f4f44));
+      for(const promotion of [...plan.regular.values(),...Array.from(plan.hoodies.values()).slice(0,lowestHoodieAllowance(plan.covered.size))]){
+        applyLowestPromotion(promotion);
+        promotion.change.newRawData=promotion.raw;
+        if(apply)visualsRecords[promotion.change.visualsRow].RawData=promotion.raw;
+      }
+    }
     const byRow = new Map(changes.filter(change=>change.lowestFits).map(change=>[change.visualsRow,change]));
     allowRareMidriffs(randomizerLowestEntries(changes), {
       read:row=>byRow.get(row).newRawData,

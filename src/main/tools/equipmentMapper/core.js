@@ -9,7 +9,7 @@ import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelCo
 import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
 import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
-import {conflictingFacemask} from '../equipment/core/helmets.js';
+import {conflictingFacemask,facemaskPositionAllowed,isDisabledFacemask} from '../equipment/core/helmets.js';
 const clone=value=>structuredClone(value);
 const active=asset=>asset&&!/(?:^|_)none$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot)=>elements.find(item=>item?.slotType===slot);
@@ -25,8 +25,11 @@ function compatible(elements,changedSlots,player,originalElements,options={}){
     const item=equipmentItem(element.itemAssetName,options);
     if(item&&!item.slots.includes(slot.replace(/Override$/,'')))return {blocking:true,reason:`${equipmentDisplayName(element.itemAssetName,options)} does not fit ${slot}.`};
   }
-  if(changedSlots.some(slot=>slot==='HeadWear'||slot==='FaceMask')&&conflictingFacemask(get('FaceMask'),get('HeadWear'))){
-    return {blocking:true,reason:`${equipmentDisplayName(get('FaceMask'),options)} does not fit ${equipmentDisplayName(get('HeadWear'),options)}. Choose a matching helmet and facemask.`};
+  if(changedSlots.some(slot=>slot==='HeadWear'||slot==='FaceMask')){
+    const mask=get('FaceMask'), helmet=get('HeadWear');
+    if(isDisabledFacemask(mask))return {blocking:true,reason:'This Axiom facemask is disabled. Choose a different facemask.'};
+    if(!facemaskPositionAllowed(mask,[player.position]))return {blocking:true,reason:'Cage facemasks can only be assigned to offensive linemen.'};
+    if(conflictingFacemask(mask,helmet))return {blocking:true,reason:`${equipmentDisplayName(mask,options)} does not fit ${equipmentDisplayName(helmet,options)}. Choose a matching helmet and facemask.`};
   }
   for(const slot of changedSlots){
     const element=itemAt(elements,slot);if(!element)continue;

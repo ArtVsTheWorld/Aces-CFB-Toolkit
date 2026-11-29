@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { POSITION_GROUPS, positionGroup } from '../src/shared/positionGroups.js';
-import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeHelmetDistribution, normalizeFacemaskPools, rollCompatibleFacemask, facemaskFitsHelmet } from '../src/main/tools/equipment/core/helmets.js';
+import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeHelmetDistribution, normalizeFacemaskPools, rollCompatibleFacemask, facemaskFitsHelmet, isCageFacemask, isDisabledFacemask } from '../src/main/tools/equipment/core/helmets.js';
 import { normalizeEquipmentOptions } from '../src/main/tools/equipment/runner.js';
 import { applyGlobalEquipmentFixes, rollRolledJerseyUndershirt } from '../src/main/tools/equipment/core/globalFixes.js';
 import { DEFAULT_VISOR_FREQUENCIES, DEFAULT_UNDERSHIRT_WEIGHTS, UNDERSHIRT_ASSETS, normalizeUndershirtWeights, normalizeVisorFrequencies } from '../src/main/tools/equipment/core/passSettings.js';
@@ -56,7 +56,10 @@ test('all masks stay in compatible pools, with the observed same-family masks in
     assert.deepEqual(defaults[model.id],model.defaultMasks);
     for (const mask of model.masks) for (const position of POSITION_GROUPS) {
       const pool=normalizeFacemaskPools({[model.id]:[mask]});
-      assert.equal(rollCompatibleFacemask(model.id,position,()=>.8,pool),mask);
+      const cage=isCageFacemask(mask);
+      const rolled=rollCompatibleFacemask(model.id,position,()=>cage?0:.8,pool);
+      if(cage&&position!=='OL')assert.ok(facemaskFitsHelmet(rolled,model.id)&&!isCageFacemask(rolled));
+      else assert.equal(rolled,mask);
       assert.ok(facemaskFitsHelmet(mask,model.id));
     }
     assert.ok(model.observedMasks.every(mask=>model.defaultMasks.includes(mask)));
@@ -64,7 +67,7 @@ test('all masks stay in compatible pools, with the observed same-family masks in
   }
   assert.throws(()=>normalizeFacemaskPools({GearHelmet_Speed_Flex:['GearFaceMask_F72Bar']}),/compatible/);
   assert.throws(()=>normalizeFacemaskPools({GearHelmet_Speed_Flex:[]}),/at least one/);
-  const model=HELMET_MODELS.find(m=>m.id==='GearHelmet_Speed_Flex'), chosen=model.masks.at(-1), current=model.masks.find(m=>m!==chosen);
+  const model=HELMET_MODELS.find(m=>m.id==='GearHelmet_Speed_Flex'), chosen=model.masks.filter(mask=>!isCageFacemask(mask)).at(-1), current=model.masks.find(m=>m!==chosen);
   const visuals=[visual([item('HeadWear',model.id),item('FaceMask',current),item('LeftShoe','Keep')])];
   const result=applyGlobalEquipmentFixes([player(0,'LT')],visuals,10,{helmetFix:true,helmetDistribution:{mode:'custom',global:all(model.id),positions:{}},facemaskPools:{[model.id]:[chosen]},seed:190});
   assert.equal(result.helmetChanges.length,1); assert.ok(visuals[0].RawData.includes(chosen)); assert.ok(visuals[0].RawData.includes('Keep'));
@@ -129,5 +132,5 @@ test("large CSV reports use bounded writes and preserve every quoted row", t => 
 test("new live-sourced optional masks never enter default selections or implicit rolls", () => {
   const inventory=JSON.parse(fs.readFileSync(new URL("../src/main/tools/equipment/equipmentLiveFacemasks.json",import.meta.url),"utf8"));
   assert.equal(inventory.items.length,20);
-  for(const item of inventory.items) { const models=HELMET_MODELS.filter(model=>model.masks.includes(item.itemName)); assert.ok(models.length); for(const model of models) { assert.ok(!model.defaultMasks.includes(item.itemName)); for(let i=0;i<=100;i++) assert.notEqual(rollCompatibleFacemask(model.id,"WR",()=>i/100),item.itemName); } }
+  for(const item of inventory.items) { const models=HELMET_MODELS.filter(model=>model.masks.includes(item.itemName)); assert.equal(models.length>0,!isDisabledFacemask(item.itemName)); for(const model of models) { assert.ok(!model.defaultMasks.includes(item.itemName)); for(let i=0;i<=100;i++) assert.notEqual(rollCompatibleFacemask(model.id,"WR",()=>i/100),item.itemName); } }
 });

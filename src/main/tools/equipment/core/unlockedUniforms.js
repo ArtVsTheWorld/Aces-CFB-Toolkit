@@ -2,7 +2,7 @@ import { POSITION_GROUPS, positionGroup } from "../../../../shared/positionGroup
 import { selectFrequencyCandidates, shuffledFrequencyCandidates } from './frequency.js';
 import { ABOVE_KNEE_PANTS, CUTOFF_PANTS, ACE_MID_LENGTH_CUTOFF, isCutoffPants, isMidLengthCutoffPosition, STANDARD_PANTS, LOWER_JERSEY_REPLACEMENTS, CUTOFF_JERSEYS, cutoffPantsConflict, uniformItem, removeCutoffTowels, removeCutoffKneeBraces, stockSleevelessConflict } from "./uniformCompatibility.js";
 import { relaxedTeeJerseyConflict, RELAXED_TEE_REPLACEMENTS } from "./compatibility.js";
-import {LOWEST_JERSEYS, hasNoUndershirt, lowestJerseyFit, putLowestUndershirt} from './lowestJerseyFit.js';
+import {LOWEST_JERSEYS, LOWEST_UNTUCKED, hasNoUndershirt, isSleevelessHoodie, lowestJerseyFit, putLowestUndershirt} from './lowestJerseyFit.js';
 export { LOWEST_JERSEYS } from './lowestJerseyFit.js';
 
 export const DEFAULT_LOWER_JERSEY_CAPS = Object.freeze(Object.fromEntries(POSITION_GROUPS.map(group => [group, ["OL", "DT"].includes(group) ? 0 : 100])));
@@ -42,6 +42,7 @@ function adjustCutoffOutfit(elements, fallbackJersey) {
   let jersey=CUTOFF_JERSEYS.has(oldJersey)?oldJersey:fallbackJersey;
   const shirt=hasNoUndershirt(oldShirt)?sleevelessShirt:
     relaxedTeeJerseyConflict(oldShirt,jersey)?RELAXED_TEE_REPLACEMENTS[oldShirt]:oldShirt;
+  if(jersey===LOWEST_UNTUCKED && jersey!==oldJersey && isSleevelessHoodie(shirt))jersey='Gear_JerseyStyle_RolledLow';
   if(stockSleevelessConflict(shirt,jersey))jersey='Gear_JerseyStyle_RolledLow';
   if(jersey!==oldJersey)set('OuterShirt',jersey);
   if(shirt!==oldShirt)set('InnerShirt',shirt);

@@ -7,7 +7,7 @@ import { buildCsvReport } from "../src/main/tools/forceWin/core/logger.js";
 import { createRandom } from "../src/main/tools/forceWin/core/probabilityEngine.js";
 import { customModelPresets } from "../src/main/tools/forceWin/core/modelProfiles.js";
 import { parseCsv } from "../src/main/services/reportAudit.js";
-import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeFacemaskPools, facemaskPoolForPosition, facemaskAllowedForPositions, rollCompatibleFacemask } from "../src/main/tools/equipment/core/helmets.js";
+import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeFacemaskPools, facemaskPoolForPosition, facemaskAllowedForPositions, facemaskPositionAllowed, rollCompatibleFacemask } from "../src/main/tools/equipment/core/helmets.js";
 import { applyGlobalEquipmentFixes } from "../src/main/tools/equipment/core/globalFixes.js";
 import { normalizeEquipmentOptions } from "../src/main/tools/equipment/runner.js";
 
@@ -93,7 +93,7 @@ test("position facemask pools inherit per helmet and preserve legacy global pool
   assert.deepEqual(facemaskPoolForPosition(model.id, "WILL", pools), [maskB]);
   assert.deepEqual(facemaskPoolForPosition(model.id, "WR", pools), [maskA]);
   const axiom = HELMET_MODELS.find(model => model.id === "GearHelmet_Axiom");
-  assert.deepEqual(facemaskPoolForPosition(axiom.id, "QB", pools), axiom.defaultMasks);
+  assert.deepEqual(facemaskPoolForPosition(axiom.id, "QB", pools), axiom.defaultMasks.filter(mask=>facemaskPositionAllowed(mask,["QB"])));
   assert.deepEqual(normalizeFacemaskPools(pools), pools);
   assert.deepEqual(normalizeEquipmentOptions({ helmetFix: true, facemaskPools: pools }, false).facemaskPools, pools);
 });

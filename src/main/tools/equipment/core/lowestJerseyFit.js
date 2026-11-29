@@ -6,6 +6,8 @@ import { shuffledFrequencyCandidates } from './frequency.js';
 
 export const LOWEST_JERSEYS = new Set([...STANDARD_LOWEST_JERSEYS, ACE_ULTRA_TIGHT_SLEEVES]);
 export { hasNoUndershirt } from './uniformCompatibility.js';
+export const LOWEST_UNTUCKED = 'Gear_JerseyStyle_RolledLowest_Untucked';
+export const isSleevelessHoodie = asset => /hoodie/i.test(asset ?? '');
 const whiteCompressionTee = 'G_CompressionT_Crew_ShortSleeve_Basic_WHI';
 const whiteBaseLayer = 'Gear_Undershirt_Ace_Compression_White';
 const fieldOutfits = parsed => parsed.loadouts.filter(outfit => outfit.loadoutType === 'PlayerOnField' && Array.isArray(outfit.loadoutElements));
@@ -13,6 +15,9 @@ const fieldOutfits = parsed => parsed.loadouts.filter(outfit => outfit.loadoutTy
 export function lowestJerseyFit(elements, jersey, options = {}) {
   if (!options.usingAceEquipmentMod && isCutoffPants(uniformItem(elements, 'OuterPants')) && !CUTOFF_JERSEYS.has(jersey)) return null;
   const original = uniformItem(elements, 'InnerShirt');
+  const alreadyWorn = jersey === uniformItem(elements, 'OuterShirt');
+  if (!alreadyWorn && isSleevelessHoodie(original)
+    && (jersey === LOWEST_UNTUCKED || !options.usingAceEquipmentMod && !options.allowLowestHoodie)) return null;
   const bare = hasNoUndershirt(original);
   let shirt = original;
   let addedCompressionTee = false;
@@ -30,9 +35,21 @@ export function lowestJerseyFit(elements, jersey, options = {}) {
     const teeFits = ['LeftArmWear', 'RightArmWear'].every(slot => !sleeveUndershirtConflict(uniformItem(elements, slot), whiteCompressionTee, options));
     addedCompressionTee = options.usingAceEquipmentMod === true && options.preferLowestCompressionTee === true && teeFits;
     if (options.usingAceEquipmentMod) shirt = addedCompressionTee ? whiteCompressionTee : whiteBaseLayer;
-    else shirt = teeFits ? whiteCompressionTee : UNLOCKED_ROLLED_HOODIE;
+    else if (teeFits) shirt = whiteCompressionTee;
+    else if (options.allowLowestHoodie && jersey !== LOWEST_UNTUCKED) shirt = UNLOCKED_ROLLED_HOODIE;
+    else return null;
   }
   return { original, shirt, bare, addedCompressionTee };
+}
+
+export function fitLowestLoadouts(loadouts, jersey, options) {
+  const fits = [];
+  for (const [index,{loadoutElements:elements}] of loadouts.entries()) {
+    const fit = lowestJerseyFit(elements,jersey,options);
+    if (!fit) return null;
+    fits.push({...fit,index,jersey});
+  }
+  return fits;
 }
 
 export function putLowestUndershirt(elements, fit) {

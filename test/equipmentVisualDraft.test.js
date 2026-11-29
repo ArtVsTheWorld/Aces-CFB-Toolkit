@@ -9,17 +9,30 @@ import {mapperLibrary,buildMapperPreview} from '../src/main/tools/equipmentMappe
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 
 const zero='0'.repeat(32),raw=extra=>JSON.stringify({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[]}],...extra});
-function nativeMock(){
-  const capacity=256,n=4,codec={setUnformattedValueFromFormatted(value){const bytes=Buffer.from(value),frame=Buffer.alloc(bytes.length+2);frame.writeUInt16LE(bytes.length);bytes.copy(frame,2);return frame;},getFormattedValueFromUnformatted(bytes){return bytes.subarray(2,bytes.readUInt16LE()+2).toString();}};
+function nativeMock(n=4){
+  const capacity=256,codec={setUnformattedValueFromFormatted(value){const bytes=Buffer.from(value),frame=Buffer.alloc(bytes.length+2);frame.writeUInt16LE(bytes.length);bytes.copy(frame,2);return frame;},getFormattedValueFromUnformatted(bytes){return bytes.subarray(2,bytes.readUInt16LE()+2).toString();}};
   class Field{get index(){return this.offset;}get value(){return this._value;}set value(value){this._value=value;}}
-  const table={header:{tableId:10,recordCapacity:n,data1RecordCount:n,table3StartIndex:0,table3Length:n*capacity,tableTotalLength:n*capacity,nextRecordToUse:3},offsetTable:[{type:'binaryblob'}],data:Buffer.alloc(n*capacity),records:[],strategy:{}};
+  const table={header:{tableId:10,recordCapacity:n,data1RecordCount:n,table3StartIndex:0,table3Length:n*capacity,tableTotalLength:n*capacity,nextRecordToUse:n-1},offsetTable:[{type:'binaryblob'}],data:Buffer.alloc(n*capacity),records:[],strategy:{}};
   table.records=Array.from({length:n},(_,index)=>{
     const field=new Field();Object.assign(field,{offset:index*capacity,maxLength:capacity-2,strategy:codec,strategyContext:{},_value:raw(),unformattedValue:codec.setUnformattedValueFromFormatted(raw())});
-    const record={index,parent:table,isEmpty:index===3,data:Buffer.alloc(4),getFieldByKey:()=>({thirdTableField:field}),empty(){this.isEmpty=true;this.data.writeUInt32BE(table.header.nextRecordToUse);table.header.nextRecordToUse=index;}};
+    const record={index,parent:table,isEmpty:index===n-1,data:Buffer.alloc(4),getFieldByKey:()=>({thirdTableField:field}),empty(){this.isEmpty=true;this.data.writeUInt32BE(table.header.nextRecordToUse);table.header.nextRecordToUse=index;}};
     let overflow=zero;Object.defineProperty(record,'Overflow',{get:()=>overflow,set(value){if(this.isEmpty){this.isEmpty=false;table.header.nextRecordToUse=this.data.readUInt32BE();}overflow=value;}});
     Object.defineProperty(record,'RawData',{get:()=>field.value,set(value){record.nativeCache=value;field.value=value;}});record.data.writeUInt32BE(n);field.unformattedValue.copy(table.data,index*capacity);return record;
-  });installVisualStorage(table,new Set([0,1,2]));return table;
+  });installVisualStorage(table,new Set(Array.from({length:n-1},(_,row)=>row)));return table;
 }
+test('Lowest hoodie slots count accepted covered outfits and fall back to the normal draft when storage skips a player',()=>{
+  for(const storageSkip of [false,true]){
+    const table=nativeMock(51),draft=createVisualDraft(table);
+    for(let row=0;row<49;row++)draft.table.records[row].RawData=raw({marker:'covered',...(storageSkip&&row===0?{payload:'x'.repeat(1100)}:{})});
+    draft.table.records[49].RawData=raw({marker:'regular draft'});
+    const change={unlockedChanges:[]}, hoodie={raw:raw({marker:'hooded draft'}),change,fits:[],addition:{newItem:'Lowest'}};
+    const result=finalizeVisualDraft(draft,{regular:new Map(),covered:new Set(Array.from({length:49},(_,row)=>row)),hoodies:new Map([[49,hoodie]])});
+    assert.equal(result.skippedRows.has(0),storageSkip);
+    assert.equal(JSON.parse(table.records[49].RawData).marker,storageSkip?'regular draft':'hooded draft');
+    assert.equal(change.unlockedChanges.length,storageSkip?0:1);
+    assert.equal(result.assignments.at(-1).row,49);
+  }
+});
 test('a storage-full preview skips the entire player without invoking a failed setter or blocking fitting players',()=>{
   const table=nativeMock(),before=table.records.map(record=>record.RawData),draft=createVisualDraft(table);
   draft.table.records[0].RawData=raw({marker:'too large',payload:'x'.repeat(1100)});

@@ -63,8 +63,31 @@ const sharedFacemaskFamilies = [
   ['GearHelmet_SchuttF7', 'GearHelmet_SchuttF7Pro'],
   ['GearHelmet_VicisZero2', 'GearHelmet_VicisZero2Trench']
 ];
+const disabledFacemasks = new Set([
+  "GearFaceMask_Axiom2barsingle",
+  "GearFaceMask_Axiom3BarJagged",
+  "GearFaceMask_Axiom3BarLBJagged",
+  "GearFaceMask_Axiom3BarLBSingle",
+  "GearFaceMask_Axiom3BarSingle",
+  "GearFaceMask_AxiomCage",
+  "GearFaceMask_AxiomVenom"
+]);
+export const isDisabledFacemask = mask => disabledFacemasks.has(mask);
+// The Axiom menu art shows these dense cage designs under names without "Cage".
+const axiomCageStyles = new Set(["GearFaceMask_AxiomGrid","GearFaceMask_AxiomSnowflake","GearFaceMask_AxiomSpyder","GearFaceMask_AxiomWeb"]);
+const cageMasks = new Set(EQUIPMENT_ITEMS.filter(item=>item.category==='Facemask'
+  && (/cage/i.test(item.displayName)||axiomCageStyles.has(item.itemName))).map(item=>item.itemName));
+export const isCageFacemask = mask => cageMasks.has(mask);
+export const facemaskPositionAllowed = (mask,positions) => !isCageFacemask(mask)||positions.every(position=>positionGroup(position)==='OL');
+const cageChance=.01;
+export function chooseFacemaskWithRareCages(cages,rng,chooseRegular) {
+  const roll=rng();
+  if(!cages.length)return chooseRegular(roll);
+  if(roll<cageChance)return cages[Math.min(cages.length-1,Math.floor(roll/cageChance*cages.length))];
+  return chooseRegular((roll-cageChance)/(1-cageChance));
+}
 const nativeMasks = new Map(definitions.map(([id, tag, pattern]) => [id, EQUIPMENT_ITEMS
-  .filter(mask => mask.category === 'Facemask' && mask.tags.includes(tag) && (!pattern || pattern.test(mask.itemName)))
+  .filter(mask => mask.category === 'Facemask' && !isDisabledFacemask(mask.itemName) && mask.tags.includes(tag) && (!pattern || pattern.test(mask.itemName)))
   .map(mask => mask.itemName)]));
 const nativeSiblings = id => sharedFacemaskFamilies.find(family => family.includes(id)) ?? [];
 const defaultRollMasks = new Map();
@@ -98,7 +121,7 @@ export function helmetAllowedInMix(configuration, id, position) {
   return helmetAllowed(id, key) && (configuration.positions[key] ?? configuration.global)[id] > 0;
 }
 export const facemaskFitsHelmet = (mask, helmet) => Boolean(byId.get(helmet)?.masks.includes(mask));
-export const conflictingFacemask = (mask, helmet) => Boolean(byId.has(helmet) && equipmentItem(mask)?.category === 'Facemask' && !facemaskFitsHelmet(mask, helmet));
+export const conflictingFacemask = (mask, helmet) => isDisabledFacemask(mask) || Boolean(byId.has(helmet) && equipmentItem(mask)?.category === 'Facemask' && !facemaskFitsHelmet(mask, helmet));
 export const DEFAULT_HELMET_WEIGHTS = Object.freeze(Object.fromEntries(HELMET_MODELS.map(model => [model.id, ({ GearHelmet_Speed_Flex: 70, GearHelmet_Axiom: 10, GearHelmet_SchuttF7: 10, GearHelmet_SchuttF7Pro: 10 })[model.id] ?? 0])));
 
 function normalizeWeights(input, label, usingSpecterMod) {
@@ -156,7 +179,7 @@ function normalizeMaskGroup(input, label, complete, usingSpecterMod) {
   return Object.fromEntries(helmetModelsFor(usingSpecterMod).filter(model => complete || Object.hasOwn(input, model.id)).map(model => {
     const pool = input[model.id] ?? model.defaultMasks;
     const prior = observedFacemasks[model.id] ?? [];
-    if (!Array.isArray(pool) || !pool.length || pool.some(mask => !model.masks.includes(mask) && !prior.includes(mask))) throw new Error(`${label} / ${model.label}: select at least one compatible facemask.`);
+    if (!Array.isArray(pool) || !pool.length || pool.some(mask => !model.masks.includes(mask) && !prior.includes(mask) && !isDisabledFacemask(mask))) throw new Error(`${label} / ${model.label}: select at least one compatible facemask.`);
     const valid = pool.filter(mask => model.masks.includes(mask));
     return [model.id, [...new Set(valid.length ? valid : model.defaultMasks)]];
   }));
@@ -181,18 +204,27 @@ export function facemaskPoolForPosition(helmet, position, selections = null) {
   const model = byId.get(helmet);
   if (!model) throw new Error(`No verified facemask pool for ${helmet}.`);
   const key = helmetPosition(position);
-  if (selections) return selections.positions?.[key]?.[helmet] ?? selections.global?.[helmet] ?? selections[helmet] ?? model.defaultMasks;
-  const available = defaultRollMasks.get(helmet);
+  if (selections) {
+    const selected=selections.positions?.[key]?.[helmet] ?? selections.global?.[helmet] ?? selections[helmet] ?? model.defaultMasks;
+    const enabled=selected.filter(mask=>!isDisabledFacemask(mask)&&facemaskPositionAllowed(mask,[key]));
+    return enabled.length ? enabled : facemaskPoolForPosition(helmet,key);
+  }
+  const available = defaultRollMasks.get(helmet).filter(mask=>facemaskPositionAllowed(mask,[key]));
   const filtered = available.filter(mask => key === "K/P" ? /Kicker/i.test(mask) : !/Kicker|Trench/i.test(mask));
   return filtered.length ? filtered : available;
 }
 export function facemaskAllowedForPositions(mask, helmet, positions, selections = null) {
-  return facemaskFitsHelmet(mask, helmet) && (!selections || positions.every(position => facemaskPoolForPosition(helmet, position, selections).includes(mask)));
+  return facemaskFitsHelmet(mask, helmet) && facemaskPositionAllowed(mask,positions)
+    && (!selections || positions.every(position => facemaskPoolForPosition(helmet, position, selections).includes(mask)));
 }
 export function rollCompatibleFacemask(helmet, position, rng, selections = null) {
   const positions = Array.isArray(position) ? position : [position];
   const pools = positions.map(value => facemaskPoolForPosition(helmet, value, selections));
   const pool = (pools[0] ?? []).filter(mask => pools.every(values => values.includes(mask)));
   if (!pool.length) throw new Error(`${byId.get(helmet)?.label ?? helmet}: no compatible facemask is allowed by every linked player's position group. Select an overlapping pool for those groups.`);
-  return pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+  const cages=pool.filter(isCageFacemask);
+  const regular=pool.filter(mask=>!isCageFacemask(mask));
+  const fallback=regular.length ? regular : facemaskPoolForPosition(helmet,positions[0]).filter(mask=>!isCageFacemask(mask));
+  if(!fallback.length)return "GearFaceMask_None";
+  return chooseFacemaskWithRareCages(cages,rng,roll=>fallback[Math.min(fallback.length-1,Math.floor(roll*fallback.length))]);
 }

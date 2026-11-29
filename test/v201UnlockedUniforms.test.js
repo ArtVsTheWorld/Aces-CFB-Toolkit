@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { DEFAULT_LOWER_JERSEY_CAPS, DEFAULT_CUTOFF_PANTS_CAPS, normalizeUniformCaps, buildUniformStylePlan } from "../src/main/tools/equipment/core/unlockedUniforms.js";
 import { CUTOFF_PANTS, STANDARD_LOWEST_JERSEYS } from "../src/main/tools/equipment/core/uniformCompatibility.js";
 import { hasNoUndershirt, lowestJerseyFit } from "../src/main/tools/equipment/core/lowestJerseyFit.js";
+import { makeLowestHoodiePlan, lowestHoodieAllowance } from "../src/main/tools/equipment/core/lowestHoodies.js";
 import { applyGlobalEquipmentFixes } from "../src/main/tools/equipment/core/globalFixes.js";
 import { enforceEquipmentCompatibility } from "../src/main/tools/equipment/core/compatibility.js";
 import { generatedItemConflict } from "../src/main/tools/equipment/core/generatedCompatibility.js";
@@ -57,7 +58,8 @@ test("the Unlocked lowest jersey pool rolls once at 32%, including defensive end
       .filter(category=>category.id!=="lowestJerseys").map(category=>[category.id,{chance:0,items:[]}]))]));
     const opts = normalizeEquipmentOptions({usingVanillaPool:false,usingUnlockedMod:unlocked,usingAceEquipmentMod:ace,modPools:choices},true);
     const loadouts = [{loadoutType:"PlayerOnField",loadoutElements:elements}];
-    applyModdedRandomizerEquipment(loadouts,{position},()=>{calls.push(true);return calls.length===1?jerseyChance:variant;},.1,null,opts);
+    const jerseyRoll=()=>{calls.push(true);return calls.length===1?jerseyChance:variant;};
+    applyModdedRandomizerEquipment(loadouts,{position},()=>.9,.1,null,opts,jerseyRoll);
     return {jersey:loadouts[0].loadoutElements[0].itemAssetName,calls:calls.length,shirt:elements.find(element=>element.slotType==='InnerShirt').itemAssetName};
   };
   const covered = 'G_CompressionT_Crew_ShortSleeve_Basic_WHI';
@@ -76,8 +78,32 @@ test("the Unlocked lowest jersey pool rolls once at 32%, including defensive end
   assert.equal(add({shirt:"UnidentifiedDonorShirt"}).jersey,jersey);
   assert.equal(add({shirt:"Gear_Undershirt_Ace_Compression_White",ace:true}).jersey,plain);
   const hoodie = "Gear_Undershirt_HoodieSleeveless";
-  assert.equal(add({shirt:hoodie,pants:CUTOFF_PANTS}).jersey,untucked);
+  assert.equal(add({shirt:hoodie,pants:CUTOFF_PANTS}).jersey,jersey);
   assert.equal(add({shirt:hoodie,pants:CUTOFF_PANTS,ace:true}).jersey,plain);
+  assert.equal(add({shirt:hoodie,ace:true,variant:.9}).jersey,plain);
+});
+
+test("Unlocked redistributes Lowest jersey rolls after the 2% hoodie allowance and limits hoodies to Rolled Lowest",()=>{
+  const [plain,untucked]=STANDARD_LOWEST_JERSEYS, options={usingUnlockedMod:true};
+  const full=EQUIPMENT_ITEMS.find(item=>/^Arm Sleeve Full /.test(item.displayName)&&item.slots.includes("LeftArmWear"));
+  const blocked=outfit('Gear_JerseyStyle_RolledLow',undefined,undefined,'Undershirt_None').concat(e('LeftArmWear',full.itemName));
+  assert.equal(lowestJerseyFit(blocked,untucked,{...options,allowLowestHoodie:true}),null);
+  assert.equal(lowestJerseyFit(blocked,plain,options),null);
+  const tee='G_CompressionT_Crew_ShortSleeve_Basic_WHI';
+  const changes=[];
+  const append=(elements,more)=>changes.push({visualsRow:changes.length,target:{position:'WR'},raw:raw(elements),...more});
+  for(let i=0;i<98;i++)append(outfit(plain,undefined,undefined,tee),{lowestFits:[{index:0,jersey:plain}]});
+  for(let i=0;i<25;i++)append(blocked,{lowestAlternate:{request:plain}});
+  for(let i=0;i<25;i++)append(outfit(undefined,undefined,undefined,tee),{lowestAlternate:{spare:untucked}});
+  const plan=makeLowestHoodiePlan(changes,change=>change.raw,options,mulberry32(201));
+  assert.equal(plan.hoodies.size,2);
+  assert.equal(plan.regular.size,23);
+  assert.equal(plan.covered.size,121);
+  assert.equal(lowestHoodieAllowance(48),0);
+  assert.equal(lowestHoodieAllowance(49),1);
+  assert.equal(lowestHoodieAllowance(plan.covered.size),2);
+  assert.ok([...plan.hoodies.values()].every(p=>p.fits.every(fit=>fit.jersey===plain&&/hoodie/i.test(fit.shirt))));
+  assert.ok([...plan.regular.values()].every(p=>p.fits.every(fit=>fit.jersey===untucked&&fit.shirt===tee)));
 });
 
 test("AEA Lowest coverage rolls about 20% compatible compression tees and keeps them through Quickstart styling",()=>{

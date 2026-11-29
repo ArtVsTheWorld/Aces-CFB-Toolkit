@@ -2,6 +2,7 @@ import { sf } from './openSave.js';
 import { prepareVisualWrite, tryPreparedVisualWrite } from './visualStorage.js';
 import { toolProgressCount } from '../../services/toolProgress.js';
 import { allowRareMidriffs } from './core/lowestJerseyFit.js';
+import { applyLowestPromotion, lowestHoodieAllowance, makeLowestHoodiePlan } from './core/lowestHoodies.js';
 
 export const isNonePlaceholder = element => typeof element?.itemAssetName === 'string' && /(?:^|_)None$/i.test(element.itemAssetName);
 export function removeNonePlaceholders(parsed) {
@@ -30,27 +31,58 @@ export function createVisualDraft(table) {
   return { table: new Proxy(table, { get(target, key) { return key === 'records' ? records : Reflect.get(target, key, target); } }), original: table, pending };
 }
 
-export function finalizeVisualDraft(draft) {
+export function finalizeVisualDraft(draft, lowestPlan) {
   const proposals = [], skippedRows = new Set(), assignments = [];
+  const deferred = [];
   let removed = 0, visited = 0;
   for (const [row, raw] of draft.pending) {
-    const parsed = JSON.parse(raw); removed += removeNonePlaceholders(parsed);
+    const promotion=lowestPlan?.regular.get(row), hoodie=lowestPlan?.hoodies.get(row);
+    const parsed = JSON.parse(promotion?.raw??raw); removed += removeNonePlaceholders(parsed);
     const value = JSON.stringify(parsed), record = draft.original.records[row], oldValue = sf(record, 'RawData');
     draft.pending.set(row, value);
-    if (value !== oldValue) proposals.push({ ...prepareVisualWrite(record, value), oldValue });
+    if (hoodie) deferred.push({row,record,oldValue,value,hoodie});
+    else if (value !== oldValue) proposals.push({ ...prepareVisualWrite(record, value), oldValue, promotion });
     toolProgressCount(++visited, draft.pending.size, 'Checking equipment storage…');
   }
   // Release unneeded continuations before considering growing appearances.
   // Apply receives this same accepted order and never makes new skip decisions.
   proposals.sort((a, b) => a.delta - b.delta || a.record.index - b.record.index);
   visited = 0;
-  for (const proposal of proposals) {
+  let acceptedCovered=0;
+  const accept = (proposal, promotion) => {
     const row = proposal.record.index;
-    if (!tryPreparedVisualWrite(proposal)) { skippedRows.add(row); draft.pending.delete(row); }
-    else assignments.push({ table: 'visuals', row, field: 'RawData', oldValue: proposal.oldValue, newValue: proposal.value });
+    if (!tryPreparedVisualWrite(proposal)) return false;
+    draft.pending.set(row,proposal.value);
+    assignments.push({ table: 'visuals', row, field: 'RawData', oldValue: proposal.oldValue, newValue: proposal.value });
+    if(promotion)applyLowestPromotion(promotion);
+    return true;
+  };
+  const skip = row => { skippedRows.add(row); draft.pending.delete(row); };
+  for (const proposal of proposals) {
+    const row=proposal.record.index;
+    if (!accept(proposal,proposal.promotion)) skip(row);
+    else if (lowestPlan?.covered.has(row)) acceptedCovered++;
     toolProgressCount(++visited, proposals.length, 'Fitting equipment changes…');
   }
+  let hoodieSlots=lowestHoodieAllowance(acceptedCovered);
+  for(const {row,record,oldValue,value,hoodie} of deferred){
+    if(hoodieSlots>0){
+      const parsed=JSON.parse(hoodie.raw);removed+=removeNonePlaceholders(parsed);
+      if(accept({...prepareVisualWrite(record,JSON.stringify(parsed)),oldValue},hoodie)){
+        hoodieSlots--;
+        continue;
+      }
+    }
+    if(value!==oldValue&&!accept({...prepareVisualWrite(record,value),oldValue}))skip(row);
+  }
   return { skippedRows, assignments, placeholdersRemoved: removed };
+}
+
+export function finalizeRandomizedVisualDraft(draft, changes, options, rng) {
+  const plan=options.usingUnlockedMod&&!options.usingAceEquipmentMod
+    ? makeLowestHoodiePlan(changes,change=>draft.pending.get(change.visualsRow),options,rng)
+    : undefined;
+  return finalizeVisualDraft(draft,plan);
 }
 
 export function sortVisualAssignments(assignments, accepted) {
