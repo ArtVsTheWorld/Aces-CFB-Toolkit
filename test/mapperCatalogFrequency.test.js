@@ -5,7 +5,27 @@ const players=(n=20)=>Array.from({length:n},(_,row)=>({row,visualRow:row,team:'T
 const rule=extra=>({action:'replace',sourceId:source.id,replacementId:replacement.id,scope:'all',matchMode:'asset',frequency:25,fillToFrequency:true,...extra});
 test('Mapper requires explicit mod selection and catalog contents follow only those selections',()=>{assert.throws(()=>normalizeMapperMods(),/Choose/);assert.throws(()=>mapperCatalog({unlocked:true}),/Choose/);assert.throws(()=>normalizeMapperMods({confirmed:true,raw:'yes'}));const vanilla=mapperCatalog({confirmed:true});assert.ok(vanilla.items.length>0);assert.ok(vanilla.items.every(i=>i.origin==='vanilla'));for(const origin of ['unlocked','raw','eljax']){const selected=mapperCatalog({confirmed:true,[origin]:true});assert.ok(selected.items.some(i=>i.origin===origin));assert.ok(selected.items.every(i=>['vanilla',origin].includes(i.origin)));}assert.ok(catalog.items.some(i=>i.name.toLowerCase().includes('turtleneck')));});
 test('catalog assigns an item absent from the save and matches missing None slots',()=>{assert.ok(source&&replacement);const input=players(),before=structuredClone(input),preview=buildMapperPreview(input,catalog,[rule()]);assert.equal(preview.blocked.length,0);assert.equal(preview.changes.length,5);assert.equal(preview.allocations[0].selectedPlayers,5);assert.deepEqual(input,before);for(const change of preview.changes){const raw=JSON.parse(change.newRawData);assert.equal(raw.keep,'root');assert.deepEqual(raw.loadouts[1],JSON.parse(change.rawData).loadouts[1]);assert.equal(raw.loadouts[0].loadoutElements.find(e=>e.slotType==='InnerShirt').itemAssetName,replacement.asset);}});
-test('frequency rolls are stable, Fill skips rolls, small groups round up and zero does nothing',()=>{const input=players(100),fill=buildMapperPreview(input,catalog,[rule({frequency:50})]),chance=buildMapperPreview(input,catalog,[rule({frequency:50,fillToFrequency:false})]);assert.equal(fill.changes.length,50);assert.ok(chance.changes.length>20&&chance.changes.length<=50);assert.deepEqual(chance,buildMapperPreview(input,catalog,[rule({frequency:50,fillToFrequency:false})]));assert.equal(buildMapperPreview(players(4),catalog,[rule({frequency:5})]).changes.length,1);assert.equal(buildMapperPreview(input,catalog,[rule({frequency:0})]).changes.length,0);assert.throws(()=>buildMapperPreview(input,catalog,[rule({frequency:101})]));assert.throws(()=>buildMapperPreview(input,catalog,[rule({fillToFrequency:'yes'})]));});
+test('frequency rolls are stable, Fill skips rolls, small groups share fractional slots and zero does nothing',()=>{const input=players(100),fill=buildMapperPreview(input,catalog,[rule({frequency:50})]),chance=buildMapperPreview(input,catalog,[rule({frequency:50,fillToFrequency:false})]);assert.equal(fill.changes.length,50);assert.ok(chance.changes.length>20&&chance.changes.length<=50);assert.deepEqual(chance,buildMapperPreview(input,catalog,[rule({frequency:50,fillToFrequency:false})]));assert.equal(buildMapperPreview(players(4),catalog,[rule({frequency:5})]).changes.length,0);assert.equal(buildMapperPreview(input,catalog,[rule({frequency:0})]).changes.length,0);assert.throws(()=>buildMapperPreview(input,catalog,[rule({frequency:101})]));assert.throws(()=>buildMapperPreview(input,catalog,[rule({fillToFrequency:'yes'})]));});
+test('Fill to Frequency shares fractions across teams while a legacy cap keeps its established meaning',()=>{
+ const p=players(20).map((player,index)=>({...player,team:'Team '+index,teamIndex:index}));
+ const modern=buildMapperPreview(p,catalog,[rule({frequency:10})]);
+ assert.equal(modern.changes.length,2);assert.equal(modern.allocations.filter(a=>a.selectedPlayers).length,2);
+ assert.deepEqual(modern.changes.map(x=>x.row).sort(),buildMapperPreview(p.reverse(),catalog,[rule({frequency:10})]).changes.map(x=>x.row).sort());
+ assert.equal(buildMapperPreview(p,catalog,[rule({frequency:undefined,replacementCap:10})]).changes.length,0);
+});
+test('Fill to Frequency spends the full allowance on players who actually change',()=>{
+ const input=players(20).map((player,index)=>{
+  const gear=JSON.parse(player.rawData);
+  gear.loadouts[0].loadoutElements.push({slotType:'OuterShirt',itemAssetName:'Gear_JerseyStyle_RolledLow'});
+  if(index<10)gear.loadouts[0].loadoutElements.push({slotType:'InnerShirt',itemAssetName:replacement.asset});
+  return {...player,rawData:JSON.stringify(gear)};
+ });
+ const result=buildMapperPreview(input,catalog,[rule({action:'copy',frequency:50})]);
+ assert.equal(result.allocations[0].matchedPlayers,20);
+ assert.equal(result.allocations[0].changedPlayers,10);
+ assert.deepEqual(result.changes.map(p=>p.row),input.slice(10).map(p=>p.row));
+ assert.deepEqual(result.impact.unchangedReasons,[{reason:'Already has the requested equipment',players:10}]);
+});
 test('missing sources produce zero changes and unchecked mod replacements cannot be used',()=>{const missing=catalog.items.find(i=>i.slot==='InnerShirt'&&i.asset.includes('Hoodie'));assert.ok(missing);assert.equal(buildMapperPreview(players(),catalog,[rule({sourceId:missing.id})]).changes.length,0);const raw=catalog.items.find(i=>i.origin==='raw');assert.ok(raw);assert.throws(()=>buildMapperPreview(players(),mapperCatalog({confirmed:true}),[rule({replacementId:raw.id})]),/catalog/);});
 test('balaclava chance defaults to 5% in both tools and explicit saved settings remain',()=>{assert.equal(normalizeModPools().unlocked.balaclavas.chance,5);assert.equal(quickstartSettings({unlocked:true}).randomizer.modPools.unlocked.balaclavas.chance,5);assert.equal(normalizeModPools({unlocked:{balaclavas:{chance:17}}}).unlocked.balaclavas.chance,17);});
 test('catalog tattoos use the native Base appearance layer and preserve on-field gear',()=>{

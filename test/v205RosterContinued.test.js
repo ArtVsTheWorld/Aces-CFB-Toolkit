@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {loadObservedCatalog} from '../src/main/tools/rosterGenerator/catalog.js';
-import {normalizeGenerationSettings,positionTalentTargets,archetypeWeight,toneWeights,observedFirstNames} from '../src/main/tools/rosterGenerator/settings.js';
+import {normalizeGenerationSettings,positionTalentTargets,archetypeWeight,toneWeights,observedFirstNames,standardFirstNamePool} from '../src/main/tools/rosterGenerator/settings.js';
 import {validateRosterGeneratorSeason} from '../src/main/tools/rosterGenerator/season.js';
 import {rosterPreset,modelForPreset} from '../src/main/tools/rosterGenerator/presets.js';
 import {generateRosterPreview,validateRosterPreview} from '../src/main/tools/rosterGenerator/core.js';
@@ -34,11 +34,11 @@ test('scheme weights favor actual supported archetypes without eliminating any',
   const air=normalizeGenerationSettings({offensiveScheme:'air-raid',defensiveScheme:'3-4'});air.schemeContext=resolveSchemeContext(air,{available:false,preferences:{},requirements:{},commits:{},commitsKnown:false,warnings:[]},schemeSchema('resources/engine-data/C27_486_6.gz'),mulberry32(1));assert.equal(archetypeWeight('QB','QB_Improviser',air),9);assert.equal(archetypeWeight('QB','QB_PureScrambler',air),1);assert.equal(archetypeWeight('DT','DT_NoseTackle',air),9);assert.equal(archetypeWeight('CB','CB_Zone',air),1);
   const a=build({offensiveScheme:'option',defensiveScheme:'DEF_4_2_5'});assert.ok(a.preview.summary.targetAchieved);for(const p of a.preview.players)assert.ok(a.model.byId.has(p.provenance.football));
 });
-test('tone presets use verified 1–8 tones; names only come from the exact observed head pool',()=>{
+test('tone presets use verified 1–8 tones and preserve observed head names within the expanded Standard pool',()=>{
   const base=loadObservedCatalog(),appearance=base.catalog.appearances.find(item=>observedFirstNames(base.catalog,item).length>1);assert.ok(appearance);assert.deepEqual(observedFirstNames(base.catalog,appearance),[...new Set(base.catalog.appearances.filter(item=>item.fields.GenericHeadAssetName===appearance.fields.GenericHeadAssetName).map(item=>item.firstToken))].sort());
   const big=build({skinTonePreset:'big-sky'}).preview,hbcu=build({skinTonePreset:'hbcu'}).preview;
   const light=big.players.filter(p=>p.provenance.skinTone<=4).length,dark=hbcu.players.filter(p=>[6,7,8].includes(p.provenance.skinTone)).length;assert.ok(light/big.players.length>.60);assert.ok(dark/hbcu.players.length>.85);
-  for(const p of [...big.players,...hbcu.players]){const face=base.catalog.appearances.find(a=>a.id===p.provenance.appearance);assert.ok(observedFirstNames(base.catalog,face).includes(p.fields.FirstName));assert.ok(p.provenance.skinTone>=1&&p.provenance.skinTone<=8);}
+  for(const p of [...big.players,...hbcu.players]){const face=base.catalog.appearances.find(a=>a.id===p.provenance.appearance);assert.ok(standardFirstNamePool(base.catalog,face).names.includes(p.fields.FirstName));assert.ok(p.provenance.skinTone>=1&&p.provenance.skinTone<=8);}
 });
 test('development targets have seeded variation and are controlled only by Roster Potential',()=>{
   const base=loadObservedCatalog(),input=targets(),totals={};

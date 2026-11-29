@@ -11,7 +11,7 @@ const wrist='GearWrist_wristTapedNormal_White',elbow='ElbowGear_elbowSweatbandFu
 const tee='G_CompressionT_Crew_ShortSleeve_99Club_B_GOL',sleeveless='Gear_Undershirt_CompressionTCrewSleeveless_White';
 const jersey='Gear_JerseyStyle_RolledLowest_Untucked';
 const p=elements=>({row:1,visualRow:1,team:'Test',player:'Test Player',position:'WR',branding:'nike',rawData:JSON.stringify({keep:{unknown:'preserve'},loadouts:[{loadoutType:'PlayerOnField',loadoutElements:elements},{loadoutType:'Base',loadoutElements:[{itemAssetName:'Unknown_Head'}]}]})});
-const copy=(slot,asset)=>({action:'copy',replacementId:library.items.find(i=>i.slot===slot&&i.asset===asset)?.id,scope:'all'});
+const copy=(slot,asset,catalog=library)=>({action:'copy',replacementId:catalog.items.find(i=>i.slot===slot&&i.asset===asset)?.id,scope:'all'});
 const elements=raw=>JSON.parse(raw).loadouts[0].loadoutElements;
 const asset=(raw,slot)=>elements(raw).find(e=>e.slotType===slot)?.itemAssetName;
 const review=(player,rules)=>createMapperReviewSource(buildMapperPreview([player],library,rules),library);
@@ -23,14 +23,14 @@ test('jersey Review Fix changes only the relaxed tee and keeps pre-existing slee
  assert.ok(source.fixes.get(1).available);
  const fixed=applyMapperReviewChoices(source,{}).preview.changes[0];
  assert.deepEqual(fixed.edits.filter(e=>e.compatibilityFix).map(e=>e.slot),['InnerShirt']);
- assert.equal(asset(fixed.newRawData,'OuterShirt'),jersey);assert.equal(asset(fixed.newRawData,'InnerShirt'),sleeveless);
+ assert.equal(asset(fixed.newRawData,'OuterShirt'),jersey);assert.equal(asset(fixed.newRawData,'InnerShirt'),'Undershirt_None');
  assert.deepEqual(elements(fixed.newRawData).filter(e=>!['InnerShirt','OuterShirt'].includes(e.slotType)),elements(input.rawData).filter(e=>!['InnerShirt','OuterShirt'].includes(e.slotType)));
  assert.deepEqual(JSON.parse(fixed.newRawData).loadouts[1],JSON.parse(input.rawData).loadouts[1]);
  assert.deepEqual(JSON.parse(fixed.newRawData).keep,{unknown:'preserve'});assert.deepEqual(input,before);
 });
 
 test('a harmless undershirt change does not flag existing arm conflicts just because the repair slot is checked',()=>{
- const input=p([e('InnerShirt',tee),e('LeftArmWear',full),e('LeftWristWear',wrist)]);
+ const input=p([e('OuterShirt','Gear_JerseyStyle_RolledLow'),e('InnerShirt',tee),e('LeftArmWear',full),e('LeftWristWear',wrist)]);
  const preview=buildMapperPreview([input],library,[copy('InnerShirt',sleeveless)]);
  assert.equal(preview.changes.length,1);assert.equal(preview.compatibilityWarnings.length,0);
  assert.equal(asset(preview.changes[0].newRawData,'LeftWristWear'),wrist);
@@ -65,10 +65,12 @@ test('new longsleeve conflicts are detected even when a sleeve already covered t
  assert.match(asset(fixed.newRawData,'LeftArmWear'),/None$/);assert.match(asset(fixed.newRawData,'LeftWristWear'),/None$/);
 });
 
-test('cutoff and helmet checks preserve unrelated pre-existing conflicts while still detecting newly affected pairs',()=>{
- const input=p([e('OuterPants','GearPants_Cutoff'),e('OuterShirt',jersey),e('InnerShirt',sleeveless),e('InnerPants','LegSleeve_Left'),e('HeadWear','GearHelmet_Speed_Flex')]);
- const harmless=buildMapperPreview([input],library,[copy('InnerShirt','Gear_Undershirt_CompressionTCrewSleeveless_Black')]);
+test('changing shirts or jersey on a cutoff outfit ignores unrelated helmet conflicts with Ace enabled',()=>{
+ const library=mapperCatalog({confirmed:true,unlocked:true,ace:true});
+ const input=p([e('OuterPants','GearPants_Cutoff'),e('OuterShirt',jersey),e('InnerShirt','Gear_Undershirt_Ace_Compression_White'),e('InnerPants','LegSleeve_Left'),e('HeadWear','GearHelmet_Speed_Flex')]);
+ const harmless=buildMapperPreview([input],library,[copy('InnerShirt','Gear_Undershirt_Ace_Compression_Black',library)]);
  assert.equal(harmless.changes.length,1);assert.equal(harmless.compatibilityWarnings.length,0);
- const conflicting=buildMapperPreview([input],library,[copy('OuterShirt','Gear_JerseyStyle_RolledLowest')]);
- assert.match(conflicting.compatibilityWarnings[0].reason,/compatible untucked jersey/);
+ const lower=buildMapperPreview([input],library,[copy('OuterShirt','Gear_JerseyStyle_RolledLowest')]);
+ assert.equal(lower.changes.length,1);assert.equal(lower.compatibilityWarnings.length,0);
+ assert.equal(asset(lower.changes[0].newRawData,'OuterPants'),'GearPants_Cutoff');
 });

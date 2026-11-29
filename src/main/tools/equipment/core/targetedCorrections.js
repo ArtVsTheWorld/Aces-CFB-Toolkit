@@ -1,4 +1,5 @@
 import { equipmentItem } from "../catalog.js";
+import MapperEditor from '../../../../shared/mapperEditor.cjs';
 
 // These exact families clip on the Standard Bear’s Pads body. Other full,
 // rolled, quarter, baggy and undershirt sleeves are deliberately not matched.
@@ -21,7 +22,8 @@ export function correctBearsPadsSleeves(loadouts, bodyTypes, style, rng) {
 export function removeHandwarmers(loadouts) {
   const changes = [];
   for (const loadout of loadouts) for (const element of loadout.loadoutElements) {
-    if (element.slotType !== "WaistWear" || !["Handwarmer_Standard", "Handwarmer_Standard_Logo", "handwarmer_standard_logo"].includes(element.itemAssetName)) continue;
+    if (element.slotType !== "WaistWear" ||
+        (!["Handwarmer_Standard", "Handwarmer_Standard_Logo", "handwarmer_standard_logo"].includes(element.itemAssetName) && !MapperEditor.isRetiredAceHandwarmer(element.itemAssetName))) continue;
     const newItem = element.itemAssetName === "handwarmer_standard_logo" ? "waistband_none_v36" : "Handwarmer_None";
     changes.push({ slot: element.slotType, oldItem: element.itemAssetName, newItem });
     element.itemAssetName = newItem;

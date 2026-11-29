@@ -10,11 +10,12 @@ import {parseRef,sf} from '../equipment/openSave.js';
 import {mapperLibrary,buildMapperPreview} from './core.js';
 import {takePlan,saveFingerprint} from '../jersey/planStore.js';
 import {displayPosition} from '../../../shared/localization.js';
-import {mapperItemName} from './library.js';
+import {mapperItemPresentation} from './library.js';
 import {isVisualOverflowStorage} from '../equipment/visualStorage.js';
 import {createVisualDraft,finalizeVisualDraft} from '../equipment/visualDraft.js';
 import {mapperTargetSession} from './targets.js';
 import {removalCatalog} from '../equipment/core/removal.js';
+import {countMapperAllocationChanges} from './rules.js';
 
 const TOOL_ID='equipment-mapper',TOOL_NAME='Equipment Mapper';
 export function mapperPlayers(loaded,{includeInactive=false}={}){
@@ -78,18 +79,39 @@ export async function runEquipmentMapper(context){
   const warningReasons=new Map(compatibilityWarnings.map(player=>[player.row,player.reason]));
   const impact={...preview.impact,changing:preview.changes.length,unchanged:preview.impact.matching-preview.changes.length,unchangedReasons:[...preview.impact.unchangedReasons,...(skipped?[{reason:'Save equipment storage is full',players:skipped}]:[])]};
   preview.impact=impact;preview.compatibilityWarnings=compatibilityWarnings;
+  countMapperAllocationChanges(preview.allocations,preview.changes);
   if(!parent&&compatibilityWarnings.length){reviewSource=createMapperReviewSource(preview,library,(done,total)=>toolProgress(75+15*done/total,'Finding safe outfit fixes…'));Object.assign(reviewSource,{mods,rules:structuredClone(rules),storageSkipped:skipped});}
   const reviewSummary=reviewed?{...reviewed.summary,fixed:preview.changes.filter(p=>p.conflictDecision==='fix').length,anyway:compatibilityWarnings.length,storageSkipped:skipped}:null;
   const conflictReview=reviewSource?{pending:!parent,groups:reviewSource.groups,decisions:reviewed?.decisions??normalizeMapperReviewChoices(reviewSource),summary:reviewSummary}:null;
-  const changedByRule=new Map();for(const p of preview.changes)for(const edit of p.edits)if(Number.isInteger(edit.rule))changedByRule.set(edit.rule,(changedByRule.get(edit.rule)??0)+1);
+  const changedByRule=new Map();for(const player of preview.changes){
+    const seenBundles=new Set();
+    for(const {rule} of player.edits){
+      if(!Number.isInteger(rule)||seenBundles.has(rule))continue;
+      if(rules[rule-1]?.additionalAssignments?.length)seenBundles.add(rule);
+      changedByRule.set(rule,(changedByRule.get(rule)??0)+1);
+    }
+  }
   preview.statistics=preview.statistics.map(s=>({...s,changed:changedByRule.get(s.rule)??0}));
   const rows=preview.changes.map(({rawData,newRawData,branding,requestedSlots,...player})=>{
     const slots=new Map();for(const edit of player.edits){const key=`${edit.loadout}|${edit.slot}`;slots.set(key,{...edit,before:slots.has(key)?slots.get(key).before:edit.before});}
-    const changes=[...slots.values()].map(edit=>({type:(({HeadWear:'Helmet',FaceMask:'Facemask',InnerShirt:'Undershirt',OuterShirt:'Jersey',InnerSocks:'Socks',WaistWear:'Waist Gear'})[edit.slot]??edit.slot.replace(/([a-z])([A-Z])/g,'$1 $2'))+(edit.compatibilityFix?' (fit adjustment)':''),currentValue:edit.before?mapperItemName(edit.before.itemAssetName,{usingUnlockedMod:mods.unlocked,usingRawAccessoriesMod:mods.raw}):'Not Equipped',proposedValue:edit.after?mapperItemName(edit.after.itemAssetName,{usingUnlockedMod:mods.unlocked,usingRawAccessoriesMod:mods.raw})+(edit.before?.itemAssetName===edit.after.itemAssetName?' (configuration updated)':''):'Not Equipped'}));
+    const changes=[...slots.values()].map(edit=>{
+      const before=mapperItemPresentation(library,edit.slot,edit.before?.itemAssetName);
+      const after=mapperItemPresentation(library,edit.slot,edit.after?.itemAssetName);
+      const slotLabel=({HeadWear:'Helmet',FaceMask:'Facemask',InnerShirt:'Undershirt',OuterShirt:'Jersey',Neckpad:'Neck Pad',
+        InnerSocks:'Socks',WaistWear:'Waist Gear'})[edit.slot]??edit.slot.replace(/([a-z])([A-Z])/g,'$1 $2');
+      return {type:slotLabel+(edit.compatibilityFix?' (fit adjustment)':''),currentValue:before.name,currentSource:before.source,
+        proposedValue:after.name+(edit.before?.itemAssetName===edit.after?.itemAssetName?' (configuration updated)':''),
+        proposedSource:after.source,...(edit.colorNote?{colorNote:edit.colorNote}:{})};
+    });
     return {...player,position:displayPosition(player.position),changes,compatibilityReason:warningReasons.get(player.row)??''};
   });
   const skippedByReview=reviewed?reviewSource.preview.changes.filter(p=>reviewed.actions.get(p.row)==='skip'):[];
-  const report={prefix:'equipment-mapper-report',headings:['Row','Team','Player','Position','Status','Reason','RulesJSON','EditsJSON','BeforeRawData','AfterRawData','SaveFingerprint','CapAllocationsJSON','ConflictChoice'],rows:[...preview.changes.map(player=>[player.row,player.team,player.player,displayPosition(player.position),warningReasons.has(player.row)?'Proposed (compatibility warning)':'Proposed',warningReasons.get(player.row)??'',JSON.stringify(rules),JSON.stringify(player.edits),player.rawData,player.newRawData,fingerprint,JSON.stringify(preview.allocations),player.conflictDecision??'']),...preview.blocked.map(player=>[player.row,player.team,player.player,'','Blocked',player.reason,JSON.stringify(rules),'','','',fingerprint,JSON.stringify(preview.allocations),'']),...skippedByReview.map(player=>[player.row,player.team,player.player,displayPosition(player.position),'Skipped during conflict review','Player kept unchanged',JSON.stringify(rules),'[]',player.rawData,player.rawData,fingerprint,JSON.stringify(preview.allocations),'skip'])]};
+  const reportEdits = player => player.edits.map(edit => {
+    const before=mapperItemPresentation(library,edit.slot,edit.before?.itemAssetName);
+    const after=mapperItemPresentation(library,edit.slot,edit.after?.itemAssetName);
+    return {...edit,beforeLabel:before.name,beforeSource:before.source,afterLabel:after.name,afterSource:after.source};
+  });
+  const report={prefix:'equipment-mapper-report',headings:['Row','Team','Player','Position','Status','Reason','RulesJSON','EditsJSON','BeforeRawData','AfterRawData','SaveFingerprint','CapAllocationsJSON','ConflictChoice'],rows:[...preview.changes.map(player=>[player.row,player.team,player.player,displayPosition(player.position),warningReasons.has(player.row)?'Proposed (compatibility warning)':'Proposed',warningReasons.get(player.row)??'',JSON.stringify(rules),JSON.stringify(reportEdits(player)),player.rawData,player.newRawData,fingerprint,JSON.stringify(preview.allocations),player.conflictDecision??'']),...preview.blocked.map(player=>[player.row,player.team,player.player,'','Blocked',player.reason,JSON.stringify(rules),'','','',fingerprint,JSON.stringify(preview.allocations),'']),...skippedByReview.map(player=>[player.row,player.team,player.player,displayPosition(player.position),'Skipped during conflict review','Player kept unchanged',JSON.stringify(rules),'[]',player.rawData,player.rawData,fingerprint,JSON.stringify(preview.allocations),'skip'])]};
   const result={resultKind:TOOL_ID,mode:'preview',status:'preview',savePath:context.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:TOOL_ID,toolName:TOOL_NAME}),historySummary:[{label:'Players changed',value:rows.length},{label:'Mapping conflicts',value:preview.blocked.length},{label:'Compatibility warnings',value:compatibilityWarnings.length}],summary:[{label:'Players to change',value:rows.length},{label:'Queued mappings',value:rules.length},{label:'Conflicts to resolve',value:preview.blocked.length},{label:'Players with compatibility warnings',value:compatibilityWarnings.length}],details:{conflictReview,impact,ruleSummaries:rules.map(rule=>MapperEditor.describe(rule,library.items).sentence),ruleSources:rules.map(rule=>MapperEditor.sourceSummary(rule,library.items)),storageSkipped:(parent?reviewSource.storageSkipped:0)+skipped,skipped:(parent?reviewSource.storageSkipped:0)+skipped,canApply:rows.length>0&&preview.blocked.length===0&&!conflictReview?.pending,blocked:preview.blocked,compatibilityWarnings,requiresCompatibilityConfirmation:compatibilityWarnings.length>0,statistics:preview.statistics,allocations:preview.allocations,totalPreviewRows:rows.length,totalCorrectionActions:rows.reduce((sum,row)=>sum+row.edits.length,0),changes:rows.slice(0,1000),warnings:[...(skipped?[`${skipped.toLocaleString()} players skipped.`]:[]),'Mappings match the original equipment. Conflicting assignments to the same item slot must be resolved before Apply. Related helmet/facemask and item override changes are included explicitly. Other equipment and player data stay unchanged.']}};
   if(loaded.userProtection.playerRows.size){result.details.rtgProtection=equipmentUserProtectionAudit(loaded);result.details.warnings.push("Your RTG player is protected and will not be changed.");}
   if(saveFingerprint(context.savePath)!==fingerprint)throw new Error('The Active Save changed during Preview. Run Preview again.');

@@ -103,17 +103,18 @@ test("custom position settings keep independent team-and-position ceilings and d
   }
 });
 
-test("uniform caps and final before/limit/after counts are separate for each team and position group", () => {
+test("jersey caps stay per team while both teams contribute to the cutoff position target", () => {
   const make = () => fixture([20, 20], ({ parsed, teamIndex, number, player }) => {
     player.Position = number < 10 ? "WR" : "CB";
+    set(parsed, "InnerShirt", "G_CompressionT_Crew_ShortSleeve_Basic_WHI");
     if (teamIndex === 1 && number % 10 < 6) { set(parsed, "OuterShirt", "Gear_JerseyStyle_RolledLowest_Untucked"); set(parsed, "OuterPants", "GearPants_Cutoff"); }
   });
   const data = make(), copy = make(), options = { fillFrequencies:{lowerJersey:true,cutoffPants:true}, lowerRolledJerseyFix: true, lowerJerseyCaps: caps(40), cutoffPantsFix: true, cutoffPantsCaps: caps(40) };
   const result = run(data, options); run(copy, options);
   assert.deepEqual(data.visuals, copy.visuals); assert.equal(result.uniformPopulation.length, 4);
   for (const row of result.uniformPopulation) {
-    assert.equal(row.total, 10); assert.equal(row.lowerTarget, 4); assert.equal(row.cutoffTarget, 4);
-    assert.equal(row.lowerAfter, row.teamIndex === 1 ? 6 : 4); assert.equal(row.cutoffAfter, row.teamIndex === 1 ? 6 : 4);
+    assert.equal(row.total, 10); assert.equal(row.lowerTarget, 4); assert.equal(row.cutoffTarget, row.teamIndex === 1 ? 4 : 2);
+    assert.equal(row.lowerAfter, row.teamIndex === 1 ? 6 : 4); assert.equal(row.cutoffAfter, row.teamIndex === 1 ? 6 : 2);
   }
   assert.equal(run(data, options).lowerJerseyChanges.length, 0); assert.equal(run(data, options).cutoffPantsChanges.length, 0);
 });
@@ -140,6 +141,6 @@ test("per-team cap scope and audit are exposed in configuration, previews, and C
   assert.match(read("src/renderer/renderer.js"), /Tattoo Frequencies by Team/);
   assert.match(read("src/renderer/renderer.js"), /Equipment Frequencies by Team/);
   assert.match(read("src/renderer/configuration.js"), /per-team frequency/);
-  assert.match(read("src/renderer/unlocked-uniforms.js"), /Each team's position groups are capped separately/);
+  assert.match(read("src/renderer/unlocked-uniforms.js"), /Fractional cutoff slots are shared across teams/);
   assert.match(read("src/main/tools/equipment/runner.js"), /PopulationCapsAuditJSON/);
 });

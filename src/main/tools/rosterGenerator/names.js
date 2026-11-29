@@ -1,5 +1,6 @@
 import {mixNamePools,isUserMixSurname} from './appearanceMixes.js';
 import {stripSuffix} from '../commentary/matcher.js';
+import {allowedGeneratedSurname} from './namePoolData.js';
 const SUFFIXES=['Jr.','II','III','IV'];
 const pick=(items,rng)=>items[Math.floor(rng()*items.length)];
 const observedPools=new WeakMap(),weightedPools=new WeakMap();
@@ -7,7 +8,20 @@ export function observedSurnamePool(catalog,appearance,mix="standard"){
   const custom=mixNamePools(catalog,mix);if(custom)return {bucket:mix,counts:null,names:custom.last};
   const tone=appearance.skinTone??Number(appearance.fields.GenericHeadAssetName.split('_').at(-2)),bucket=tone<=3?'light':tone===4?'medium':'dark',counts=catalog.names.lastByTone?.[bucket];
   if(!observedPools.has(catalog))observedPools.set(catalog,new Map());const pools=observedPools.get(catalog);
-  if(!pools.has(bucket))pools.set(bucket,{bucket,counts:counts??null,names:counts?Object.keys(counts).filter(name=>name&&Buffer.byteLength(name,'utf8')<=21).sort():catalog.names.last});return pools.get(bucket);
+  if(!pools.has(bucket)){
+    const valid=name=>name&&Buffer.byteLength(name,'utf8')<=21&&allowedGeneratedSurname(name);
+    const existing=(counts?Object.keys(counts):catalog.names.last).filter(valid),keys=new Set(existing.map(name=>name.toLowerCase()));
+    const additions=(catalog.names.standardAdditions?.last??[]).filter(name=>valid(name)&&!keys.has(name.toLowerCase()));
+    const weights=counts?Object.fromEntries(existing.map(name=>[name,counts[name]])):null;
+    // Reserve 15% of the weight for the supplemental names. Keep the
+    // relative frequency of observed names within their existing tone bucket.
+    if(weights&&additions.length){
+      const total=Object.values(weights).reduce((sum,weight)=>sum+weight,0);
+      for(const name of additions)weights[name]=total*.15/(.85*additions.length)||1;
+    }
+    pools.set(bucket,{bucket,counts:weights,names:[...existing,...additions].sort()});
+  }
+  return pools.get(bucket);
 }
 export function surnameVariant(names,rng){
   const hyphen=rng()<.012,suffixRoll=rng(),suffix=suffixRoll<.018?(suffixRoll<.010?'Jr.':suffixRoll<.014?'II':suffixRoll<.017?'III':'IV'):'';
@@ -26,7 +40,7 @@ export function makeSurname(names,rng,variant,weights=null){
   return null;
 }
 export function validSurname(value,evidence,names){
-  return evidence&&Array.isArray(evidence.parts)&&[1,2].includes(evidence.parts.length)&&evidence.parts.every(part=>names.includes(part))&&(!evidence.suffix||SUFFIXES.includes(evidence.suffix))&&value===evidence.parts.join('-')+(evidence.suffix?' '+evidence.suffix:'')&&Buffer.byteLength(value,'utf8')<=21;
+  return evidence&&Array.isArray(evidence.parts)&&[1,2].includes(evidence.parts.length)&&evidence.parts.every(part=>allowedGeneratedSurname(part)&&names.includes(part))&&(!evidence.suffix||SUFFIXES.includes(evidence.suffix))&&value===evidence.parts.join('-')+(evidence.suffix?' '+evidence.suffix:'')&&Buffer.byteLength(value,'utf8')<=21;
 }
 
 
@@ -39,9 +53,18 @@ export function recordNameUsage(history,first,surname,delta=1){
   for(const part of surname.parts)bump(history.last,part,delta);
 }
 const usage=(map,name)=>map.get(name.toLowerCase())??0;
+export const usedSurnameOnTeam=(surname,history)=>surname.parts.some(part=>usage(history.last,part)>0);
 function leastUsed(names,local,run){
   const minimum=Math.min(...names.map(n=>usage(local,n))),room=names.filter(n=>usage(local,n)===minimum),across=Math.min(...room.map(n=>usage(run,n)));
   return room.filter(n=>usage(run,n)===across);
+}
+export function standardFirstNameChoices({preferred,additions,names},local,run,rng){
+  const observed=preferred.filter(name=>!usage(local.first,name)),broader=additions.filter(name=>!usage(local.first,name));
+  // Keep using observed head pairings, with room for the new names. Exhaust
+  // both sources of unused names before repeating a first name on this team.
+  const eligible=observed.length&&broader.length?rng()<.55?observed:broader:
+    observed.length?observed:broader.length?broader:names;
+  return leastUsed(eligible,local.first,run.first);
 }
 export function variedMixName(first,last,unavailable,rng,bucket,local,run,initialVariant){
   const firstChoices=leastUsed(first,local.first,run.first),lastChoices=leastUsed(last,local.last,run.last),variant=initialVariant??surnameVariant(last,rng);

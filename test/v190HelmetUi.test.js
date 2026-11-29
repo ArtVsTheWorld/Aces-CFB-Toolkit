@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-import { HELMET_MODELS, HELMET_POSITIONS, DEFAULT_HELMET_WEIGHTS, helmetAllowedInMix, facemaskFitsHelmet } from "../src/main/tools/equipment/core/helmets.js";
+import { HELMET_MODELS, HELMET_POSITIONS, DEFAULT_HELMET_WEIGHTS, helmetAllowedInMix, facemaskFitsHelmet, facemaskPoolForPosition, normalizeFacemaskPools } from "../src/main/tools/equipment/core/helmets.js";
 import { APPROVED_SKILL_HELMETS, applyGlobalEquipmentFixes } from "../src/main/tools/equipment/core/globalFixes.js";
 
 const source = fs.readFileSync(new URL("../src/renderer/helmets.js", import.meta.url), "utf8");
@@ -16,7 +16,7 @@ function ui(settings = {}) {
 const custom = { mode: "custom", global: { ...DEFAULT_HELMET_WEIGHTS, GearHelmet_SchuttF7: 0, GearHelmet_SchuttF7Pro: 20 }, positions: {} };
 
 test("v19.0 integrates the two helmet actions without changing tool versions or saved control IDs", () => {
-  assert.equal(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url))).version, "26.0.0");
+  assert.equal(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url))).version, "26.7.0");
   const { context } = ui();
   const markup = context.helmetEditorControls();
   for (const id of ["helmet-distribution-json", "helmet-balance", "helmet-allow-vicis"]) assert.ok(markup.includes(`id="${id}"`));
@@ -107,6 +107,24 @@ const allWeight = id => ({ mode: "custom", global: Object.fromEntries(HELMET_MOD
 const playerRecord = (row, position = "WR", extra = {}) => ({ FirstName: "Test", LastName: `Player${row}`, Position: position, SchoolYear: "Freshman", TeamIndex: 1, IsNIL: false, CharacterVisuals: (10).toString(2).padStart(15, "0") + row.toString(2).padStart(17, "0"), ...extra });
 const loadout = (helmet = "GearHelmet_SchuttF7", mask = "GearFaceMask_F72Bar") => ({ isEmpty: false, RawData: JSON.stringify({ metadata: "preserve", loadouts: [{ loadoutType: "PlayerOnField", loadoutElements: [{ slotType: "HeadWear", itemAssetName: helmet }, { slotType: "FaceMask", itemAssetName: mask }, { slotType: "LeftShoe", itemAssetName: "KeepOriginalShoe" }] }] }) });
 const head = row => JSON.parse(row.RawData).loadouts[0].loadoutElements.find(item => item.slotType === "HeadWear").itemAssetName;
+
+test("observed F7 sibling masks are allowed by default while cross-family legacy choices fall back", () => {
+  const helmet = "GearHelmet_SchuttF7Pro", mask = "GearFaceMask_F7RobotJagged";
+  const visual = loadout(helmet, mask), player = playerRecord(0);
+  const helmetDistribution = allWeight(helmet);
+  const facemaskPools = normalizeFacemaskPools({ positions: { WR: { [helmet]: [mask] } } });
+  for (const pools of [undefined, facemaskPools]) {
+    const visuals = [structuredClone(visual)];
+    const result = applyGlobalEquipmentFixes([player], visuals, 10, { helmetFix: true, helmetDistribution, facemaskPools: pools });
+    assert.equal(result.helmetChanges.length, 0);
+    assert.deepEqual(visuals, [visual]);
+  }
+  assert.deepEqual(facemaskPoolForPosition(helmet, "WR", facemaskPools), [mask]);
+  assert.ok(facemaskPoolForPosition(helmet, "WR").includes(mask));
+  assert.ok(!facemaskFitsHelmet(mask, "GearHelmet_Speed_Flex"));
+  const old = normalizeFacemaskPools({GearHelmet_Speed_Flex:[mask]});
+  assert.deepEqual(old.GearHelmet_Speed_Flex,HELMET_MODELS[0].defaultMasks);
+});
 
 test("custom zero-weight exclusion covers every verified helmet and every allowed position", () => {
   for (const model of HELMET_MODELS) for (const position of model.positions) {

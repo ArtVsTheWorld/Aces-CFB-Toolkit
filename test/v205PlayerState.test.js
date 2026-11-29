@@ -6,6 +6,7 @@ import {pitchMatches,matchingPitch,PITCH_WEIGHTS} from '../src/main/tools/dealbr
 import {patchDealbreakers,DEFAULT_DISTRIBUTION} from '../src/main/tools/dealbreaker/core.js';
 import {coordinateHandedEquipment} from '../src/main/tools/rosterGenerator/handedEquipment.js';
 import {loadObservedCatalog} from '../src/main/tools/rosterGenerator/catalog.js';
+import {NULL_CITY_REFERENCE} from '../src/main/tools/rosterGenerator/homeCities.js';
 
 test('healthy state uses game sentinels and retains rating-independent full health',()=>{
   assert.equal(HEALTHY_FIELDS.InjuryStatus,'Uninjured');assert.equal(HEALTHY_FIELDS.InjuryType,'Invalid_');assert.equal(HEALTHY_FIELDS.CurrentYearSeasonEndingInjuryWeek,30);
@@ -17,7 +18,7 @@ test('eligibility, handedness and geography stay tied to observed packages',()=>
   const catalog=loadObservedCatalog();for(const p of catalog.profiles.filter(p=>p.source>0)){
     assert.ok(['Left','Right'].includes(p.handedness));const fields=observedPlayerState(p);
     assert.equal(fields.PLYR_CONSECYEARSWITHTEAM,p.consecutiveYears);assert.equal(fields.PLYR_HANDEDNESS,p.handedness);
-    assert.equal(fields.PLYR_HOME_TOWN,p.home.town);assert.equal(fields.PLYR_HOME_STATE,p.home.state);assert.equal(fields.HomePipeline,p.home.pipeline);assert.ok(!('NearestCity' in fields));
+    assert.equal(fields.PLYR_HOME_TOWN,p.home.town);assert.equal(fields.PLYR_HOME_STATE,p.home.state);assert.equal(fields.HomePipeline,p.home.pipeline);assert.equal(fields.NearestCity,p.home.nearestCity??NULL_CITY_REFERENCE);
     if(p.classYear==='Freshman'&&p.redshirt==='Eligible')assert.equal(fields.PLYR_CONSECYEARSWITHTEAM,0);
   }
 });

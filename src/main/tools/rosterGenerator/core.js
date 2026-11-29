@@ -1,14 +1,15 @@
-import {createMixHeadHistory,selectPortraitReviewedAppearance} from './appearanceHeads.js';
+import {createMixHeadHistory,selectRosterAppearance,stockGenericPortraitId} from './appearanceHeads.js';
+import {builtInPortraitFields,matchedPortraitFields} from './appearancePortraits.js';
 import {mixForPlayer} from './appearanceMixes.js';
 import {toolProgressCount} from '../../services/toolProgress.js';
 import {isOriginalEaPlayer} from '../../services/originalEaPlayers.js';
 import {isGeneratedProfile} from './cohorts.js';
 import {ALLOWED_DEALBREAKERS} from '../dealbreaker/core.js';
-import {observedPlayerState} from './playerState.js';
+import {observedPlayerState,ROSTER_HOME_FIELDS,rosterHomeFields,rosterHomeOf} from './playerState.js';
 import {rosterPresentations,presentationAssetName} from './presentation.js';
 import {mulberry32,boundedNormal} from '../longSnap/core.js';
 import {standardRosterNumbers,finishGeneratedRoster} from './finishing.js';
-import {normalizeGenerationSettings,archetypeWeight,toneWeights,observedFirstNames,describeTalentBudget} from './settings.js';
+import {normalizeGenerationSettings,archetypeWeight,toneWeights,observedFirstNames,standardFirstNamePool,describeTalentBudget} from './settings.js';
 import {positionGroup} from '../../../shared/positionGroups.js';
 import {guardBrandEquipment,isBrandCompatibleItem,BRAND_SLOTS} from '../equipment/core/brandCompatibility.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
@@ -17,7 +18,7 @@ import {RATING_FIELDS,CAP_FIELDS,PHYSICAL_FIELDS,MENTAL_FIELDS,MENTAL_RANK_FIELD
 import {calculateOverall} from './ratings.js';
 import {createRosterStrata} from './sampling.js';
 import {ATHLETICISM_PROFILES,athleticVariant,athleticProfilePool,appearancePoolForAthletics,appearancePoolForCaliber,potentialCandidates} from './athletics.js';
-import {surnameVariant,makeSurname,validSurname,matchGeneratedNameCommentary,observedSurnamePool,createNameHistory,recordNameUsage,variedMixName} from './names.js';
+import {surnameVariant,makeSurname,validSurname,matchGeneratedNameCommentary,observedSurnamePool,createNameHistory,recordNameUsage,variedMixName,standardFirstNameChoices,usedSurnameOnTeam} from './names.js';
 import {assignBackstories} from './backstories.js';
 import {depthRoomTargets,depthMode,depthAudit} from './depthDistribution.js';
 import {hasAthleticReferences,selectAthleticPackage,appearancePoolForPhysicalPackage,athleticSelectionSummary} from './athleticSelection.js';
@@ -42,8 +43,25 @@ function selectAppearance(model,position,branding,rng,athleticProfile='balanced'
   // Keep complete observed bodies. Small-caliber rosters favor the lower size
   // range; rare outliers deliberately use either tail of the position's range.
   const sized=athleticProfile==='outlier'?appearancePoolForAthletics(allowed,'outlier',outlierSize):appearancePoolForAthletics(appearancePoolForCaliber(allowed,presetId),athleticProfile),available=[...new Set(sized.map(toneOf))];
-  const tone=weightedChoice(available,tone=>weights[tone],rng),matching=sized.filter(item=>toneOf(item)===tone),branded=matching.filter(item=>item.branding===branding);
-  const pool=appearancePoolForPhysicalPackage(model,branded.length?branded:matching,footballProfile,athleticProfile),appearance=mix==='standard'?choose(pool,rng):selectPortraitReviewedAppearance(pool,headHistory,rng);return {appearance,sameBrand:branded.length,tone,outlierSize};
+  // The optional mixes can use stock tone-5 faces even though the observed
+  // body, equipment and fictional-name packages come from tone 4.
+  const tone=mix!=='standard'&&model.catalog.stockGenericHeads?.[5]?.length
+    ? weightedChoice([4,5],()=>1,rng) : weightedChoice(available,tone=>weights[tone],rng);
+  const bodyTone=tone===5&&mix!=='standard'?4:tone;
+  const matching=sized.filter(item=>toneOf(item)===bodyTone),branded=matching.filter(item=>item.branding===branding);
+  const pool=appearancePoolForPhysicalPackage(model,branded.length?branded:matching,footballProfile,athleticProfile);
+  const stockHeads=mix==='standard'||tone===5?model.catalog.stockGenericHeads?.[tone]:undefined;
+  const selected=selectRosterAppearance(pool,model.catalog.uniqueHeads?.[tone]??[],tone,mix!=='standard',headHistory,rng,stockHeads);
+  return {...selected,sameBrand:branded.length,tone,outlierSize};
+}
+
+function rosterAppearanceFields(catalog,{appearance,face}){
+  return {
+    ...Object.fromEntries(APPEARANCE_FIELDS.map(field=>[field,appearance.fields[field]])),
+    GenericHeadAssetName:face.id,
+    ...(catalog.stockGenericPortraits!==false&&face.source==='generic'&&face.id!==appearance.fields.GenericHeadAssetName
+      ? builtInPortraitFields(stockGenericPortraitId(face.id)) : matchedPortraitFields(face,catalog.uniquePortraits))
+  };
 }
 
 function sampleNear(pool,target,rng){const nearby=pool.filter(profile=>Math.abs(profile.overall-target)<=2);if(nearby.length)return choose(nearby,rng);const distance=Math.min(...pool.map(profile=>Math.abs(profile.overall-target)));return choose(pool.filter(profile=>Math.abs(profile.overall-target)===distance),rng);}
@@ -85,12 +103,18 @@ export function solveFootballProfiles(targets,model,seed,preset) {
   return {selected,strata,iterations,targetSum,actualSum:sum,reachableMinimum:mean(selected.map(item=>Math.min(...item.pool.map(profile=>profile.overall)))),reachableMaximum:mean(selected.map(item=>Math.max(...item.pool.map(profile=>profile.overall))))};
 }
 
-function generateName(names,unavailable,rng,preferredFirst,surnamePool,localHistory,runHistory){
-  const first=(preferredFirst?.length?(Array.isArray(preferredFirst)?preferredFirst:[preferredFirst]):names.first).filter(name=>name&&Buffer.byteLength(name,'utf8')<=17),last=surnamePool?.counts?surnamePool.names:(surnamePool?.names??names.last).filter(name=>name&&Buffer.byteLength(name,'utf8')<=21),variant=surnameVariant(last,rng);
+function generateName(firstPool,unavailable,rng,surnamePool,localHistory,runHistory){
+  const first=firstPool.names,last=surnamePool.names,variant=surnameVariant(last,rng);
   if(!first.length||!last.length)throw new Error('No names fit the supported schema lengths.');
-  if(['latino','polynesian'].includes(surnamePool?.bucket))return variedMixName(first,last,unavailable,rng,surnamePool.bucket,localHistory,runHistory,variant);
-  for(let attempt=0;attempt<500;attempt++){const surname=makeSurname(last,rng,variant,surnamePool?.counts);if(!surname)break;const f=choose(first,rng),key=normalizedName(f+' '+surname.value);if(!unavailable.has(key)){unavailable.add(key);return[f,surname.value,{parts:surname.parts,suffix:surname.suffix,pool:surnamePool?.bucket??'legacy'}];}}
-  for(const f of first)for(const l of last){const value=l+(variant.suffix?' '+variant.suffix:'');if(variant.hyphen||Buffer.byteLength(value,'utf8')>21)continue;const key=normalizedName(f+' '+value);if(!unavailable.has(key)){unavailable.add(key);return[f,value,{parts:[l],suffix:variant.suffix}];}}
+  if(['latino','polynesian'].includes(surnamePool.bucket))return variedMixName(first,last,unavailable,rng,surnamePool.bucket,localHistory,runHistory,variant);
+  const firstChoices=standardFirstNameChoices(firstPool,localHistory,runHistory,rng);
+  for(let attempt=0;attempt<500;attempt++){
+    const surname=makeSurname(last,rng,variant,surnamePool.counts);if(!surname)break;
+    if(attempt<24&&usedSurnameOnTeam(surname,localHistory))continue;
+    const f=choose(firstChoices,rng),key=normalizedName(f+' '+surname.value);
+    if(!unavailable.has(key)){unavailable.add(key);return[f,surname.value,{parts:surname.parts,suffix:surname.suffix,pool:surnamePool.bucket}];}
+  }
+  for(const f of first)for(const l of last){const key=normalizedName(f+' '+l);if(!unavailable.has(key)){unavailable.add(key);return[f,l,{parts:[l],suffix:'',pool:surnamePool.bucket}];}}
   throw new Error('The available name combinations are exhausted.');
 }
 
@@ -140,10 +164,13 @@ export function rosterPlayerIssue(target,reason,details={}){
 // Regeneration replaces the entire person. Build only approved appearance data
 // rather than retaining unfamiliar overrides from the previous player's JSON.
 // Shared rows/references and storage are guarded separately by the normal plan.
-export function buildFreshAppearancePreview(originalRaw,appearance,branding){
+export function buildFreshAppearancePreview(originalRaw,appearance,branding,face=null){
   const original=typeof originalRaw==='string'?JSON.parse(originalRaw):structuredClone(originalRaw);
   if(!original||typeof original!=='object'||Array.isArray(original))throw new Error('The original appearance cannot be read as a player appearance. No save was written.');
   const fresh=buildAppearancePreview({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[]}]},appearance,branding);
+  // The native unique face uses its observed skin tone. The body and player
+  // identity still come from the generated player.
+  if(face?.source==='unique')fresh.raw=JSON.stringify({...JSON.parse(fresh.raw),skinTone:face.tone});
   return {...fresh,removedOverrides:Object.keys(original).filter(key=>key!=='loadouts'),reset:{mode:'complete',discardedLayers:Array.isArray(original.loadouts)?original.loadouts.map(layer=>({type:layer?.loadoutType??null,category:layer?.loadoutCategory??null})):[],discardedRootFields:Object.keys(original).filter(key=>key!=='loadouts')}};
 }
 
@@ -157,18 +184,19 @@ export function generateRosterPreview({team,targets,model,seed=1,preset=BUILDING
   const headHistory=createMixHeadHistory(),localNameHistory=createNameHistory(),runNameHistory=nameHistory??createNameHistory();
   const players=solved.selected.map((item,index)=>{
     toolProgressCount(index,solved.selected.length,'Generating '+team.name+' players…');
-    const {target,profile}=item,appearanceMix=mixForPlayer(model.settings,target.row,seed),rng=stream(seed,`appearance:${target.row}`),selectedAppearance=selectAppearance(model,target.position,team.branding,rng,item.athleticProfile,preset.id,profile,appearanceMix,headHistory),{appearance,sameBrand,tone,outlierSize}=selectedAppearance;
-    const [firstName,lastName,surname]=generateName(model.catalog.names,names,stream(seed,`name:${target.row}`),observedFirstNames(model.catalog,appearance,appearanceMix),observedSurnamePool(model.catalog,appearance,appearanceMix),localNameHistory,runNameHistory);
+    const {target,profile}=item,appearanceMix=mixForPlayer(model.settings,target.row,seed),rng=stream(seed,`appearance:${target.row}`),selectedAppearance=selectAppearance(model,target.position,team.branding,rng,item.athleticProfile,preset.id,profile,appearanceMix,headHistory),{appearance,face,sameBrand,tone,outlierSize}=selectedAppearance;
+    const firstPool=appearanceMix==='standard'?standardFirstNamePool(model.catalog,appearance):{names:observedFirstNames(model.catalog,appearance,appearanceMix)};
+    const [firstName,lastName,surname]=generateName(firstPool,names,stream(seed,`name:${target.row}`),observedSurnamePool(model.catalog,appearance,appearanceMix),localNameHistory,runNameHistory);
     recordNameUsage(localNameHistory,firstName,surname);recordNameUsage(runNameHistory,firstName,surname);
     const potential=model.potentialByPosition?choose(potentialCandidates(model,target.position,profile.archetype,item.development),stream(seed,`potential:${target.row}`)):profile;
     const matched=matchGeneratedNameCommentary(firstName,lastName,surname,appearanceMix,matchCommentary),sameTypeStyles=model.catalog.styles.filter(candidate=>candidate.source===0&&candidate.position===target.position&&candidate.archetype===profile.archetype),samePositionStyles=model.catalog.styles.filter(candidate=>candidate.position===target.position),style=choose(sameTypeStyles.length?sameTypeStyles:samePositionStyles,stream(seed,`style:${target.row}`));
-    const fields={...observedPlayerState(profile,homePlan.byRow.get(target.row)?.home),PresentationId:presentations.get(target.row),FirstName:firstName,LastName:lastName,IsNIL:false,PLYR_ASSETNAME:presentationAssetName(firstName,lastName,presentations.get(target.row)),PLYR_COMMENT:matched.id,PlayerType:profile.archetype,SchoolYear:profile.classYear,RedshirtStatus:profile.redshirt,TraitDevelopment:potential.development,OverallRating:profile.overall,ExperiencePoints:profile.progression[0],SkillPoints:profile.progression[1],Personality:profile.personality,RecruitingDealbreaker:originalDealbreaker(target),...Object.fromEntries(RATING_FIELDS.map((field,i)=>[field,profile.ratings[i]])),...Object.fromEntries(CAP_FIELDS.map((field,i)=>[field,potential.caps[i]])),...Object.fromEntries(PHYSICAL_FIELDS.map((field,i)=>[field,profile.physical[i]])),...Object.fromEntries(MENTAL_FIELDS.map((field,i)=>[field,profile.mental[i][0]])),...Object.fromEntries(MENTAL_RANK_FIELDS.map((field,i)=>[field,profile.mental[i][1]])),...Object.fromEntries(STYLE_FIELDS.map((field,i)=>[field,style.values[i]])),...Object.fromEntries(APPEARANCE_FIELDS.map(field=>[field,appearance.fields[field]]))};
+    const fields={...observedPlayerState(profile,homePlan.byRow.get(target.row)?.home),PresentationId:presentations.get(target.row),FirstName:firstName,LastName:lastName,IsNIL:false,PLYR_ASSETNAME:presentationAssetName(firstName,lastName,presentations.get(target.row)),PLYR_COMMENT:matched.id,PlayerType:profile.archetype,SchoolYear:profile.classYear,RedshirtStatus:profile.redshirt,TraitDevelopment:potential.development,OverallRating:profile.overall,ExperiencePoints:profile.progression[0],SkillPoints:profile.progression[1],Personality:profile.personality,RecruitingDealbreaker:originalDealbreaker(target),...Object.fromEntries(RATING_FIELDS.map((field,i)=>[field,profile.ratings[i]])),...Object.fromEntries(CAP_FIELDS.map((field,i)=>[field,potential.caps[i]])),...Object.fromEntries(PHYSICAL_FIELDS.map((field,i)=>[field,profile.physical[i]])),...Object.fromEntries(MENTAL_FIELDS.map((field,i)=>[field,profile.mental[i][0]])),...Object.fromEntries(MENTAL_RANK_FIELDS.map((field,i)=>[field,profile.mental[i][1]])),...Object.fromEntries(STYLE_FIELDS.map((field,i)=>[field,style.values[i]])),...rosterAppearanceFields(model.catalog,{appearance,face})};
     fields.Position=target.position;
     for(const field of NIL_FIELDS)fields[field]=0;
     fields.ProspectStarRating=generatedRecruitStars(fields,seed,target.row);
     validateProposedFields(fields);
     if(Object.values(fields).some(value=>value===undefined))throw new Error('Generated profile is missing a required field.');
-    const visual=buildFreshAppearancePreview(target.rawData,appearance,team.branding),fallbacks=[...item.fallbacks];
+    const visual=buildFreshAppearancePreview(target.rawData,appearance,team.branding,face),fallbacks=[...item.fallbacks];
     if(!item.selection&&item.pool.length<20)fallbacks.push(`Only ${item.pool.length} player profiles fit this position and class.`);
     if(item.selection?.fallbackLevel>=2)fallbacks.push('Used a broader set of observed players to match this position’s ratings.');
     if(item.selection&&Math.abs(profile.overall-item.selection.nativeOverall)>12)fallbacks.push('This position needed a larger skill adjustment to reach its target.');
@@ -176,7 +204,7 @@ export function generateRosterPreview({team,targets,model,seed=1,preset=BUILDING
     if(!sameBrand)fallbacks.push('Brand-specific equipment was adjusted to match the team.');
     if(target.visualOwners?.some(row=>row!==target.row))blocking.push(rosterPlayerIssue(target,'This player shares appearance data with another player. Apply is blocked to protect both.'));
     if(visual.unknownLayers.length)blocking.push(rosterPlayerIssue(target,'This player has additional appearance layers that cannot yet be safely replaced.',{layers:visual.unknownLayers,layerDetails:visual.unknownLayerDetails}));
-    return {row:target.row,position:target.position,visualRow:target.visualRow,before:Object.fromEntries(WRITE_FIELDS.map(field=>[field,target.original[field]])),beforeRawData:target.rawData,fields,rawData:visual.raw,provenance:{appearanceMix,football:profile.id,home:homePlan.byRow.get(target.row)??null,potential:potential.id,athleticProfile:item.athleticProfile,athleticSelection:item.selection??null,outlierSize,athleticName:ATHLETICISM_PROFILES.find(profile=>profile.id===item.athleticProfile)?.name??'Balanced',surname,appearance:appearance.id,style:style.id,sourceStoredOverall:profile.storedOverall,calculatedOverall:profile.overall,calibration:profile.calibration??null,commentary:matched.method,nameMethod:appearanceMix==='standard'?'observed same-head first-name pool':'approved '+appearanceMix+' name pool',skinTone:tone,firstNamePool:observedFirstNames(model.catalog,appearance,appearanceMix),requestedPositionAverage:model.talentTargets?.[positionGroup(target.position)]??preset.targetAverage},fallbacks,appearanceAudit:{reset:visual.reset,removedOverrides:visual.removedOverrides,brandCorrections:visual.brandCorrections,compatibility:visual.compatibility,...(visual.unknownLayers.length?{unsupportedLayers:visual.unknownLayerDetails}:{})}};
+    return {row:target.row,position:target.position,visualRow:target.visualRow,before:Object.fromEntries(WRITE_FIELDS.map(field=>[field,target.original[field]])),beforeRawData:target.rawData,fields,rawData:visual.raw,provenance:{appearanceMix,football:profile.id,home:homePlan.byRow.get(target.row)??null,potential:potential.id,athleticProfile:item.athleticProfile,athleticSelection:item.selection??null,outlierSize,athleticName:ATHLETICISM_PROFILES.find(profile=>profile.id===item.athleticProfile)?.name??'Balanced',surname,appearance:appearance.id,face,style:style.id,sourceStoredOverall:profile.storedOverall,calculatedOverall:profile.overall,calibration:profile.calibration??null,commentary:matched.method,nameMethod:appearanceMix==='standard'?'observed and approved Standard name pool':'approved '+appearanceMix+' name pool',skinTone:tone,firstNamePool:firstPool.names,requestedPositionAverage:model.talentTargets?.[positionGroup(target.position)]??preset.targetAverage},fallbacks,appearanceAudit:{reset:visual.reset,removedOverrides:visual.removedOverrides,brandCorrections:visual.brandCorrections,compatibility:visual.compatibility,...(visual.unknownLayers.length?{unsupportedLayers:visual.unknownLayerDetails}:{})}};
   });
   const generatedFirstNames=new Set(players.map(player=>player.fields.FirstName.toLowerCase()));
   const familyNameExclusions=unavailableNames.filter(name=>generatedFirstNames.has(name.trim().split(' ')[0].toLowerCase()));
@@ -184,10 +212,10 @@ export function generateRosterPreview({team,targets,model,seed=1,preset=BUILDING
   for(const player of players){
     const family=brothers.get(player.row);if(!family)continue;
     recordNameUsage(runNameHistory,null,player.provenance.surname,-1);recordNameUsage(runNameHistory,null,family.surname);
-    player.provenance.familyOriginal={lastName:player.fields.LastName,surname:structuredClone(player.provenance.surname),home:{town:player.fields.PLYR_HOME_TOWN,state:player.fields.PLYR_HOME_STATE,pipeline:player.fields.HomePipeline}};
+    player.provenance.familyOriginal={lastName:player.fields.LastName,surname:structuredClone(player.provenance.surname),home:rosterHomeOf(player.fields)};
     player.provenance.brother=family.siblingRow;
     player.fields.LastName=family.lastName;player.provenance.surname=family.surname;
-    player.fields.PLYR_HOME_TOWN=family.home.town;player.fields.PLYR_HOME_STATE=family.home.state;player.fields.HomePipeline=family.home.pipeline;
+    Object.assign(player.fields,rosterHomeFields(family.home));
     player.fields.PLYR_ASSETNAME=presentationAssetName(player.fields.FirstName,player.fields.LastName,player.fields.PresentationId);
     const matched=matchGeneratedNameCommentary(player.fields.FirstName,player.fields.LastName,player.provenance.surname,player.provenance.appearanceMix,matchCommentary);player.fields.PLYR_COMMENT=matched.id;player.provenance.commentary=matched.method;
   }
@@ -222,7 +250,7 @@ export function validateRosterPreview(preview,targets,model,equipmentGenerator=n
   const homePlan=planRosterHomes(targets,model.catalog,preview.team.geography,preview.seed);
   const familyBase=preview.players.map(player=>{
     const original=player.provenance.familyOriginal;
-    return original?{...player,fields:{...player.fields,LastName:original.lastName,PLYR_HOME_TOWN:original.home.town,PLYR_HOME_STATE:original.home.state,HomePipeline:original.home.pipeline},provenance:{...player.provenance,surname:original.surname}}:player;
+    return original?{...player,fields:{...player.fields,LastName:original.lastName,...rosterHomeFields(original.home)},provenance:{...player.provenance,surname:original.surname}}:player;
   });
   const brothers=planBrothers(familyBase,model,preview.seed,preview.familyNameExclusions??[]);
   if(JSON.stringify(preview.summary.brothers)!==JSON.stringify([...brothers].filter(([row,family])=>row<family.siblingRow).map(([row,family])=>[row,family.siblingRow])))throw new Error('Generated brother pairs differ from the seeded family plan.');
@@ -241,19 +269,37 @@ export function validateRosterPreview(preview,targets,model,equipmentGenerator=n
     const sibling=preview.players.find(other=>other.row===player.provenance.brother);
     const family=brothers.get(player.row);
     if(family){
-      if(player.provenance.brother!==family.siblingRow||player.fields.LastName!==family.lastName||player.fields.PLYR_HOME_TOWN!==family.home.town||player.fields.PLYR_HOME_STATE!==family.home.state||player.fields.HomePipeline!==family.home.pipeline)throw new Error('Brother identity or hometown differs from its generation plan.');
-      if(!sibling||sibling.row===player.row||sibling.provenance.brother!==player.row||sibling.provenance.skinTone!==player.provenance.skinTone||['LastName','PLYR_HOME_TOWN','PLYR_HOME_STATE','HomePipeline'].some(field=>sibling.fields[field]!==player.fields[field]))throw new Error('Invalid generated brother pairing.');
-      const planned=expected.find(other=>other.row===player.row);for(const field of ['PLYR_HOME_TOWN','PLYR_HOME_STATE','HomePipeline'])planned.fields[field]=player.fields[field];
+      const plannedHome=rosterHomeFields(family.home);
+      if(player.provenance.brother!==family.siblingRow||player.fields.LastName!==family.lastName||ROSTER_HOME_FIELDS.some(field=>player.fields[field]!==plannedHome[field]))throw new Error('Brother identity or hometown differs from its generation plan.');
+      if(!sibling||sibling.row===player.row||sibling.provenance.brother!==player.row||sibling.provenance.skinTone!==player.provenance.skinTone||['LastName',...ROSTER_HOME_FIELDS].some(field=>sibling.fields[field]!==player.fields[field]))throw new Error('Invalid generated brother pairing.');
+      Object.assign(expected.find(other=>other.row===player.row).fields,plannedHome);
     }else if(player.provenance.brother!==undefined||player.provenance.familyOriginal)throw new Error('Unplanned generated brother pairing.');
   }
   const finished=new Map(expected.map(player=>[player.row,player.fields]));
-  const equipment=equipmentGenerator?.(preview.players.map(player=>{const target=byRow.get(player.row),appearance=model.catalog.appearances.find(item=>item.id===player.provenance.appearance);if(!target||!appearance)throw new Error('Missing appearance evidence.');return {...player,fields:{...player.fields},rawData:buildFreshAppearancePreview(target.rawData,appearance,preview.team.branding).raw};}),preview.seed,preview.team);
+  // Replay in generation order. A face is eligible only until the earlier
+  // players on this team have had their choices, even across appearance mixes.
+  const verifiedAppearances=new Map();
+  for(const player of [...preview.players].sort((a,b)=>a.row-b.row)){
+    const target=byRow.get(player.row),observed=model.byId.get(player.provenance.football);
+    const source=replay?.get(player.row)?.profile??(observed?athleticVariant(model,observed,player.provenance.athleticProfile??'balanced'):null);
+    if(!target||!source)throw Error('Missing appearance evidence.');
+    const athletic=model.observedById?weightedChoice(ATHLETICISM_PROFILES,profile=>profile.weight,stream(preview.seed,`athletic:${player.row}`)).id:'balanced';
+    const mix=mixForPlayer(model.settings,player.row,preview.seed);
+    const selected=selectAppearance(model,target.position,preview.team.branding,stream(preview.seed,`appearance:${player.row}`),athletic,preview.preset.id,source,mix,headHistory);
+    const visual=buildFreshAppearancePreview(target.rawData,selected.appearance,preview.team.branding,selected.face);
+    verifiedAppearances.set(player.row,{...selected,visual,athletic,mix});
+  }
+  const equipment=equipmentGenerator?.(preview.players.map(player=>({...player,fields:{...player.fields},rawData:verifiedAppearances.get(player.row).visual.raw})),preview.seed,preview.team);
   for(const player of preview.players){
     for(const field of NIL_FIELDS)if(player.fields[field]!==nilBudget.byRow.get(player.row))throw new Error(`Generated NIL compensation (${field}) differs from the validated team budget.`);
     if(JSON.stringify(player.provenance.home??null)!==JSON.stringify(homePlan.byRow.get(player.row)??null))throw new Error('Generated hometown differs from the seeded school geography plan.');
     if(JSON.stringify(player.backstory)!==JSON.stringify(backstories.get(player.row)))throw new Error('Player backstory differs from its eligible, validated generation plan.');
     const target=byRow.get(player.row),base=model.byId.get(player.provenance.football),source=replay?.get(player.row)?.profile??(base?athleticVariant(model,base,player.provenance.athleticProfile??'balanced'):null),potential=(model.potentialById??model.byId).get(player.provenance.potential??player.provenance.football);if(!target||target.position!==player.position||!source||source.position!==player.position)throw new Error('Roster position or source evidence changed.');
-    if(player.provenance.familyOriginal){const original=player.provenance.familyOriginal,home=homePlan.byRow.get(player.row)?.home??source.home;if(home&&JSON.stringify(original.home)!==JSON.stringify(home))throw new Error('Family original hometown evidence changed.');}
+    if(player.provenance.familyOriginal){
+      const original=rosterHomeFields(player.provenance.familyOriginal.home);
+      const verified=observedPlayerState(source,homePlan.byRow.get(player.row)?.home);
+      if(ROSTER_HOME_FIELDS.some(field=>original[field]!==verified[field]))throw new Error('Family original hometown evidence changed.');
+    }
     if(player.visualRow!==target.visualRow||player.beforeRawData!==target.rawData||WRITE_FIELDS.some(field=>player.before[field]!==target.original[field]))throw new Error('Original player/appearance evidence changed.');
     if(replay){const selected=replay.get(player.row);if(selected.profile.id!==player.provenance.football||JSON.stringify(selected.selection)!==JSON.stringify(player.provenance.athleticSelection))throw new Error('Physical package differs from the seeded conditional selection.');}
     validateProposedFields(player.fields);validateFootballProfile(source);
@@ -265,22 +311,23 @@ export function validateRosterPreview(preview,targets,model,equipmentGenerator=n
     for(const [fields,values]of [[PHYSICAL_FIELDS,source.physical],[MENTAL_FIELDS,source.mental.map(pair=>pair[0])],[MENTAL_RANK_FIELDS,source.mental.map(pair=>pair[1])]])if(JSON.stringify(fields.map(field=>player.fields[field]))!==JSON.stringify(values))throw new Error('Cap or ability package was modified independently of its observed profile.');
     if(!potential||potential.position!==player.position||player.fields.TraitDevelopment!==potential.development||JSON.stringify(CAP_FIELDS.map(field=>player.fields[field]))!==JSON.stringify(potential.caps)||(model.potentialByPosition&&!potentialCandidates(model,player.position,source.archetype,potential.development).some(item=>item.id===potential.id)))throw new Error('Development/caps differ from the selected potential package.');
     if(player.fields.SchoolYear!==source.classYear||player.fields.RedshirtStatus!==source.redshirt||player.fields.ExperiencePoints!==source.progression[0]||player.fields.SkillPoints!==source.progression[1])throw new Error('Eligibility/development/progression package differs from its observation.');
-    const expectedAthletic=model.observedById?weightedChoice(ATHLETICISM_PROFILES,profile=>profile.weight,stream(preview.seed,`athletic:${player.row}`)).id:'balanced';
-    if(player.provenance.athleticProfile!==expectedAthletic)throw new Error('Athleticism profile differs from the seeded generation plan.');
-    const appearanceMix=mixForPlayer(model.settings,player.row,preview.seed);if(player.provenance.appearanceMix!==appearanceMix)throw Error("Appearance mix differs from the seeded plan.");const expectedAppearance=selectAppearance(model,player.position,preview.team.branding,stream(preview.seed,`appearance:${player.row}`),expectedAthletic,preview.preset.id,source,appearanceMix,headHistory);
-    if(player.provenance.appearance!==expectedAppearance.appearance.id||player.provenance.outlierSize!==expectedAppearance.outlierSize||player.provenance.skinTone!==expectedAppearance.tone)throw new Error('Build or outlier direction differs from the selected caliber/profile plan.');
-    const appearance=model.catalog.appearances.find(item=>item.id===player.provenance.appearance),style=model.catalog.styles.find(item=>item.id===player.provenance.style);
-    if(!appearance||appearance.position!==player.position||APPEARANCE_FIELDS.some(field=>player.fields[field]!==appearance.fields[field]))throw new Error('Generic head/body/portrait package differs from its observation.');
+    const selected=verifiedAppearances.get(player.row),{appearance,face,athletic,mix:appearanceMix}=selected;
+    if(player.provenance.athleticProfile!==athletic)throw new Error('Athleticism profile differs from the seeded generation plan.');
+    if(player.provenance.appearanceMix!==appearanceMix)throw Error('Appearance mix differs from the seeded plan.');
+    if(player.provenance.appearance!==appearance.id||player.provenance.outlierSize!==selected.outlierSize||player.provenance.skinTone!==selected.tone)throw new Error('Build or outlier direction differs from the selected caliber/profile plan.');
+    if(player.provenance.face?.id!==face.id||player.provenance.face?.source!==face.source||player.provenance.face?.tone!==face.tone)throw Error('3D face differs from the verified selection.');
+    const style=model.catalog.styles.find(item=>item.id===player.provenance.style);
+    const expectedAppearance=rosterAppearanceFields(model.catalog,selected);
+    if(appearance.position!==player.position||APPEARANCE_FIELDS.some(field=>player.fields[field]!==expectedAppearance[field]))throw new Error('Head, body or portrait differs from its verified selection.');
     if(!style||style.position!==player.position||STYLE_FIELDS.some((field,i)=>player.fields[field]!==style.values[i]))throw new Error('Animation package differs from its observed position.');
     if(player.fields.Personality!==source.personality||player.fields.IsNIL!==false||player.fields.PresentationId!==presentations.get(player.row)||player.fields.PLYR_ASSETNAME!==presentationAssetName(player.fields.FirstName,player.fields.LastName,presentations.get(player.row))||!Number.isSafeInteger(player.fields.PLYR_COMMENT)||player.fields.PLYR_COMMENT<0)throw new Error('Invalid generated identity/personality fields.');
-    if(!observedFirstNames(model.catalog,appearance,appearanceMix).includes(player.fields.FirstName)&&appearance.firstToken)throw new Error('First name differs from its observed same-head name pool.');
-    const surnamePool=observedSurnamePool(model.catalog,appearance,appearanceMix);if(!player.provenance.surname.parts.every(name=>surnamePool.names.includes(name)))throw new Error('Surname differs from the observed appearance name pool.');
-    if(!model.catalog.names.first.includes(player.fields.FirstName)||!validSurname(player.fields.LastName,player.provenance.surname,surnamePool.names)||Buffer.byteLength(player.fields.FirstName,'utf8')>17||Buffer.byteLength(player.fields.LastName,'utf8')>21)throw new Error('Generated name is not supported by its approved name pool/schema.');
+    const firstPool=appearanceMix==='standard'?standardFirstNamePool(model.catalog,appearance).names:observedFirstNames(model.catalog,appearance,appearanceMix);
+    const surnamePool=observedSurnamePool(model.catalog,appearance,appearanceMix);
+    if(!firstPool.includes(player.fields.FirstName)||!validSurname(player.fields.LastName,player.provenance.surname,surnamePool.names)||Buffer.byteLength(player.fields.FirstName,'utf8')>17||Buffer.byteLength(player.fields.LastName,'utf8')>21)throw new Error('Generated name is not supported by its approved name pool/schema.');
     if([...Object.keys(observedPlayerState(source)),'LongSnapRating','RecruitingDealbreaker','JerseyNum'].some(field=>player.fields[field]!==finished.get(player.row)[field]))throw new Error('Generated finishing passes do not match the validated Standard jersey/long-snap/dealbreaker plan.');
     const name=normalizedName(`${player.fields.FirstName} ${player.fields.LastName}`);if(names.has(name))throw new Error('Duplicate generated name.');names.add(name);
-    const expectedVisual=buildFreshAppearancePreview(target.rawData,appearance,preview.team.branding);
-    if(player.rawData!==(equipment?.byRow.get(player.row)?.rawData??expectedVisual.raw))throw new Error('Generated visual data differs from its observed/compatibility-checked proposal.');
-    const parsed=JSON.parse(player.rawData);if(Object.hasOwn(parsed,'skinTone')||Object.hasOwn(parsed,'bodyType')||!parsed.loadouts?.some(loadout=>loadout.loadoutType==='PlayerOnField'))throw new Error('Conflicting appearance override in the preview.');
+    if(player.rawData!==(equipment?.byRow.get(player.row)?.rawData??selected.visual.raw))throw new Error('Generated visual data differs from its observed/compatibility-checked proposal.');
+    const parsed=JSON.parse(player.rawData);if((face.source==='unique'?parsed.skinTone!==face.tone:Object.hasOwn(parsed,'skinTone'))||Object.hasOwn(parsed,'bodyType')||!parsed.loadouts?.some(loadout=>loadout.loadoutType==='PlayerOnField'))throw new Error('Conflicting appearance override in the preview.');
     byRow.delete(player.row);
   }
   if(byRow.size)throw new Error('A selected roster player was lost.');return true;

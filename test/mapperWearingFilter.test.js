@@ -45,7 +45,7 @@ test('Relaxed Tee variants retain their shirt while clearing turtlenecks and mas
     const elements=[{...e('InnerShirt',shirt),keep:'shirt'}, {...e(neckItem.slot,neckItem.asset),keep:'neck'},e('MouthWear','GearMouthpiece_None')],changes=enforceEquipmentCompatibility(elements);
     assert.equal(elements[0].itemAssetName,shirt);assert.equal(elements[0].keep,'shirt');assert.equal(elements[1].keep,'neck');assert.ok(/None$/.test(elements[1].itemAssetName));assert.ok(changes.some(c=>c.kind==='relaxed-tee-neckwear'));assert.deepEqual(enforceEquipmentCompatibility(elements),[]);
   }
-  const unrelated=[e('InnerShirt',normal),e('NeckWear',turtle)];assert.deepEqual(enforceEquipmentCompatibility(unrelated),[]);assert.equal(unrelated[1].itemAssetName,turtle);
+  const unrelated=[e('InnerShirt',normal),e('NeckWear',turtle),e('OuterShirt','Gear_JerseyStyle_RolledLow')];assert.deepEqual(enforceEquipmentCompatibility(unrelated),[]);assert.equal(unrelated[1].itemAssetName,turtle);
   const rolls=[e('Neckpad','GearNeckpad_VintageSingleNeckRoll')];assert.deepEqual(enforceEquipmentCompatibility(rolls),[]);
 });
 

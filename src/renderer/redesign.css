@@ -517,6 +517,8 @@ body.experimental-ui {
 .option-picker-row { grid-template-columns: 18px minmax(0, 1fr) !important; }
 .option-picker-row span { white-space: normal; line-height: 1.25; }
 .tattoo-pool-heading { grid-column: 1 / -1; padding: 7px 4px 3px; color: var(--ink); font-size: 12px; border-bottom: 1px solid var(--line); }
+.tattoo-pool-heading:has([data-option-group-action]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tattoo-pool-heading .actions { margin: 0; }
 .option-position-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 8px; }
 .option-position-tabs button { display: flex; gap: 5px; align-items: center; }
 .option-position-tabs button span { color: var(--subtle-ink); font-size: 9px; }

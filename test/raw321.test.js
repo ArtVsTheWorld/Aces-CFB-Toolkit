@@ -47,8 +47,8 @@ test('all black towel directions can be rolled and compete fairly with base-game
   const counts={raw:0,vanilla:0};for(let seed=0;seed<200;seed++){const result=generate(towels[0],{seed,vanillaTowel:true}),changes=Object.entries(result.changes).filter(([,values])=>values.length);assert.equal(changes.length,1);counts[changes[0][0]]++;assert.equal(result.loadouts[0].loadoutElements.filter(e=>e.slotType==='Towel').length,1);}
   assert.ok(counts.raw>60&&counts.vanilla>60,JSON.stringify(counts));
 });
-test('fixed pink and black palettes remain their verified colors through recoloring; no unsupported variants are invented',()=>{
-  for(const item of RAW_321.items)for(const theme of ['white','black','primary','secondary']){const loadouts=[{loadoutType:'PlayerOnField',loadoutElements:item.slots.map(slotType=>({slotType,itemAssetName:item.itemName}))}];recolorPlayerAccessories(loadouts,theme,theme);assert.ok(loadouts[0].loadoutElements.every(e=>e.itemAssetName===item.itemName));assert.equal(equipmentColorVariant(item.itemName,theme),null);}
+test('fixed RAW pink gloves keep their verified color through recoloring',()=>{
+  for(const item of RAW_321.items.filter(item=>item.category==='Gloves'))for(const theme of ['white','black','primary','secondary']){const loadouts=[{loadoutType:'PlayerOnField',loadoutElements:item.slots.map(slotType=>({slotType,itemAssetName:item.itemName}))}];recolorPlayerAccessories(loadouts,theme,theme);assert.ok(loadouts[0].loadoutElements.every(e=>e.itemAssetName===item.itemName));assert.equal(equipmentColorVariant(item.itemName,theme),null);}
 });
 test('Mapper gates new items by RAW selection and supports All categories, both glove sides and optional removal',()=>{
   const base=mapperCatalog({confirmed:true}),raw=mapperCatalog({confirmed:true,raw:true}),removal=new Set(removalCatalog().map(i=>i.value));

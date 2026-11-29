@@ -48,9 +48,9 @@ test("Equipment Randomizer retains full, mixed, and cross-position donor paths",
 });
 
 test("mouthguard randomization reaches black, white, verified team primary, and verified team secondary reproducibly", () => {
-  const players = [player("WR", 0), player("WR", 1, { SchoolYear: "Senior", RedshirtStatus: "Previous", OverallRating: 95 })], visuals = [visual([{ slotType: "MouthWear", itemAssetName: "GearMouthpiece_White" }]), visual([{ slotType: "MouthWear", itemAssetName: "GearMouthpiece_Black" }])];
+  const players = [player("WR", 0), player("WR", 1, { SchoolYear: "Senior", RedshirtStatus: "Previous", OverallRating: 95 })], visuals = [visual([{ slotType: "MouthWear", itemAssetName: "GearMouthpiece_White" }]), visual([{ slotType: "MouthWear", itemAssetName: "GearMouthpiece_PacifierDual_Black" }])];
   const colors = new Set();
-  for (let seed = 0; seed < 80; seed++) { const copies = structuredClone(visuals); const result = patchFreshmanEquipment(structuredClone(players), copies, 10, { seed, apply: true }); assert.equal(result.changes.length, 1); const asset = JSON.parse(copies[0].RawData).loadouts[0].loadoutElements.find(item => item.slotType === "MouthWear").itemAssetName; colors.add(asset.split("_").at(-1)); const repeat = structuredClone(visuals); patchFreshmanEquipment(structuredClone(players), repeat, 10, { seed, apply: true }); assert.deepEqual(repeat, copies); }
+  for (let seed = 0; seed < 80; seed++) { const copies = structuredClone(visuals); const result = patchFreshmanEquipment(structuredClone(players), copies, 10, { seed, apply: true }); assert.equal(result.changes.length, 1); const asset = JSON.parse(copies[0].RawData).loadouts[0].loadoutElements.find(item => item.slotType === "MouthWear").itemAssetName; assert.match(asset,/^GearMouthpiece_PacifierDual_/); colors.add(asset.split("_").at(-1)); const repeat = structuredClone(visuals); patchFreshmanEquipment(structuredClone(players), repeat, 10, { seed, apply: true }); assert.deepEqual(repeat, copies); }
   assert.deepEqual(colors, new Set(["Black", "White", "TeamColor", "SecondaryColor"]));
 });
 

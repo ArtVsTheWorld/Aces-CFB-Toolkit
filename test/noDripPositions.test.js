@@ -3,6 +3,7 @@ import NoDrip from '../src/shared/noDrip.cjs';
 import {normalizeEquipmentOptions} from '../src/main/tools/equipment/runner.js';
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 import {patchFreshmanEquipment,noDripChanceForPosition} from '../src/main/tools/equipment/core/patcher.js';
+import {STANDARD_LOWEST_JERSEYS,uniformItem} from '../src/main/tools/equipment/core/uniformCompatibility.js';
 
 test('agreed individual defaults are shared by both tools, match the supplied screenshots and are enabled in both tools',()=>{
   const randomizer=normalizeEquipmentOptions({},true),quickstart=quickstartSettings({unlocked:true,raw:true,gameday:true}).randomizer;
@@ -25,10 +26,30 @@ function population(position,n,extra={}){
   const options={...quickstartSettings({unlocked:true,raw:true,gameday:true}).randomizer,top:1,seed:1776,eligiblePlayer:p=>p!==players[0],protectOriginalEaPlayers:false,apply:true,...extra};
   const donor=visuals[0].RawData,result=patchFreshmanEquipment(players,visuals,10,options);assert.equal(visuals[0].RawData,donor);return {result,visuals};
 }
-test('specialists get one cleanup roll per player across outfits, without modded additions or donor edits',()=>{
+test('specialists share one cleanup roll across outfits and only kickers can roll a standard Lowest jersey',()=>{
   for(const position of ['K','P']){
-    const {result}=population(position,600);assert.equal(result.changes.length,600);assert.ok(result.noDripPlayers>=250&&result.noDripPlayers<=350,position+': '+result.noDripPlayers);
-    for(const change of result.changes){for(const key of ['unlockedChanges','rawChanges','equipmentTruckChanges'])assert.deepEqual(change[key],[]);const loadouts=JSON.parse(change.newRawData).loadouts;assert.ok(loadouts.every(l=>l.loadoutElements.find(e=>e.slotType==='FacePaint').itemAssetName==='FaceMarks_EyeBlack'));const socks=loadouts.map(l=>l.loadoutElements.find(e=>e.slotType==='InnerSocks').itemAssetName);assert.deepEqual(socks,[change.noDrip?'Gear_Socks_Low':'Gear_Socks_Mid',change.noDrip?'Gear_Socks_Low':'Gear_Socks_Mid']);}
+    const {result}=population(position,600);
+    assert.equal(result.changes.length,600);
+    assert.ok(result.noDripPlayers>=250&&result.noDripPlayers<=350,position+': '+result.noDripPlayers);
+    let jerseys=0;
+    for(const change of result.changes){
+      for(const key of ['rawChanges','equipmentTruckChanges'])assert.deepEqual(change[key],[]);
+      const [jersey,...otherUnlocked]=change.unlockedChanges;
+      assert.deepEqual(otherUnlocked,[]);
+      const loadouts=JSON.parse(change.newRawData).loadouts;
+      if(jersey){
+        jerseys++;
+        assert.equal(position,'K');
+        assert.ok(STANDARD_LOWEST_JERSEYS.includes(jersey.newItem));
+        assert.ok(loadouts.every(l=>uniformItem(l.loadoutElements,'OuterShirt')===jersey.newItem));
+      }
+      assert.ok(loadouts.every(l=>uniformItem(l.loadoutElements,'FacePaint')==='FaceMarks_EyeBlack'));
+      const socks=loadouts.map(l=>uniformItem(l.loadoutElements,'InnerSocks'));
+      const expectedSocks=change.noDrip?'Gear_Socks_Low':'Gear_Socks_Mid';
+      assert.deepEqual(socks,[expectedSocks,expectedSocks]);
+    }
+    if(position==='K')assert.ok(jerseys>=160&&jerseys<=225,jerseys);
+    else assert.equal(jerseys,0);
     assert.equal(population(position,10,{noDripPercentages:{[position]:0}}).result.noDripPlayers,0);assert.equal(population(position,10,{noDripPercentages:{[position]:100}}).result.noDripPlayers,10);
   }
 });

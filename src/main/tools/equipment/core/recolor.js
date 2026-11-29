@@ -74,15 +74,16 @@ export function recolorTapeItem(itemName, color, slot, options) {
   if (/^G_WristTaped_Max_/i.test(stock)) return recolorEquipmentItem("GearWrist_wristTapedMax_TeamColor", color, options);
   return recolorEquipmentItem(item, color, options);
 }
-export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}) {
-  const options = ACCESSORY_RECOLOR_CONTEXT;
+export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}) {
+  const options = {usingRawAccessoriesMod:context.usingRawAccessoriesMod===true,usingAceEquipmentMod:context.usingAceEquipmentMod===true};
   const replacements = new Map();
   for (const loadout of loadouts) for (const element of loadout.loadoutElements) {
     const slot = element.slotType ?? element.slot, oldItem = element.itemAssetName;
     if (slot === "MouthWear") continue;
-    const stock = rawStockOriginal(oldItem);
-    const jamo = isRawJamoItem(oldItem);
-    const newItem = !jamo && (["LeftSpat", "RightSpat"].includes(slot) || isWristTape(stock, slot) || isArmTape(stock, slot))
+    const stock = options.usingRawAccessoriesMod ? rawStockOriginal(oldItem) : oldItem;
+    const jamo = options.usingRawAccessoriesMod && isRawJamoItem(oldItem);
+    const newItem = slot === "Towel" ? recolorEquipmentItem(oldItem, theme, context)
+      : !jamo && (["LeftSpat", "RightSpat"].includes(slot) || isWristTape(stock, slot) || isArmTape(stock, slot))
       ? recolorTapeItem(oldItem, tapeSlotColors[slot] ?? tapeColor, slot, options) : recolorEquipmentItem(oldItem, theme, options);
     if (newItem !== oldItem) { element.itemAssetName = newItem; replacements.set(oldItem, newItem); }
   }

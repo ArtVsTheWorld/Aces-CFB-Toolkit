@@ -4,6 +4,7 @@ import {quickstartPlayerKey} from '../../services/quickstartMemory.js';
 import {isOriginalEaPlayer} from '../../services/originalEaPlayers.js';
 import {equipmentItem,isRawJamoItem} from '../equipment/catalog.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
+import {compatibleSleevelessShirt} from '../equipment/core/uniformCompatibility.js';
 import {parseRef,sf} from '../equipment/openSave.js';
 
 const sleeveless=new Map([
@@ -22,10 +23,15 @@ export function keepQuickstartDoubleSleeves(record,row,dynastyId){
 
 export function simplifyQuickstartSleeves(loadouts,options={}){
   const edits=[];
+  let onFieldIndex=0;
   for(const loadout of Array.isArray(loadouts)?loadouts:[]){
     if(loadout?.loadoutType!=='PlayerOnField'||!Array.isArray(loadout.loadoutElements))continue;
+    const index=onFieldIndex++;
     const elements=loadout.loadoutElements,shirts=elements.filter(e=>e?.slotType==='InnerShirt');
     if(shirts.length!==1||!sleeveless.has(shirts[0].itemAssetName))continue;
+    const jersey=elements.find(element=>element.slotType==='OuterShirt')?.itemAssetName;
+    // A compression tee deliberately fitted for Lowest already passed the sleeve check.
+    if(options.lowestFits?.some(fit=>fit.index===index&&fit.jersey===jersey&&fit.addedCompressionTee))continue;
     const hasSleeve=elements.some(element=>{
       if(!['LeftArmWear','RightArmWear'].includes(element?.slotType))return false;
       const asset=element.itemAssetName,item=equipmentItem(asset,options);
@@ -33,7 +39,10 @@ export function simplifyQuickstartSleeves(loadouts,options={}){
       return item?.category==='Arm Wear'&&/sleeve|^Undershirt /i.test(item.displayName)&&!/tape|bands/i.test(item.displayName)&&item.slots.includes(element.slotType);
     });
     if(!hasSleeve)continue;
-    const oldItem=shirts[0].itemAssetName,newItem=sleeveless.get(oldItem),replacement=equipmentItem(newItem,options);
+    const oldItem=shirts[0].itemAssetName;
+    const newItem=compatibleSleevelessShirt(sleeveless.get(oldItem),jersey,options.usingAceEquipmentMod);
+    if(newItem==='Undershirt_None')continue;
+    const replacement=equipmentItem(newItem,options);
     if(!replacement?.slots.includes('InnerShirt'))continue;
     const proposed=structuredClone(elements),at=elements.indexOf(shirts[0]);proposed[at].itemAssetName=newItem;
     const existing=enforceEquipmentCompatibility(structuredClone(elements),options);
@@ -43,8 +52,9 @@ export function simplifyQuickstartSleeves(loadouts,options={}){
   return edits;
 }
 
-export function applyQuickstartSleeveStyling({changes,players,visuals,visualsTableId,dynastyId,donorRows=new Set(),protectOriginalEaPlayers=true,unlocked=false,raw=false}){
+export function applyQuickstartSleeveStyling({changes,players,visuals,visualsTableId,dynastyId,donorRows=new Set(),protectOriginalEaPlayers=true,unlocked=false,raw=false,ace=false,patcherLowestEntries=[]}){
   const owners=new Map(),corrections=[];
+  const patcherFits=new Map(patcherLowestEntries.map(entry=>[entry.row,entry.fits]));
   for(const record of players){if(!record||record.isEmpty)continue;const ref=parseRef(sf(record,'CharacterVisuals'));if(ref?.tableId===visualsTableId)owners.set(ref.row,(owners.get(ref.row)??0)+1);}
   for(const change of changes){
     const row=change.target.row,record=players[row];
@@ -53,7 +63,8 @@ export function applyQuickstartSleeveStyling({changes,players,visuals,visualsTab
     if(ref?.tableId!==visualsTableId||ref.row!==change.visualsRow||owners.get(ref.row)!==1||keepQuickstartDoubleSleeves(record,row,dynastyId))continue;
     const visual=visuals[ref.row];if(!visual||visual.isEmpty)continue;
     let parsed;try{parsed=JSON.parse(sf(visual,'RawData'));}catch{continue;}
-    const edits=simplifyQuickstartSleeves(parsed?.loadouts,{usingUnlockedMod:unlocked,usingRawAccessoriesMod:raw});
+    const lowestFits=[...(change.lowestFits??[]),...(patcherFits.get(ref.row)??[])];
+    const edits=simplifyQuickstartSleeves(parsed?.loadouts,{usingUnlockedMod:unlocked,usingRawAccessoriesMod:raw,usingAceEquipmentMod:ace,lowestFits});
     if(edits.length){visual.RawData=JSON.stringify(parsed);change.sleeveStyleCorrections=edits;corrections.push({row,visualsRow:ref.row,changes:edits});}
   }
   return corrections;

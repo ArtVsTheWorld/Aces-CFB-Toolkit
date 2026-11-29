@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {allowedGeneratedSurname} from './namePoolData.js';
 const supplied=JSON.parse(fs.readFileSync(new URL('./data/user-mix-surnames.json',import.meta.url),'utf8'));
 export const USER_MIX_SURNAMES=Object.freeze(Object.fromEntries(['latino','polynesian'].map(m=>[m,Object.freeze([...new Set(supplied[m])])])));
 const userSurnames=new Set(Object.values(USER_MIX_SURNAMES).flat());
@@ -21,7 +22,7 @@ for(const mix of Object.keys(lists))for(const kind of ['first','last'])lists[mix
 const pools=new WeakMap();
 export function mixNamePools(catalog,mix){
  if(!lists[mix])return null;if(!pools.has(catalog))pools.set(catalog,new Map());const cache=pools.get(catalog);
- if(!cache.has(mix)){const first=[...new Set(lists[mix].first.split(' '))].filter(n=>catalog.names.first.includes(n)&&Buffer.byteLength(n,'utf8')<=17),last=[...new Set([...lists[mix].last.split(' ').filter(n=>catalog.names.last.includes(n)),...USER_MIX_SURNAMES[mix]])].filter(n=>Buffer.byteLength(n,'utf8')<=21);if(first.length<4||last.length<8)throw Error('This appearance mix needs more observed name choices.');cache.set(mix,{first,last});}return cache.get(mix);
+ if(!cache.has(mix)){const first=[...new Set(lists[mix].first.split(' '))].filter(n=>catalog.names.first.includes(n)&&Buffer.byteLength(n,'utf8')<=17),last=[...new Set([...lists[mix].last.split(' ').filter(n=>catalog.names.last.includes(n)),...USER_MIX_SURNAMES[mix]])].filter(n=>allowedGeneratedSurname(n)&&Buffer.byteLength(n,'utf8')<=21);if(first.length<4||last.length<8)throw Error('This appearance mix needs more observed name choices.');cache.set(mix,{first,last});}return cache.get(mix);
 }
 export function normalizeAppearanceMix(options={}){
  const appearanceMix=options.appearanceMix??'standard',appearanceMixPercent=options.appearanceMixPercent??DEFAULT_APPEARANCE_MIX_PERCENT;

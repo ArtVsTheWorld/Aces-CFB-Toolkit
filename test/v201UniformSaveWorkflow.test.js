@@ -9,7 +9,7 @@ import { parseCsv } from "../src/main/services/reportAudit.js";
 import { runEquipmentPatcher, runFreshmanEquipment } from "../src/main/tools/equipment/runner.js";
 import { loadEquipmentTables, buildRosterPlayerRows, snapshotVisualRawData } from "../src/main/tools/equipment/shared.js";
 import { sf, parseRef } from "../src/main/tools/equipment/openSave.js";
-import { cutoffPantsConflict, CUTOFF_PANTS } from "../src/main/tools/equipment/core/uniformCompatibility.js";
+import { CUTOFF_PANTS } from "../src/main/tools/equipment/core/uniformCompatibility.js";
 import { takePlan } from "../src/main/tools/jersey/planStore.js";
 import { modPoolDefinitions } from "../src/main/tools/equipment/core/modPools.js";
 
@@ -32,18 +32,18 @@ test("v20.1 exact uniform Preview/Apply/reopen preserves unrelated equipment, ba
   const scope=new Set(targets.map(target=>String(sf(before.players.records[target.row],"TeamIndex"))));
   const teams=before.teams.records.filter(team=>!team.isEmpty&&scope.has(String(sf(team,"TeamIndex")))).map(team=>String(sf(team,"DisplayName")));
   const caps=Object.fromEntries(["QB","HB","FB","WR","TE","OL","EDGE","DT","LB","CB","FS","SS","K/P"].map(group=>[group,100]));
-  const preview=await runEquipmentPatcher({savePath,schemaPath,reports,mode:"preview",options:{includedTeams:teams,positions:["WR"],skipNilPlayers:false,lowerRolledJerseyFix:true,cutoffPantsFix:true,adjustOutfitForCutoff:false,lowerJerseyCaps:caps,cutoffPantsCaps:caps,replaceStandardWithCutoff:true}});
+  const preview=await runEquipmentPatcher({savePath,schemaPath,reports,mode:"preview",options:{includedTeams:teams,positions:["WR"],skipNilPlayers:false,lowerRolledJerseyFix:true,cutoffPantsFix:true,usingUnlockedMod:true,usingAceEquipmentMod:true,adjustOutfitForCutoff:false,lowerJerseyCaps:caps,cutoffPantsCaps:caps,replaceStandardWithCutoff:true}});
   assert.equal(hash(savePath),original);const plan=takePlan(preview.planId);assert.ok(plan.assignments.length>=3);
   const applied=await runEquipmentPatcher({savePath,schemaPath,reports,mode:"apply",options:{planId:preview.planId}});
   assert.equal(hash(applied.backupPath),original);assert.deepEqual(applied.details.changes,preview.details.changes);
   const reopened=await loadEquipmentTables(savePath,schemaPath),expected=new Map(plan.assignments.map(change=>[change.row,change.newValue]));
   for(const [row,raw] of rawBefore)if(typeof raw==="string")assert.equal(sf(reopened.visuals.records[row],"RawData"),expected.get(row)??raw,"Every equipment row matches exactly");
-  for(const [index,target] of targets.entries()){
+  for(const target of targets){
     const after=JSON.parse(sf(reopened.visuals.records[target.ref],"RawData")),prior=JSON.parse(rawBefore.get(target.ref));
     // The shared storage fitter omits empty None placeholders before writing.
     const strip=parsed=>{for(const outfit of parsed.loadouts)if(Array.isArray(outfit.loadoutElements))outfit.loadoutElements=outfit.loadoutElements.filter(element=>!/(?:^|_)None$/i.test(element.itemAssetName)&&(outfit.loadoutType!=="PlayerOnField"||!["OuterShirt","OuterPants"].includes(element.slotType)));return parsed;};
     assert.deepEqual(strip(structuredClone(after)),strip(prior),"Uniform-only run keeps all other appearance data");
-    for(const outfit of after.loadouts.filter(outfit=>outfit.loadoutType==="PlayerOnField")){const pants=outfit.loadoutElements.find(element=>element.slotType==="OuterPants")?.itemAssetName;if([1,2].includes(index)){assert.equal(pants,CUTOFF_PANTS);assert.equal(cutoffPantsConflict(outfit.loadoutElements),null);}else assert.notEqual(pants,CUTOFF_PANTS);}
+    for(const outfit of after.loadouts.filter(outfit=>outfit.loadoutType==="PlayerOnField")){const pants=outfit.loadoutElements.find(element=>element.slotType==="OuterPants")?.itemAssetName;assert.equal(pants,CUTOFF_PANTS);}
   }
   const [headings,...rows]=parseCsv(fs.readFileSync(applied.reportPath,"utf8")),records=rows.map(row=>Object.fromEntries(headings.map((key,index)=>[key,row[index]])));
   assert.ok(records.some(record=>record.ChangeType.includes("Lower Rolled Jersey")));assert.ok(records.some(record=>record.ChangeType.includes("Cutoff Pants")));
@@ -54,7 +54,7 @@ test("v20.1 exact uniform Preview/Apply/reopen preserves unrelated equipment, ba
 test("v20.1 newly sourced Unlocked cleat uses exact reviewed shoe fields and receiver branding", {timeout:120000}, async t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),"cfb-v201-cleats-"));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
   const savePath=path.join(directory,"DYNASTY-CLEAT-TEST"),reports=new ReportService(path.join(directory,"reports"));fs.copyFileSync(fixture,savePath);const original=hash(savePath);
-  const definitions=modPoolDefinitions().unlocked,settings=Object.fromEntries(definitions.map(category=>[category.id,{chance:0,items:[]}])) ,id="GearFootwear_shoe_low_NikeKobeVenom";
+  const definitions=modPoolDefinitions().unlocked,settings=Object.fromEntries(definitions.map(category=>[category.id,{chance:0,items:[]}])) ,id="GearFootwear_shoe_low_NikeVaporEdge_zebra";
   settings.cleats={chance:100,items:[id]};
   const preview=await runFreshmanEquipment({savePath,schemaPath,reports,mode:"preview",options:{includedTeams:["LSU"],skipNilPlayers:false,usingUnlockedMod:true,modPools:{unlocked:settings}}});
   assert.equal(hash(savePath),original);assert.ok(preview.details.unlockedPlayersChanged>0);

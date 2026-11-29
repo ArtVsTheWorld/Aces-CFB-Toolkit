@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {applyGlobalEquipmentFixes,brandedVisorReplacement,GAMEDAY_CLEAR_VISORS,OAKLEY_CLEAR_VISOR} from '../src/main/tools/equipment/core/globalFixes.js';
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 
-test('Quickstart always includes both visor passes and No Drip, including older opt-out presets',()=>{
+test('Quickstart adds new visors through one pass and keeps No Drip enabled',()=>{
   for(const options of [{},{noDrip:false},{gameday:true,noDrip:false}]){
     const settings=quickstartSettings(options);
-    assert.equal(settings.randomizer.noDripProfile,true);assert.equal(settings.patcher.visorFix,true);assert.equal(settings.patcher.oakleyVisorFix,true);
+    assert.equal(settings.randomizer.noDripProfile,true);assert.equal(settings.patcher.visorFix,true);assert.equal(settings.patcher.oakleyVisorFix,false);
+    assert.equal(settings.randomizer.quickstartFinishesGear,true);
     assert.equal(settings.patcher.usingEquipmentTruckMod,options.gameday===true);
   }
 });

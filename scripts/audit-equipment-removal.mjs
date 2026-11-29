@@ -43,6 +43,7 @@ export function auditRemovalCatalog(){
     let reason;
     if(RETIRED_EQUIPMENT_ITEMS.has(row.id))reason='Retired broken/unverified item';
     else if(offered.has(row.id))reason='Offered';
+    else if(item?.origin==='ace'&&item.tattoo&&!item.verifiedPlacement)reason='Ace tattoo placement needs in-game verification';
     else if(/(?:^|_)None$/i.test(row.id)||['FaceGear_BalaclavaNone','waistband_none_v36','LegTattoo_TEST','GuardianCap_RawLongDreadlocksNone'].includes(row.id))reason='Empty/default choice';
     else if(item?.slots?.some(slot=>blocked.has(slot))||/^gearhelmet_/i.test(row.id))reason='Protected required equipment';
     else if(item?.slots?.some(slot=>nonOptional.has(slot))||/^(?:Gear_JerseyStyle_|GearPants_|Socks_)/i.test(row.id))reason='Category has no supported None option';

@@ -1,5 +1,10 @@
 import { equipmentDisplayName, mouthpieceDisplayValue } from "./catalog.js";
 
+import { aceItem } from "./aceInventory.js";
+import { specterItem } from "./specterInventory.js";
+
+const equipmentSource = (asset, options) => specterItem(asset) ? "Specter’s Helmets & Visors" : options?.usingAceEquipmentMod && aceItem(asset) ? "Ace’s Equipment Additions" : undefined;
+
 export const MAX_EQUIPMENT_PREVIEW_ROWS = 1000;
 
 const SLOT_LABELS = Object.freeze({ HeadWear: "Helmet", FaceMask: "Facemask", FaceWear: "Face Covering", FacePaint: "Facepaint", MouthWear: "Mouthpiece", NeckWear: "Turtleneck", Neckpad: "Neckwear", InnerShirt: "Undershirt", OuterShirt: "Jersey", OuterPants: "Pants", InnerPants: "Leg Base Layer", InnerSocks: "Socks", LeftArmWear: "Left Arm Sleeve", RightArmWear: "Right Arm Sleeve", LeftElbowWear: "Left Elbow Gear", RightElbowWear: "Right Elbow Gear", LeftHandWear: "Left Glove / Hand Gear", RightHandWear: "Right Glove / Hand Gear", LeftShoe: "Left Cleat", RightShoe: "Right Cleat", LeftThighWear: "Left Thigh Pad", RightThighWear: "Right Thigh Pad" });
@@ -29,8 +34,9 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options) {
       if (oldItem?.asset === newItem?.asset) continue;
       if ((!oldItem && /(?:^|_)None$/i.test(newItem?.asset)) || (!newItem && /(?:^|_)None$/i.test(oldItem?.asset))) continue;
       const slot = newItem?.slot ?? oldItem.slot;
-      const type = SLOT_LABELS[slot] ?? slot.replace(/([a-z])([A-Z])/g, "$1 $2");
-      const change = { type, currentValue: oldItem ? gearLabel(oldItem.asset, slot, options) : "Not Equipped", proposedValue: newItem ? gearLabel(newItem.asset, slot, options) : "Not Equipped" };
+      const currentSource = equipmentSource(oldItem?.asset,options), proposedSource = equipmentSource(newItem?.asset,options);
+      const type = (slot === "NeckWear" && (currentSource || proposedSource) ? "Neckwear" : SLOT_LABELS[slot]) ?? slot.replace(/([a-z])([A-Z])/g, "$1 $2");
+      const change = { type, currentValue: oldItem ? gearLabel(oldItem.asset, slot, options) : "Not Equipped", proposedValue: newItem ? gearLabel(newItem.asset, slot, options) : "Not Equipped", ...(currentSource ? {currentSource} : {}), ...(proposedSource ? {proposedSource} : {}) };
       // Collapse identical changes across duplicate on-field loadouts.
       changes.set(JSON.stringify(change), change);
     }
@@ -84,7 +90,13 @@ export function summarizeVisualChanges(beforeRaw, afterRaw) {
     const oldByKey = new Map(oldEntries), newByKey = new Map(newEntries);
     const summary = [...new Set([...oldByKey.keys(), ...newByKey.keys()])]
       .filter(key => oldByKey.get(key) !== newByKey.get(key))
-      .map(key => `${key}: ${oldByKey.get(key) ?? "∅"} → ${newByKey.get(key) ?? "∅"}`)
+      .map(key => {
+        const describeAsset = asset => {
+          const item = specterItem(asset) ?? aceItem(asset);
+          return item ? `${item.displayName} · ${equipmentSource(asset,{usingAceEquipmentMod:true})} [${asset}]` : asset ?? "∅";
+        };
+        return `${key}: ${describeAsset(oldByKey.get(key))} → ${describeAsset(newByKey.get(key))}`;
+      })
       .join("; ");
     return summary || (beforeRaw !== afterRaw ? "Equipment item names unchanged; RawData structure, metadata, or formatting changed (see BeforeRawData / AfterRawData)" : "");
   } catch { return "RawData changed (unable to summarize slots)"; }

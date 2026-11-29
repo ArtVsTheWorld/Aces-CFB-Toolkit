@@ -2,7 +2,9 @@
  * changes presentation only; generation and reviewed-plan safety stay intact. */
 const RANDOMIZER_OPTIONS = Object.freeze([
   {id:'equipment-vanilla',title:'CFB 27 Equipment',origin:'vanilla',help:'Allow extra standard game equipment without an equipment mod. Choose categories, items and chances on Configure. Face paint copies from the donor unless an enabled pool rolls a replacement. Installed mods may restyle some standard items.'},
-  {id:'equipment-unlocked',title:'Unlocked Equipment',origin:'unlocked',requirement:'Unlocked v0.97+',help:'Select when you use CFB27 Unlocked. Adds its equipment and uses its replacement versions of shared styles. Choose categories, item lists and chances on Configure. These choices add gear; they do not remove modded gear copied from donors. Jamo sleeves start off. Requires CFB27 Unlocked v0.97+ by Orckestra.'},
+  {id:'equipment-unlocked',title:'Unlocked Equipment',origin:'unlocked',requirement:'Unlocked v0.99+',help:'Select when you use CFB27 Unlocked. Adds its equipment and uses its replacement versions of shared styles. Choose categories, item lists and chances on Configure. These choices add gear; they do not remove modded gear copied from donors. Jamo sleeves start off. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
+  {id:'equipment-ace',title:'Ace’s Equipment Additions',origin:'ace',help:'Add Ace gear or use it from donors. '+EquipmentCollisions.aceHelp},
+  {id:'equipment-specter',title:'Specter’s Helmets & Visors',origin:'specter',help:EquipmentCollisions.specterHelp+' Pool additions start off.'},
   {id:'equipment-raw-accessories',title:'RAW Accessories',origin:'raw',requirement:'RAW Accessories v3.2.1+',help:'Allow RAW accessories such as necklaces, skullcaps and facepaint. Choose item lists and chances on Configure. RAW Jamo sleeves start off. Gear already copied from donors is kept. Requires RAW Accessories v3.2.1+ by Delonte RAW.'},
   {id:'equipment-truck',title:'GameDay Gear / Equipment Truck',origin:'eljax',requirement:'GameDay Gear v2.0+',help:'Allow supported Equipment Truck items, including sleeves, visors and other accessories. Choose categories, items and chances on Configure. Logo handwarmers start off. Requires GameDay Gear v2.0+ by ElJax YT.'},
   {id:'equipment-no-drip',title:'No Drip Profile',field:'equipment-no-drip-chances',help:'Give some players a simpler look by removing selected accessories. Choose how often this happens for each individual position.'}
@@ -10,7 +12,7 @@ const RANDOMIZER_OPTIONS = Object.freeze([
 
 function randomizerWorkspaceMarkup({scope,donor,rules}) {
   const choose=ToolkitUI.section('Players & Teams','<div data-randomizer-scope></div>',{help:'Choose who can receive new equipment. Player Filters includes positions, class years, redshirts, overall limits and player protections.'})+
-    ToolkitUI.section('Optional Equipment & Style','<p class="ui-intro">Donor equipment is always copied. Select any extra equipment or style changes you want.</p><div class="ui-option-group randomizer-option-list" data-randomizer-options></div>');
+    ToolkitUI.section('Optional Equipment & Style','<p class="ui-intro">Donor equipment is always copied. Select any extra equipment or style changes you want.</p><div class="ui-option-group randomizer-option-list" data-randomizer-options></div><p class="notice warning" data-equipment-collisions role="status" hidden></p>');
   const configure=ToolkitUI.section('Configure Equipment','<p class="ui-intro">Choose where equipment comes from, then adjust any selected extras. Defaults are ready to use.</p><div class="ui-settings-grid" data-randomizer-settings></div>');
   return ToolkitUI.equipmentFlow({name:'randomizer',choose,configure,controls:scope+donor+rules});
 }
@@ -36,6 +38,7 @@ function mountRandomizerFlow() {
     settings.append(card);cards.push({option,control,card});
   }
   root.randomizerCards=cards;
+  bindAceModDependency(root.querySelector('#equipment-ace'),root.querySelector('#equipment-unlocked'));
   root.addEventListener('change',()=>refreshRandomizerFlow());
   root.querySelectorAll('[data-ui-step]').forEach(button=>button.addEventListener('click',()=>setRandomizerStep(Number(button.dataset.uiStep),true)));
   document.getElementById('equipment-step-next').addEventListener('click',()=>setRandomizerStep(1,true));
@@ -59,6 +62,9 @@ function setRandomizerStep(step,focus=false) {
 
 function refreshRandomizerFlow() {
   const root=content.querySelector('[data-randomizer-flow]');if(!root?.randomizerCards)return;
+  showEquipmentCollisionWarning(root.querySelector('[data-equipment-collisions]'),{
+    unlocked:root.querySelector('#equipment-unlocked').checked,raw:root.querySelector('#equipment-raw-accessories').checked,eljax:root.querySelector('#equipment-truck').checked,ace:root.querySelector('#equipment-ace').checked,specter:root.querySelector('#equipment-specter').checked
+  });
   const selected=root.randomizerCards.filter(({control,card})=>{card.hidden=!control.checked;return control.checked;}).length;
   const status=selected?`Donor equipment + ${selected} ${selected===1?'extra':'extras'}`:'Donor equipment only';
   const node=document.getElementById('equipment-step-progress');if(node.textContent!==status)node.textContent=status;

@@ -3,6 +3,9 @@ import fs from "node:fs";
 import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
+import {ACE_ITEMS,ACE_TATTOOS} from '../aceInventory.js';
+import {SPECTER_ITEMS} from '../specterInventory.js';
+import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
 export const POOL_OWNERSHIP = JSON.parse(fs.readFileSync(new URL("../equipmentPoolOwnership.json", import.meta.url), "utf8"));
 const STOCK = POOL_OWNERSHIP.vanillaItems;
@@ -28,7 +31,7 @@ export function modPoolDefinitions() {
       category("cleats", "Additional Cleats", EQUIPMENT_ITEMS.filter(item => item.category === "Cleats" && item.itemName.startsWith("Gear"))),
       category("gloves", "Additional Gloves", gloves, { defaultItems: gloves.filter(item => !teamGloveBrands.has(itemBrand(item)) || /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName)).map(item => item.itemName) }),
       category("mouthpieces", "Mouthpieces", [...UNLOCKED_POOLS.unlockedMouthpieces, ...UNLOCKED_POOLS.colorfulHangingMouthpieces], { defaultItems: UNLOCKED_POOLS.unlockedMouthpieces.map(item => item.itemName) }),
-      category("neckwear", "Turtlenecks & Neckwear", UNLOCKED_POOLS.neckwear),
+      category("neckwear", "Turtlenecks", UNLOCKED_POOLS.neckwear, {defaultChance:2}),
       category("legSleeves", "Leg Base Layers", UNLOCKED_POOLS.legSleeves),
       category("balaclavas", "Balaclavas", UNLOCKED_POOLS.balaclavas, { defaultChance: 5, defaultItems: UNLOCKED_POOLS.balaclavas.filter(item=>/^FaceGear_BalaclavaOverNose(?:_|$)/.test(item.itemName)).map(item=>item.itemName) }),
       category("thighPads", "Thigh Pads", UNLOCKED_POOLS.thighPads),
@@ -36,7 +39,20 @@ export function modPoolDefinitions() {
       category("socks", "Sock Styles", UNLOCKED_POOLS.socks),
       category("spats", "Spats — Both Feet", UNLOCKED_SPATS, {defaultChance:5})
     ],
-    raw: [category("neckwear", "Turtlenecks & Necklaces", RAW_ACCESSORIES_POOLS.neckwear), category("skullcaps", "Skullcaps", RAW_ACCESSORIES_POOLS.skullcaps), category("backplates", "Backplates — No Flak Jacket", RAW_ACCESSORIES_POOLS.backplates ?? []), category('armSleeves', 'RAW Jamo Sleeves', RAW_ACCESSORIES_POOLS.armSleeves, {defaultChance: 0, defaultItems: []}), category('gloves','Pink Gloves',RAW_ACCESSORIES_POOLS.gloves,{defaultChance:0,defaultItems:[]}), category('towels','Black Towels',RAW_ACCESSORIES_POOLS.towels,{defaultChance:0,defaultItems:[]})],
+    raw: [category("neckwear", "Turtlenecks", RAW_ACCESSORIES_POOLS.neckwear.filter(i=>i.slots.includes('NeckWear')), {defaultChance:2}), category("necklaces", "Necklaces", RAW_ACCESSORIES_POOLS.neckwear.filter(i=>i.slots.includes('Neckpad'))), category("skullcaps", "Skullcaps", RAW_ACCESSORIES_POOLS.skullcaps), category("backplates", "Backplates — No Flak Jacket", RAW_ACCESSORIES_POOLS.backplates ?? []), category('armSleeves', 'RAW Jamo Sleeves', RAW_ACCESSORIES_POOLS.armSleeves, {defaultChance: 0, defaultItems: []}), category('gloves','Pink Gloves',RAW_ACCESSORIES_POOLS.gloves,{defaultChance:0,defaultItems:[]}), category('towels','Black Towels',RAW_ACCESSORIES_POOLS.towels,{defaultChance:0,defaultItems:[]})],
+    specter: [
+      category('helmets','Helmets',SPECTER_ITEMS.filter(item=>item.category==='Helmet').map(item=>equipmentItem(item.itemName)),{defaultChance:0}),
+      category('visors','Visors',SPECTER_ITEMS.filter(item=>item.category==='Visor').map(item=>equipmentItem(item.itemName)),{defaultChance:0})
+    ],
+    ace: [
+      ...[['undershirts','Undershirts','Undershirt'],['neckwear','Necklaces','Neckwear'],['wristGear','Wrist Gear','Wrist Wear'],
+        ['waistGear','Pants Strings','Waist Gear'],['jerseys','Jersey Styles','Jersey Style'],['pants','Pants Styles','Pants'],
+        ['backplates','Backplates','Back Plate'],['towels','Black Towels','Towel'],['facepaint','Face Paint','Eye Black / Face Tape']]
+        .map(([id,label,group])=>category(id,label,ACE_ITEMS.filter(item=>item.category===group).map(item=>equipmentItem(item.itemName)),{
+          defaultChance:['pants','towels','facepaint'].includes(id)?0:1
+        })),
+      {id:'tattoos',label:'Tattoos',items:ACE_TATTOOS,defaultChance:30}
+    ],
     eljax: [category("armSleeves", "Team & Brand Arm Sleeves", EQUIPMENT_TRUCK_POOLS.armSleeves), category("visors", "Team & Brand Visors", EQUIPMENT_TRUCK_POOLS.visors),
       category("chinCovers", "Brand Logo Chin Covers", EQUIPMENT_TRUCK_POOLS.chinCovers),
       category("waistPlaycalls", "Waist Playcall Bands — QBs Only", EQUIPMENT_TRUCK_POOLS.waistPlaycalls),
@@ -53,6 +69,8 @@ export function modPoolDefinitions() {
     if(stockItems.length) vanilla.push({...entry, label: ({cleats:'Cleats',gloves:'Gloves',mouthpieces:'Colored Hanging Mouthpieces',undershirts:'Undershirts'})[entry.id] ?? entry.label, items:stockItems, defaultItems:legacyDefaultItems.filter(id=>isVanillaPoolItem(id))});
     return {...entry, items:entry.items.filter(item=>POOL_OWNERSHIP.unlockedItems[item.itemName]).map(item=>({...item,displayName:POOL_OWNERSHIP.unlockedItems[item.itemName].displayName})), defaultItems:(entry.defaultItems??entry.items.map(item=>item.itemName)).filter(id=>POOL_OWNERSHIP.unlockedItems[id]), legacyDefaultItems, previousVanillaDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.vanilla??[], previousUnlockedDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.unlocked??[]};
   });
+  definitions.unlocked.push(category("lowestJerseys", "Lowest Rolled Jerseys",
+    STANDARD_LOWEST_JERSEYS.map(asset=>equipmentItem(asset,{usingUnlockedMod:true})), {defaultChance:32}));
   // Menu-confirmed additions are available for explicit selection. Existing
   // category defaults and old presets keep their previous items and chances.
   for(const [id,label]of Object.entries(POOL_OWNERSHIP.additionalVanillaCategoryLabels??{})){

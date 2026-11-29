@@ -1,11 +1,15 @@
 import fs from "node:fs";
 import MapperEditor from "../../../shared/mapperEditor.cjs";
+import equipmentCollisions from "../../../shared/equipmentCollisions.cjs";
 import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
+import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem} from './aceInventory.js';
+import {SPECTER_ITEMS} from './specterInventory.js';
+import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 
 // Retired after an in-game report; do not offer or introduce this broken asset.
-export const RETIRED_EQUIPMENT_ITEMS = Object.freeze(new Set(Object.keys(MapperEditor.retiredEquipment)));
+export const RETIRED_EQUIPMENT_ITEMS = Object.freeze(new Set([...Object.keys(MapperEditor.retiredEquipment),...ACE_RETIRED_ITEMS]));
 
 const poolOwnership = JSON.parse(fs.readFileSync(new URL("./equipmentPoolOwnership.json", import.meta.url), "utf8"));
 const catalogPath = fileURLToPath(new URL("./equipmentCatalog.json", import.meta.url));
@@ -28,14 +32,155 @@ const vanillaMenu = JSON.parse(fs.readFileSync(new URL("./equipmentVanillaMenuIn
 const vanillaMenuByName = new Map(vanillaMenu.items.map(item=>[item.itemName,item]));
 const resolvedStockItems = new Map();
 const resolvedModItems = new Map();
+const EXPLICIT_COLOR_LOOKUP = new Map(), VERIFIED_COLOR_LABELS = new Map();
+export const EQUIPMENT_COLOR_THEMES = Object.freeze(["primary", "secondary", "black", "white"]);
+const registerExplicitFamily = family => {
+  const targets = new Map(Object.entries(family));
+  for (const itemName of new Set(Object.values(family))) EXPLICIT_COLOR_LOOKUP.set(itemName, targets);
+  // Only exact destination IDs establish colors. "base" entries and
+  // one-way redirects are inputs and must not get a guessed label.
+  for (const [theme, asset] of targets) if (EQUIPMENT_COLOR_THEMES.includes(theme)) {
+    if (!VERIFIED_COLOR_LABELS.has(asset)) VERIFIED_COLOR_LABELS.set(asset, new Set());
+    VERIFIED_COLOR_LABELS.get(asset).add(theme);
+  }
+};
+raw204Inventory.colorFamilies.forEach(registerExplicitFamily);
+RAW_314.colorFamilies.forEach(registerExplicitFamily);
+// All four ItemInfo labels rechecked in the user's live Unlocked session on
+// 2026-10-20 (repeated ItemName fields and DisplayName +56 agree).
+registerExplicitFamily({white:'G_CompressionT_Crew_ShortSleeve_BasicJ_WHI',black:'G_CompressionT_Crew_ShortSleeve_BasicJ_BLA',primary:'G_CompressionT_Crew_ShortSleeve_BasicJ_PRI',secondary:'G_CompressionT_Crew_ShortSleeve_BasicJ_SEC'});
+// GameDay Gear 2.0 has its own InnerShirt IDs, verified in the decoded mod
+// definitions. Recolor existing sleeves only; do not add them to generation pools.
+// Jersey Color is an input variant, not a fifth accessory-color target.
+registerExplicitFamily({
+  white: 'gear_undershirt_irishjamo_whi',
+  black: 'gear_undershirt_irishjamo_bla',
+  primary: 'gear_undershirt_irishjamo_pri',
+  secondary: 'gear_undershirt_irishjamo_sec',
+  base: 'gear_undershirt_irishjamo_jer'
+});
+registerExplicitFamily({
+  white: "G_CompressionT_Crew_ShortSleeve_Basic_WHI",
+  black: "G_CompressionT_Crew_ShortSleeve_Basic_BLA",
+  secondary: "G_CompressionT_Crew_ShortSleeve_Basic_SEC",
+  primary: "G_CompressionT_Crew_ShortSleeve_Basic_PRI"
+});
+const relaxedTeeColors = {
+  primary: "G_CompressionT_Crew_LongSleeve_99Club_B_GOL",
+  secondary: "G_CompressionT_Crew_LongSleeve_99Club_B_WHI",
+  white: "G_CompressionT_Crew_ShortSleeve_99Club_B_GOL",
+  black: "G_CompressionT_Crew_ShortSleeve_99Club_B_WHI"
+};
+registerExplicitFamily({...relaxedTeeColors,base:"Undershirt_Untucked"});
+const relaxedTees = Object.entries(relaxedTeeColors).map(([color,itemName]) => ({
+  itemName,displayName:sourcedInventory.displayNames[itemName],category:'Undershirt',
+  origin:'unlocked',slots:['InnerShirt'],themeColors:[color],displayOnly:true
+}));
+const unlockedRelaxedTeeAssets = new Set(Object.values(relaxedTeeColors));
+export const isUnlockedRelaxedTee = asset => unlockedRelaxedTeeAssets.has(asset);
+registerExplicitFamily({
+  white: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_GLD",
+  primary: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_GRE",
+  secondary: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_BEI",
+  black: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_NAV"
+});
+registerExplicitFamily({
+  white: "Gear_Undershirt_CompressionTCrewSleeveless_White",
+  primary: "Gear_Undershirt_CompressionTCrewSleeveless",
+  black: "Gear_Undershirt_CompressionTCrewSleeveless_Black",
+  secondary: "Gear_Undershirt_CompressionTCrewSleeveless_Secondary"
+});
+// These numbered assets are named colors in the equipment menu. Nearby
+// numbered mouthpiece IDs are custom colorways with different artwork.
+registerExplicitFamily({
+  white: "GearLegBase_Socks_Under_Both_White2",
+  black: "GearLegBase_Socks_Under_Both_Black2",
+  primary: "GearLegBase_Socks_Under_Both_Primary2",
+  secondary: "GearLegBase_Socks_Under_Both_Secondary2"
+});
+for (const variant of [2, 3]) registerExplicitFamily({
+  white: `GearMouthpiece_PacifierDualHanging_White${variant}`,
+  black: `GearMouthpiece_PacifierDualHanging_Black${variant}`,
+  primary: `GearMouthpiece_PacifierDualHanging_TeamColor${variant}`,
+  secondary: `GearMouthpiece_PacifierDualHanging_SecondaryColor${variant}`
+});
+// These menus call the unsuffixed item Primary. Do not apply that convention
+// to numbered mod assets or mouthpieces whose names can disguise other colors.
+for (const base of colorInventory.primaryBaseFamilies) registerExplicitFamily({
+  primary: base, secondary: `${base}_Secondary`, black: `${base}_Black`, white: `${base}_White`
+});
+// The double sleeve is genuinely two-tone. There is no verified white variant.
+// Select the first (outer) color, retain the existing design if it is unavailable.
+registerExplicitFamily({
+  black: "GearArmSleeve_NikeProDriFitSleeve2_Black",
+  primary: "GearArmSleeve_NikeProDriFitSleeve2_TeamColor",
+  secondary: "GearArmSleeve_NikeProDriFitSleeve2_SecondaryColor"
+});
+EXPLICIT_COLOR_LOOKUP.set("GearArmSleeve_NikeProDriFitSleeve2a_Black",
+  EXPLICIT_COLOR_LOOKUP.get("GearArmSleeve_NikeProDriFitSleeve2_Black"));
+// These legacy IDs have different slots in Unlocked (FaceWear vs Neckpad).
+// They are not interchangeable black/white variants.
+registerExplicitFamily({ black: "FaceGear_BalaclavaOverNose", white: "FaceGear_BalaclavaOverNose_White", primary: "FaceGear_BalaclavaOverNose_Primary", secondary: "FaceGear_BalaclavaOverNose_Secondary" });
+registerExplicitFamily({ black: "FaceGear_BalaclavaUnderLip", white: "FaceGear_BalaclavaUnderLip_White", primary: "FaceGear_BalaclavaUnderLip_Primary", secondary: "FaceGear_BalaclavaUnderLip_Secondary" });
+for (const family of sourcedInventory.partialColorFamilies) registerExplicitFamily(family);
+// The menu calls this "Black", but CRASHTEST confirms blue/pink artwork.
+// Only this legacy input is redirected; it must never be a safe-color target.
+EXPLICIT_COLOR_LOOKUP.set("GearMouthpiece_PacifierDualHanging_Black4", new Map([
+  ["primary", "GearMouthpiece_PacifierDualHanging_TeamColor5"], ["secondary", "GearMouthpiece_PacifierDualHanging_TeamColor9"],
+  ["black", "GearMouthpiece_PacifierDualHanging_Black"], ["white", "GearMouthpiece_PacifierDualHanging_White"]
+]));
+// Black-logo shirts have no verified white-cloth/black-logo equivalent.
+// Retain the exact item when its cloth color is unavailable.
+registerExplicitFamily({ primary: "NeckWear_Turtleneck_Tight3" });
+registerExplicitFamily({ primary: "NeckWear_Turtleneck_Tight5" });
+
+const UNLOCKED_FIXED_COLORS = {
+  GearNeckpad_VintageNeckRoll: ["black"],
+  GearNeckpad_VintageSingleNeckRoll: ["white"],
+  GearNeckpad_SkiWhite: ["white"],
+  GearNeckpad_SkiBlack: ["black"]
+};
+const FIXED_MOUTHPIECE_COLORS = {
+  GearMouthpiece_PacifierDualHanging_White4: ["black","green"],
+  GearMouthpiece_PacifierDualHanging_White5: ["blue","pink"],
+  GearMouthpiece_PacifierDualHanging_White6: ["peach"],
+  GearMouthpiece_PacifierDualHanging_White7: ["blue","pink"],
+  GearMouthpiece_PacifierDualHanging_White8: ["blue"],
+  GearMouthpiece_PacifierDualHanging_White9: ["pink","green"],
+  GearMouthpiece_PacifierDualHanging_White10: ["green"],
+  GearMouthpiece_PacifierDualHanging_White11: ["gray"],
+  GearMouthpiece_PacifierDualHanging_White12: ["purple","green"]
+};
+function catalogSemantics(item, overrides) {
+  const semantic = {...describeEquipment(item), ...overrides};
+  if(item.origin==='ace'&&item.slots.includes('NeckWear'))semantic.groups=['neckwear'];
+  const displaced=rawStockOriginals.get(item.itemName);
+  const fixedColors=FIXED_MOUTHPIECE_COLORS[item.itemName]??(item.origin==='unlocked'?UNLOCKED_FIXED_COLORS[item.itemName]:null);
+  if(displaced)semantic.colors=describeEquipment({...item,itemName:displaced}).colors;
+  if(fixedColors)semantic.colors=[...fixedColors];
+  const verified = VERIFIED_COLOR_LABELS.get(item.itemName);
+  if (!semantic.colors?.length && verified?.size===1) semantic.colors = [...verified];
+  return Object.freeze(semantic);
+}
+
 const modItems = Object.entries(modInventory.mods).flatMap(([origin, mod]) => (mod.equipmentItems ?? []).map(item => ({ ...item, origin })));
-const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items].map(item => [item.itemName, item]));
+export const UNLOCKED_ROLLED_HOODIE = ACE_PRIMARY_HOODIE.itemName;
+const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless Hoodie All Jerseys',
+  origin:'unlocked', category:'Undershirt', slots:['InnerShirt'], tags:[], displayOnly:true};
+const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
+acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
+const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable; only previously missing IDs append.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName))mergedItems.set(item.itemName,item);
+for(const item of SPECTER_ITEMS){
+  const base=mergedItems.get(item.baseHelmet);
+  mergedItems.set(item.itemName,base?{...item,tags:[...base.tags]}:item);
+}
 export const EQUIPMENT_ITEMS = Object.freeze([...mergedItems.values()].filter(item=>!RETIRED_EQUIPMENT_ITEMS.has(item.itemName)).map(item => {
   const resolved = { ...item, displayName: sourcedInventory.displayNames[item.itemName] ?? item.displayName, ...GENERATION_METADATA.itemOverrides[item.itemName] };
+  if (isRecolorableTowel(item.itemName)) resolved.themeColors = [towelColor(item.itemName)];
   if (unlocked097.cleatDisplayNames[item.itemName]) resolved.displayName = unlocked097.cleatDisplayNames[item.itemName];
-  return Object.freeze({ ...resolved, semantic: describeEquipment(resolved) });
+  return Object.freeze({ ...resolved, semantic: catalogSemantics(resolved) });
 }));
 const BY_ITEM_NAME = new Map(EQUIPMENT_ITEMS.map(item => [item.itemName, item]));
 const RAW_JAMO_ITEMS = RAW_314.jamoItems.map(item => { const semantic = {...describeEquipment(item), actualType: 'raw-jamo-sleeve'}; delete semantic.coverage; return Object.freeze({...item, semantic}); });
@@ -43,25 +188,35 @@ const RAW_JAMO_BY_NAME = new Map(RAW_JAMO_ITEMS.map(item => [item.itemName, item
 const TATTOO_DISPLAY_NAMES = new Map(UNLOCKED_TATTOO_POOL.map(item => [item.value, item.label]));
 export const equipmentItem = (itemName, options) => {
   const name=String(itemName??''),item=(options?.usingRawAccessoriesMod?RAW_JAMO_BY_NAME.get(name):null)??BY_ITEM_NAME.get(name);
-  return item&&options?.usingUnlockedMod!==undefined?equipmentForSelectedMods(item,options):item;
+  return item&&options?equipmentForSelectedMods(item,options):item;
+};
+export const equipmentModContext = mods => ({
+  usingUnlockedMod:mods?.unlocked===true, usingRawAccessoriesMod:mods?.raw===true,
+  usingEquipmentTruckMod:mods?.eljax===true || mods?.gameday===true,usingAceEquipmentMod:mods?.ace===true,usingSpecterMod:mods?.specter===true
+});
+export const equipmentAssetIdentity = (asset,slot) => {
+  const shared=equipmentCollisions.records.find(record=>record.slot===slot&&typeof asset==='string'&&record.asset.toLowerCase()===asset.toLowerCase());
+  return shared?.asset??asset;
 };
 export const isRawJamoItem = itemName => RAW_JAMO_BY_NAME.has(itemName);
 export const rawStockOriginal = itemName => rawStockOriginals.get(itemName) ?? itemName;
 // Only reject positively catalogued wrong-slot items. Unknown custom mouthpiece
 // assets are not sufficient evidence to remove gear from a modded save.
-export function isInvalidMouthpieceAsset(asset) { const item = equipmentItem(asset); return Boolean(item && !item.slots.includes("MouthWear")); }
+export function isInvalidMouthpieceAsset(asset) { const item = equipmentItem(asset); return Boolean(item && !item.specterPending && !item.slots.includes("MouthWear")); }
 export function mouthpieceDisplayValue(value, options) { return String(value ?? "").split(/,\s*/).map(asset => isInvalidMouthpieceAsset(asset) ? `Invalid Mouthpiece (${equipmentDisplayName(asset, options)})` : equipmentDisplayName(asset, options)).join(", "); }
 export const equipmentOrigin = (itemName, options) => equipmentItem(itemName, options)?.origin ?? "catalog";
-export const equipmentSemantics = (itemName, options) => equipmentItem(itemName, options)?.semantic ?? uncataloguedEquipmentSemantics(itemName);
+export function equipmentSemantics(itemName, options) {
+  const known = equipmentItem(itemName, options)?.semantic;
+  if (known) return known;
+  const inferred = uncataloguedEquipmentSemantics(itemName), verified = VERIFIED_COLOR_LABELS.get(itemName);
+  return !inferred?.colors?.length && verified?.size===1 ? {...inferred, colors:[...verified]} : inferred;
+}
 export const canGenerateItem = item => item?.semantic.poolEligible === true;
 
 export function equipmentDisplayName(itemName, options) {
   const value = String(itemName ?? "");
   if(RETIRED_EQUIPMENT_ITEMS.has(value))return MapperEditor.retiredItemLabel(value);
-  if (options?.usingRawAccessoriesMod && RAW_JAMO_BY_NAME.has(value)) return RAW_JAMO_BY_NAME.get(value).displayName;
-  if(options?.usingUnlockedMod===true&&poolOwnership.vanillaItems[value]?.disabledWithUnlocked)return poolOwnership.vanillaItems[value].unlockedDisplayName;
-  if(options?.usingUnlockedMod===false&&poolOwnership.vanillaItems[value])return poolOwnership.vanillaItems[value].displayName;
-  if(options?.usingUnlockedMod===true&&poolOwnership.unlockedItems[value])return poolOwnership.unlockedItems[value].displayName;
+  if(options&&BY_ITEM_NAME.has(value))return equipmentItem(value,options).displayName;
   return TATTOO_DISPLAY_NAMES.get(value) || BY_ITEM_NAME.get(value)?.displayName || sourcedInventory.displayNames[value] || unlocked097.observedDisplayNames[value] || FACEPAINT_DISPLAY_NAMES.get(value) || offlineLabels.get(value.toLowerCase()) || value;
 }
 
@@ -79,16 +234,29 @@ const FACEPAINT_DISPLAY_NAMES = new Map([
 // Exact verified styles can reuse an asset ID. Consumers with installed-mod
 // information must use the matching label and requirement, not filename origin.
 export function equipmentForSelectedMods(item, options) {
+  if(options?.usingAceEquipmentMod&&item.itemName===UNLOCKED_ROLLED_HOODIE)return acePrimaryHoodie;
   if(options?.usingRawAccessoriesMod&&RAW_JAMO_BY_NAME.has(item.itemName))return RAW_JAMO_BY_NAME.get(item.itemName);
+  const collision=equipmentCollisions.records.find(entry=>item.slots?.includes(entry.slot)&&entry.asset.toLowerCase()===item.itemName.toLowerCase());
+  if(collision){
+    // Pick a catalog representation for the shared token. This does not
+    // establish which resource wins in Frosty or in the game.
+    const selected=collision.mods.find(mod=>mod.key==='eljax'?options?.usingEquipmentTruckMod:options?.usingUnlockedMod);
+    if(selected)return {...item,displayName:selected.label,origin:selected.key};
+  }
+  if(options?.usingUnlockedMod===undefined)return item;
   const stock=poolOwnership.vanillaItems[item.itemName],mod=poolOwnership.unlockedItems[item.itemName];
   if(options?.usingUnlockedMod&&(stock?.disabledWithUnlocked||mod)){
-    if(!resolvedModItems.has(item.itemName))resolvedModItems.set(item.itemName,Object.freeze({...item,displayName:stock?.disabledWithUnlocked?stock.unlockedDisplayName:mod.displayName,origin:'unlocked'}));
+    if(!resolvedModItems.has(item.itemName)){
+      const resolved={...item,displayName:stock?.disabledWithUnlocked?stock.unlockedDisplayName:mod.displayName,origin:'unlocked'};
+      if(UNLOCKED_FIXED_COLORS[item.itemName])resolved.semantic=catalogSemantics(resolved);
+      resolvedModItems.set(item.itemName,Object.freeze(resolved));
+    }
     return resolvedModItems.get(item.itemName);
   }
   if(stock){
     if(!resolvedStockItems.has(item.itemName)){
       const menu=vanillaMenuByName.get(item.itemName),resolved={...item,...menu,displayName:stock.displayName,origin:'vanilla'};
-      resolvedStockItems.set(item.itemName,Object.freeze({...resolved,semantic:Object.freeze({...describeEquipment(resolved),...menu?.stockSemantic})}));
+      resolvedStockItems.set(item.itemName,Object.freeze({...resolved,semantic:catalogSemantics(resolved,menu?.stockSemantic)}));
     }
     return resolvedStockItems.get(item.itemName);
   }
@@ -124,90 +292,18 @@ for (const item of EQUIPMENT_ITEMS) {
   COLOR_FAMILIES.set(key, family);
 }
 
-const EXPLICIT_COLOR_LOOKUP = new Map();
-const registerExplicitFamily = family => {
-  const targets = new Map(Object.entries(family));
-  for (const itemName of new Set(Object.values(family))) EXPLICIT_COLOR_LOOKUP.set(itemName, targets);
-};
-raw204Inventory.colorFamilies.forEach(registerExplicitFamily);
-RAW_314.colorFamilies.forEach(registerExplicitFamily);
-// All four ItemInfo labels rechecked in the user's live Unlocked session on
-// 2026-10-20 (repeated ItemName fields and DisplayName +56 agree).
-registerExplicitFamily({white:'G_CompressionT_Crew_ShortSleeve_BasicJ_WHI',black:'G_CompressionT_Crew_ShortSleeve_BasicJ_BLA',primary:'G_CompressionT_Crew_ShortSleeve_BasicJ_PRI',secondary:'G_CompressionT_Crew_ShortSleeve_BasicJ_SEC'});
-// GameDay Gear 2.0 has its own InnerShirt IDs, verified in the decoded mod
-// definitions. Recolor existing sleeves only; do not add them to generation pools.
-// Jersey Color is an input variant, not a fifth accessory-color target.
-registerExplicitFamily({
-  white: 'gear_undershirt_irishjamo_whi',
-  black: 'gear_undershirt_irishjamo_bla',
-  primary: 'gear_undershirt_irishjamo_pri',
-  secondary: 'gear_undershirt_irishjamo_sec',
-  base: 'gear_undershirt_irishjamo_jer'
-});
-registerExplicitFamily({
-  white: "G_CompressionT_Crew_ShortSleeve_Basic_WHI",
-  black: "G_CompressionT_Crew_ShortSleeve_Basic_BLA",
-  secondary: "G_CompressionT_Crew_ShortSleeve_Basic_SEC",
-  primary: "G_CompressionT_Crew_ShortSleeve_Basic_PRI"
-});
-registerExplicitFamily({
-  primary: "G_CompressionT_Crew_LongSleeve_99Club_B_GOL",
-  secondary: "G_CompressionT_Crew_LongSleeve_99Club_B_WHI",
-  white: "G_CompressionT_Crew_ShortSleeve_99Club_B_GOL",
-  black: "G_CompressionT_Crew_ShortSleeve_99Club_B_WHI",
-  base: "Undershirt_Untucked"
-});
-registerExplicitFamily({
-  white: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_GLD",
-  primary: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_GRE",
-  secondary: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_BEI",
-  black: "G_CompressionT_Crew_LongSleeve_NikeHQ_B_NAV"
-});
-registerExplicitFamily({
-  white: "Gear_Undershirt_CompressionTCrewSleeveless_White",
-  primary: "Gear_Undershirt_CompressionTCrewSleeveless",
-  black: "Gear_Undershirt_CompressionTCrewSleeveless_Black",
-  secondary: "Gear_Undershirt_CompressionTCrewSleeveless_Secondary"
-});
-// These menus call the unsuffixed item Primary. Do not apply that convention
-// to numbered mod assets or mouthpieces whose names can disguise other colors.
-for (const base of colorInventory.primaryBaseFamilies) registerExplicitFamily({
-  primary: base, secondary: `${base}_Secondary`, black: `${base}_Black`, white: `${base}_White`
-});
-// The double sleeve is genuinely two-tone. There is no verified white variant.
-// Select the first (outer) color, retain the existing design if it is unavailable.
-registerExplicitFamily({
-  black: "GearArmSleeve_NikeProDriFitSleeve2_Black",
-  primary: "GearArmSleeve_NikeProDriFitSleeve2_TeamColor",
-  secondary: "GearArmSleeve_NikeProDriFitSleeve2_SecondaryColor"
-});
-EXPLICIT_COLOR_LOOKUP.set("GearArmSleeve_NikeProDriFitSleeve2a_Black",
-  EXPLICIT_COLOR_LOOKUP.get("GearArmSleeve_NikeProDriFitSleeve2_Black"));
-// These legacy IDs have different slots in Unlocked (FaceWear vs Neckpad).
-// They are not interchangeable black/white variants.
-registerExplicitFamily({ black: "FaceGear_BalaclavaOverNose", white: "FaceGear_BalaclavaOverNose_White", primary: "FaceGear_BalaclavaOverNose_Primary", secondary: "FaceGear_BalaclavaOverNose_Secondary" });
-registerExplicitFamily({ black: "FaceGear_BalaclavaUnderLip", white: "FaceGear_BalaclavaUnderLip_White", primary: "FaceGear_BalaclavaUnderLip_Primary", secondary: "FaceGear_BalaclavaUnderLip_Secondary" });
-for (const family of sourcedInventory.partialColorFamilies) registerExplicitFamily(family);
-// The menu calls this "Black", but CRASHTEST confirms blue/pink artwork.
-// Only this legacy input is redirected; it must never be a safe-color target.
-EXPLICIT_COLOR_LOOKUP.set("GearMouthpiece_PacifierDualHanging_Black4", new Map([
-  ["primary", "GearMouthpiece_PacifierDualHanging_TeamColor5"], ["secondary", "GearMouthpiece_PacifierDualHanging_TeamColor9"],
-  ["black", "GearMouthpiece_PacifierDualHanging_Black"], ["white", "GearMouthpiece_PacifierDualHanging_White"]
-]));
-// Black-logo shirts have no verified white-cloth/black-logo equivalent.
-// Retain the exact item when its cloth color is unavailable.
-registerExplicitFamily({ primary: "NeckWear_Turtleneck_Tight3" });
-registerExplicitFamily({ primary: "NeckWear_Turtleneck_Tight5" });
-
-export const EQUIPMENT_COLOR_THEMES = Object.freeze(["primary", "secondary", "black", "white"]);
-
 export function recolorEquipmentItem(itemName, theme, options) {
-  return equipmentColorVariant(itemName, theme, options) ?? String(itemName ?? "");
+  const color = isRecolorableTowel(itemName) ? towelTheme(theme) : theme;
+  return equipmentColorVariant(itemName, color, options) ?? String(itemName ?? "");
 }
 
 // Return only verified variants. Callers that need to guarantee a specific
 // color must be able to distinguish a missing variant from an unchanged item.
 export function equipmentColorVariant(itemName, theme, options) {
+  if(isRecolorableTowel(itemName))return towelColorVariant(itemName,theme,options);
+  if(aceItem(itemName)||itemName===UNLOCKED_ROLLED_HOODIE){
+    return options?.usingAceEquipmentMod===true?aceColorFamily(itemName)?.[theme]??null:null;
+  }
   if (options?.usingRawAccessoriesMod) {
     if (RAW_JAMO_BY_NAME.has(itemName)) return RAW_314.jamoColors[theme] ?? null;
     const recolored = equipmentColorVariant(rawStockOriginal(itemName), theme);
@@ -224,7 +320,13 @@ export function equipmentColorVariant(itemName, theme, options) {
   if (!match || !tokens) return null;
   const family = COLOR_FAMILIES.get(`${value.slice(0, match.index)}_#${match[2] || ""}`.toLowerCase());
   if (!family) return null;
-  for (const token of tokens) if (family.has(token)) return family.get(token);
+  for (const token of tokens) if (family.has(token)) {
+    const candidate=family.get(token),item=equipmentItem(candidate);
+    // Numbered mouthpiece assets can have a fixed graphic or a two-color
+    // finish unrelated to their internal "White" or "TeamColor" token.
+    if(item?.category==="Mouthpiece"&&!item.semantic.colors.includes(theme))continue;
+    return candidate;
+  }
   return null;
 }
 
@@ -260,7 +362,9 @@ export function recolorMouthpieceItem(itemName, theme) {
     const candidate = family.get(token);
     if (candidate && isToolMouthpieceColor(candidate)) return candidate;
   }
-  return MOUTHPIECE_THEME_DEFAULTS[theme] ?? value;
+  // A missing color is not permission to turn a regular pacifier or
+  // mouthguard into a hanging one.
+  return /PacifierDualHanging/i.test(value)&&BY_ITEM_NAME.has(value) ? MOUTHPIECE_THEME_DEFAULTS[theme] ?? value : value;
 }
 
 export function isToolMouthpieceColor(itemName) {

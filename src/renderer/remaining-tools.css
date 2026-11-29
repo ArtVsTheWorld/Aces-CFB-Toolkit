@@ -28,6 +28,11 @@
 .ui-other-workspace .ui-option-group>.ui-option-row:first-child{border-top:0;padding-top:0}
 .ui-other-workspace .ui-option-group>.ui-option-row:last-child{padding-bottom:0}
 .ui-other-workspace .quickstart-mod-options{display:grid;grid-auto-rows:1fr;padding:0 16px}
+.quickstart-workspace .quickstart-mod-grid{grid-template-columns:minmax(0,1fr)}
+[data-ace-dependency-hint]:not([hidden]){display:block;margin-top:4px;color:var(--muted);font-weight:400;font-size:.82em}
+.ace-mod-requires-unlocked{cursor:default!important}
+.ace-mod-requires-unlocked>span,.ace-mod-requires-unlocked .ui-field-caption>label{color:var(--muted)}
+.ace-mod-requires-unlocked>input{opacity:.6}
 .experimental-ui .ui-other-workspace .quickstart-mod-options>.ui-option-row{min-height:60px;padding:16px 0;align-items:center}
 .experimental-ui .ui-other-workspace .quickstart-mod-options>.ui-option-row>input{margin:0}
 .ui-other-workspace .ui-mode-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}

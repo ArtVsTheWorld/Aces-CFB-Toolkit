@@ -9,13 +9,14 @@ export function patchPlayerCommentary(records, commentaryMap, {
   allowFirstName = true,
   preserveUnmatched = false,
   freshmenOnly = false,
-  scope = {}
+  scope = {},
+  skinToneOf
 } = {}) {
   const matchPlayer = createCommentaryMatcher(commentaryMap, { allowPhonetic, allowFirstName });
   const result = { changes: [], players: [], summary: { scanned: 0, skippedOriginalEa: 0, skippedNoTeam: 0, skippedPlaceholder: 0, skippedFreshmanFilter: 0, preservedUnmatched: 0, correct: 0, exact: 0, suffix: 0, hyphen: 0, phonetic: 0, first: 0, unmatched: 0 } };
   records.forEach((record, row) => {
     if (!record || record.isEmpty) return;
-    if (!matchesPlayerScope(record, row, scope, teamNames)) return;
+    if (!matchesPlayerScope(record, row, scope, teamNames, skinToneOf)) return;
     if (isOriginalEaPlayer(record)) {
       result.summary.skippedOriginalEa += 1;
       return;

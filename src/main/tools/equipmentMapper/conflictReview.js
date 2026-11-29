@@ -1,9 +1,10 @@
 import {isDeepStrictEqual} from 'node:util';
 import {mapperCompatibilityIssue} from './core.js';
-import {mapperDigest,mapperElements,resolveMapperSlot,mapperItemName} from './library.js';
-import {equipmentItem,equipmentSemantics} from '../equipment/catalog.js';
-import {RELAXED_TEE_REPLACEMENTS,RELAXED_TEE_INCOMPATIBLE_JERSEYS,relaxedTeeNeckwearConflict,sleeveUndershirtConflict,armAccessoryRestrictions,equippedMask,isHangingMouthpiece} from '../equipment/core/compatibility.js';
-import {CUTOFF_PANTS,CUTOFF_JERSEYS,cutoffPantsConflict} from '../equipment/core/uniformCompatibility.js';
+import {mapperDigest,mapperElements,resolveMapperSlot,mapperItemPresentation} from './library.js';
+import {equipmentItem,equipmentSemantics,equipmentModContext} from '../equipment/catalog.js';
+import {RELAXED_TEE_REPLACEMENTS,relaxedTeeJerseyConflict,relaxedTeeNeckwearConflict,sleeveUndershirtConflict,armAccessoryRestrictions,equippedMask,isHangingMouthpiece} from '../equipment/core/compatibility.js';
+import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,CUTOFF_KNEE_BRACE_CONFLICT,KNEE_BRACE_SLOTS,removeCutoffKneeBraces,compatibleSleevelessShirt,stockSleevelessConflict} from '../equipment/core/uniformCompatibility.js';
+import {introducedMapperConflicts} from './compatibilityFacts.js';
 import {facemaskFitsHelmet,helmetModel} from '../equipment/core/helmets.js';
 
 const clone=structuredClone,empty=asset=>!asset||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone';
@@ -17,20 +18,31 @@ function indexFor(library){
 function safeNeighbors(elements,locked,library,reason,options){
   const resolution=library.resolution??{},index=indexFor(library),get=slot=>itemAt(elements,slot,resolution)?.itemAssetName,actions=[];
   const put=(slot,asset)=>{if(!locked.has(slot)&&asset&&get(slot)!==asset&&index.has(slot+'|'+asset)&&elements.filter(e=>resolveMapperSlot(e,resolution)===slot).length<=1)actions.push({slot,asset});};
-  const clear=slot=>{if(!empty(get(slot)))put(slot,library.items.find(i=>i.slot===slot&&empty(i.asset)&&i.copyable!==false)?.asset);};
+  const clear=slot=>{if(!empty(get(slot)))put(slot,library.items.find(i=>i.slot===slot&&!i.emptySelection&&i.asset&&empty(i.asset)&&i.copyable!==false)?.asset);};
   const sleeveless=()=>{
     const color=equipmentSemantics(get('InnerShirt'),options)?.colors?.[0]??'white',suffix=({black:'_Black',primary:'',secondary:'_Secondary',white:'_White'})[String(color).toLowerCase()]??'_White';
-    put('InnerShirt',RELAXED_TEE_REPLACEMENTS[get('InnerShirt')]??'Gear_Undershirt_CompressionTCrewSleeveless'+suffix);
+    const stock=RELAXED_TEE_REPLACEMENTS[get('InnerShirt')]??'Gear_Undershirt_CompressionTCrewSleeveless'+suffix;
+    put('InnerShirt',compatibleSleevelessShirt(stock,get('OuterShirt'),options.usingAceEquipmentMod));
+    if(stockSleevelessConflict(stock,get('OuterShirt'))&&!locked.has('OuterShirt'))put('InnerShirt',stock);
   };
-  if(/Towels cannot be worn with cutoff pants/i.test(reason)&&get('OuterPants')===CUTOFF_PANTS){
-    clear('Towel');
-  }else if(/cutoff pants|leg base layer/i.test(reason)&&get('OuterPants')===CUTOFF_PANTS){
-    put('OuterPants','GearPants_AboveKnee');
-    if(cutoffPantsConflict(mapperElements(elements,resolution))){clear('InnerPants');if(empty(get('InnerShirt')))sleeveless();if(!CUTOFF_JERSEYS.has(get('OuterShirt')))put('OuterShirt','Gear_JerseyStyle_RolledLowest_Untucked');}
+  if(!options.usingAceEquipmentMod&&isCutoffPants(get('OuterPants'))){
+    if(String(reason)===CUTOFF_TOWEL_CONFLICT)clear('Towel');
+    else if(/cutoff pants/i.test(reason)){
+      put('OuterPants','GearPants_AboveKnee');
+      if(empty(get('InnerShirt')))sleeveless();
+      if(!CUTOFF_JERSEYS.has(get('OuterShirt')))put('OuterShirt','Gear_JerseyStyle_RolledLowest_Untucked');
+      put('OuterShirt','Gear_JerseyStyle_RolledLow');
+    }
   }
-  if(/Relaxed tees.*jersey/i.test(reason)&&RELAXED_TEE_INCOMPATIBLE_JERSEYS.has(get('OuterShirt'))){sleeveless();put('OuterShirt','Gear_JerseyStyle_SleeveStandard');}
+  if(stockSleevelessConflict(get('InnerShirt'),get('OuterShirt'))){
+    const cutoffsNeedShirt=!options.usingAceEquipmentMod&&isCutoffPants(get('OuterPants'));
+    if(!cutoffsNeedShirt)put('InnerShirt',compatibleSleevelessShirt(get('InnerShirt'),get('OuterShirt'),options.usingAceEquipmentMod));
+    put('OuterShirt','Gear_JerseyStyle_RolledLow');
+    if(cutoffsNeedShirt&&locked.has('OuterShirt'))put('OuterPants','GearPants_AboveKnee');
+  }
+  if(/Relaxed tees.*jersey/i.test(reason)&&relaxedTeeJerseyConflict(get('InnerShirt'),get('OuterShirt'),options)){sleeveless();put('OuterShirt','Gear_JerseyStyle_SleeveStandard');}
   if(/Relaxed tees.*(?:turtleneck|neckwear|mask)/i.test(reason)){
-    for(const slot of ['NeckWear','Neckpad','FaceWear'])if(relaxedTeeNeckwearConflict(get('InnerShirt'),get(slot)))clear(slot);
+    for(const slot of ['NeckWear','Neckpad','FaceWear'])if(relaxedTeeNeckwearConflict(get('InnerShirt'),get(slot),options))clear(slot);
     sleeveless();
   }
   if(/sleeve|wrist|elbow|undershirt covers/i.test(reason)){
@@ -70,15 +82,28 @@ function sameRequest(actual,expected){
   return isDeepStrictEqual(actual,expected);
 }
 export function proposeMapperFix(player,library){
-  const resolution=library.resolution??{},options={usingUnlockedMod:library.mods?.unlocked===true,usingRawAccessoriesMod:library.mods?.raw===true},original=JSON.parse(player.rawData),raw=JSON.parse(player.newRawData),requested=player.requestedSlots??player.edits.map(e=>({loadout:e.loadout,slot:e.slot,element:e.after})),extras=[];
+  const resolution=library.resolution??{},options=equipmentModContext(library.mods),original=JSON.parse(player.rawData),raw=JSON.parse(player.newRawData),requested=player.requestedSlots??player.edits.map(e=>({loadout:e.loadout,slot:e.slot,element:e.after})),extras=[];
   for(const loadout of new Set(player.edits.map(e=>e.loadout))){
     const start=raw.loadouts[loadout]?.loadoutElements,before=original.loadouts[loadout]?.loadoutElements??[];
     if(!Array.isArray(start))return {available:false,reason:'This outfit cannot be safely adjusted.'};
-    const locks=requested.filter(r=>r.loadout===loadout),locked=new Set(locks.map(r=>r.slot)),baseSlots=player.edits.filter(e=>e.loadout===loadout).map(e=>e.slot),queue=[start],seen=new Set([mapperDigest(start)]);let solved,lastIssue;
+    const beforeElements=mapperElements(before,resolution);
+    const baseSlots=player.edits.filter(e=>e.loadout===loadout).map(e=>e.slot);
+    const mayNeedBraceFix=isCutoffPants(itemAt(start,'OuterPants',resolution)?.itemAssetName)&&
+      baseSlots.some(slot=>slot==='OuterPants'||KNEE_BRACE_SLOTS.includes(slot));
+    let initial=start,braceFixes=[];
+    if(mayNeedBraceFix&&introducedMapperConflicts(mapperElements(start,resolution),beforeElements,player.position,options).includes(CUTOFF_KNEE_BRACE_CONFLICT)){
+      initial=clone(start);
+      braceFixes=removeCutoffKneeBraces(initial);
+    }
+    // Cutoffs have priority even if the rule requested the brace itself.
+    const locks=requested.filter(r=>r.loadout===loadout&&!braceFixes.some(fix=>fix.slot===r.slot));
+    const locked=new Set(locks.map(r=>r.slot));
+    if(braceFixes.length)locked.add('OuterPants');
+    const queue=[initial],seen=new Set([mapperDigest(initial)]);let solved,lastIssue;
     for(let cursor=0;cursor<queue.length&&cursor<96;cursor++){
       const candidate=queue[cursor];
       if(!locks.every(r=>sameRequest(itemAt(mapperElements(candidate,resolution),r.slot,resolution)??null,r.element)))return {available:false,reason:'The requested item cannot be preserved safely.'};
-      const issue=mapperCompatibilityIssue(mapperElements(candidate,resolution),[...new Set([...baseSlots,...slotDiff(start,candidate,resolution)])],player,mapperElements(before,resolution),options);
+      const issue=mapperCompatibilityIssue(mapperElements(candidate,resolution),[...new Set([...baseSlots,...slotDiff(start,candidate,resolution)])],player,beforeElements,options);
       if(!issue){solved=candidate;break;}if(issue.blocking)return {available:false,reason:issue.reason};lastIssue=issue;
       for(const next of safeNeighbors(candidate,locked,library,issue,options)){
         const key=mapperDigest(next);if(!seen.has(key)&&queue.length<192){seen.add(key);queue.push(next);}
@@ -93,23 +118,25 @@ export function proposeMapperFix(player,library){
 // Presentation identity ignores outfit positions and repeated edits. The exact
 // per-player/loadout edits remain in fixes and are the only data used to apply
 // a review choice. Different visible slots/items and unavailable fixes stay distinct.
-function visibleFixChanges(edits,options){
+function visibleFixChanges(edits,library){
   const changes=new Map();
   for(const edit of edits){
-    const change={slot:edit.slot,before:edit.before?mapperItemName(edit.before.itemAssetName,options):'Not Equipped',after:edit.after?mapperItemName(edit.after.itemAssetName,options):'Not Equipped'};
-    changes.set(JSON.stringify([change.slot,change.before,change.after]),change);
+    const before=mapperItemPresentation(library,edit.slot,edit.before?.itemAssetName);
+    const after=mapperItemPresentation(library,edit.slot,edit.after?.itemAssetName);
+    const change={slot:edit.slot,before:before.name,after:after.name,beforeSource:before.source,afterSource:after.source};
+    changes.set(JSON.stringify([change.slot,before,after]),change);
   }
   return [...changes].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([,change])=>change);
 }
 export function createMapperReviewSource(preview,library,progress=()=>{}){
-  const groups=new Map(),variants=new Map(),fixes=new Map(),players=new Map(preview.changes.map(p=>[p.row,p])),options={usingUnlockedMod:library.mods?.unlocked===true,usingRawAccessoriesMod:library.mods?.raw===true};
+  const groups=new Map(),variants=new Map(),fixes=new Map(),players=new Map(preview.changes.map(p=>[p.row,p]));
   let completed=0;
   for(const warning of preview.compatibilityWarnings){
     progress(++completed,preview.compatibilityWarnings.length);
     const player=players.get(warning.row);if(!player)continue;
     const fix=proposeMapperFix(player,library),id=mapperDigest(['mapper-conflict',warning.reason]).slice(0,20);fixes.set(player.row,fix);
     if(!groups.has(id))groups.set(id,{id,reason:warning.reason,players:[],variants:[]});const group=groups.get(id);
-    const changes=visibleFixChanges(fix.edits??[],options),variantId=mapperDigest([fix.available,changes,fix.reason]).slice(0,20);
+    const changes=visibleFixChanges(fix.edits??[],library),variantId=mapperDigest([fix.available,changes,fix.reason]).slice(0,20);
     let variant=variants.get(id+'|'+variantId);if(!variant){variant={id:variantId,available:fix.available,reason:fix.reason??'',changes,count:0};group.variants.push(variant);variants.set(id+'|'+variantId,variant);}variant.count++;
     group.players.push({row:player.row,player:player.player,team:player.team,position:player.position,variantId});
   }

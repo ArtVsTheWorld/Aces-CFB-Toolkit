@@ -16,6 +16,10 @@ export function normalizeMouthpieceLimits(value){
 }
 const skill = new Set(['HB', 'WR', 'TE', 'LB', 'CB', 'FS', 'SS']);
 export const DEFAULT_MOUTHPIECE_POSITIONS = Object.freeze(Object.fromEntries(POSITION_GROUPS.map(group => [group, Object.freeze({ enabled: !['QB', 'K/P'].includes(group), standard: skill.has(group) ? 5 : 25, pacifier: skill.has(group) ? 20 : 60, hanging: skill.has(group) ? 75 : 15 })])));
+export const QUICKSTART_MOUTHPIECE_LIMITS = Object.freeze(Object.fromEntries(POSITION_GROUPS.map(group => {
+  const frequency = !DEFAULT_MOUTHPIECE_POSITIONS[group].enabled ? 0 : skill.has(group) ? 55 : 30;
+  return [group, Object.freeze({applicationChance:frequency,populationCap:frequency})];
+})));
 export function normalizeMouthpiecePositions(value) {
   if (value === undefined || value === null) return null; // Legacy presets retain their original brand-first distribution.
   if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !POSITION_GROUPS.includes(key))) throw new Error('Mouthpiece settings contain an unknown position group.');

@@ -5,18 +5,21 @@ import {isOriginalEaPlayer,originalEaProtectionEnabled} from '../../../services/
 import { shuffledFrequencyCandidates } from './frequency.js';
 import { helmetPopulationAudit } from "./helmetPopulation.js";
 import { parseRef, sf } from "../openSave.js";
-import { EQUIPMENT_COLOR_THEMES, equipmentDisplayName, isInvalidMouthpieceAsset, mouthpieceColorVariants, UNLOCKED_POOLS } from "../catalog.js";
+import { EQUIPMENT_COLOR_THEMES, equipmentDisplayName, isInvalidMouthpieceAsset, mouthpieceColorVariants, UNLOCKED_POOLS, UNLOCKED_ROLLED_HOODIE } from "../catalog.js";
 import { ACCESSORY_RECOLOR_CONTEXT, normalizeAccessoryColorWeights, normalizeTeamTapeColors, normalizeTeamAccessoryColors, teamAccessoryWeights, recolorPlayerAccessories, rollAccessoryColorTheme, teamTapeWeights, defaultTeamTapeSlotColors } from "./recolor.js";
-import { mulberry32 } from "./patcher.js";
+import { mulberry32, preferLowestCompressionTee } from "./patcher.js";
 import { enforceArmSleeveCompatibility, enforceMouthpieceCompatibility, equippedMask } from "./compatibility.js";
 import { applyUnlockedTattooPlan, buildUnlockedTattooPopulationPlan, clearPlayerTattoos, repairUnlockedTattooLoadout, UNLOCKED_TATTOO_ELIGIBLE_POSITIONS } from "./tattoos.js";
 import { buildHelmetBalancePlan, canUseVicis, helmetFamily, VICIS_HELMET } from "./helmetBalance.js";
-import { effectiveHelmetWeights, facemaskAllowedForPositions, helmetAllowed, helmetAllowedInMix, helmetModel, normalizeHelmetDistribution, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
+import { conflictingFacemask, effectiveHelmetWeights, facemaskAllowedForPositions, helmetAllowed, helmetAllowedInMix, helmetModel, normalizeHelmetDistribution, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
+import { SPECTER_ITEMS, specterBaseHelmet, specterItem } from '../specterInventory.js';
 import { POSITION_GROUPS, UNDERSHIRT_ASSETS, normalizeUndershirtWeights, normalizeVisorFrequencies, positionGroup } from "./passSettings.js";
 import { normalizeFacemaskPools } from "./helmets.js";
 import { correctBearsPadsSleeves, removeHandwarmers } from "./targetedCorrections.js";
 import { replaceUnlockedSocks } from "./unlockedSocks.js";
-import { buildUniformStylePlan, applyUniformStylePlan } from "./unlockedUniforms.js";
+import { buildUniformStylePlan, applyUniformStylePlan, LOWEST_JERSEYS } from "./unlockedUniforms.js";
+import { allowRareMidriffs, hasNoUndershirt, lowestJerseyFit } from "./lowestJerseyFit.js";
+import { isCutoffPants, uniformItem } from "./uniformCompatibility.js";
 import { mouthpieceProfile, normalizeMouthpiecePositions } from './mouthpieceSettings.js';
 
 export const APPROVED_SKILL_HELMETS = ["GearHelmet_Axiom", "GearHelmet_SchuttF7", "GearHelmet_SchuttF7Pro", "GearHelmet_Speed_Flex"];
@@ -26,6 +29,8 @@ const VISOR_POSITIONS = new Set(["WR", "CB", "FS", "SS", "LOLB", "MLB", "ROLB", 
 export const OAKLEY_CLEAR_VISOR = "GearVisor_visorOakley_clear";
 export const OAKLEY_VISOR_REPLACEMENTS = Object.freeze({ GearVisor_visorClear: OAKLEY_CLEAR_VISOR, GearVisor_visorClearReflective: "GearVisor_visorOakley_clearreflective", GearVisor_visorDark: "GearVisor_visorOakley_Dark", GearVisor_visorDarkLight: "GearVisor_visorOakley_DarkLight" });
 export const GAMEDAY_CLEAR_VISORS=Object.freeze(['GearVisor_visorTeamOakley_clear','gearvisor_visorbrandvisors_clear']);
+const QUICKSTART_GAMEDAY_VISORS=Object.freeze([OAKLEY_CLEAR_VISOR,...GAMEDAY_CLEAR_VISORS]);
+const SPECTER_VISORS=SPECTER_ITEMS.filter(item=>item.category==='Visor'&&!item.specterPending).map(item=>item.itemName);
 export function brandedVisorReplacement(item,usingGameDay,rng){
   if(usingGameDay&&[OAKLEY_CLEAR_VISOR,'GearVisor_visorClear'].includes(item))return GAMEDAY_CLEAR_VISORS[Math.floor(rng()*GAMEDAY_CLEAR_VISORS.length)];
   return Object.hasOwn(OAKLEY_VISOR_REPLACEMENTS,item)?OAKLEY_VISOR_REPLACEMENTS[item]:null;
@@ -131,7 +136,10 @@ export function rollApprovedHelmet(rng, allowVicis = false, position = "") {
 
 export function rollFacemask(helmet, position, rng) {
   const group = position === "QB" ? "qb" : /^(?:LOLB|MLB|ROLB|LB)$/.test(position) ? "lb" : "skill";
-  return weightedChoice(MASKS[helmet][group], rng);
+  const normal = MASKS[specterBaseHelmet(helmet)]?.[group];
+  if (!normal) return rollCompatibleFacemask(helmet, position, rng);
+  const extra = helmetModel(helmet)?.observedMasks.filter(mask => !normal.some(([id])=>id===mask) && (!/Kicker/i.test(mask) || positionGroup(position)==='K/P')) ?? [];
+  return weightedChoice([...normal, ...extra.map(mask=>[mask,5])], rng);
 }
 
 export function rollRolledJerseyUndershirt(rng, colorMode = "weighted", bodyType = "", customWeights) {
@@ -258,7 +266,35 @@ export function randomizeExistingMouthpieceColors(loadouts, rng, allowRandomColo
 }
 
 function noneUndershirt(loadouts) {
-  return loadouts.some(loadout => (loadout.loadoutElements.find(element => slotOf(element) === "InnerShirt")?.itemAssetName ?? "Undershirt_None") === "Undershirt_None");
+  return loadouts.some(loadout => hasNoUndershirt(uniformItem(loadout.loadoutElements,"InnerShirt")));
+}
+
+function planRolledJerseyUndershirts(loadouts, players, populationScopes, lowerPlanned, rng, options) {
+  const bodyType = players.every(player => LARGE_BODY_TYPES.has(player.bodyType.trim().toLowerCase())) ? players[0].bodyType : "";
+  const changes = [];
+  for (const [index, loadout] of loadouts.entries()) {
+    const elements = loadout.loadoutElements;
+    const oldItem = uniformItem(elements, "InnerShirt") ?? "Undershirt_None";
+    if (uniformItem(elements, "OuterShirt") !== "Gear_JerseyStyle_RolledLow"
+      || (!hasNoUndershirt(oldItem) && oldItem !== BROKEN_HOODIE_ASSET)) continue;
+    if (lowerPlanned && lowestJerseyFit(elements, "Gear_JerseyStyle_RolledLowest_Untucked", options)) continue;
+    const rolled = oldItem === BROKEN_HOODIE_ASSET ? HOODIE_ASSET
+      : rollRolledJerseyUndershirt(rng, options.undershirtColor, bodyType, options.undershirtWeights);
+    const newItem = rolled === HOODIE_ASSET && options.usingUnlockedMod ? UNLOCKED_ROLLED_HOODIE : rolled;
+    if (newItem === oldItem) continue;
+    if (hasNoUndershirt(oldItem) && !hasNoUndershirt(newItem) && bodyType) {
+      const otherNoneRemains = noneUndershirt(loadouts.filter((other, at) => at !== index));
+      const blocked = populationScopes.filter(({entry,population}) => population.undershirts.none - (otherNoneRemains ? 0 : entry.largeBodyPlayers) < population.undershirts.floor);
+      if (blocked.length) {
+        for (const {population} of blocked) population.undershirts.limited = true;
+        continue;
+      }
+      for (const {entry,population} of populationScopes) population.undershirts.none -= otherNoneRemains ? 0 : entry.largeBodyPlayers;
+    }
+    setSlot(elements, "InnerShirt", newItem);
+    changes.push({ index, oldItem, newItem });
+  }
+  return changes;
 }
 
 // Settings use whole percentages. Multiply those integers before dividing to
@@ -323,10 +359,13 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   const removeEquipmentChanges=[],cleatColorChanges=[];
   const cleatColorMode=unlockedRecolorFix?normalizeCleatColorMode(options.cleatColorMode):'leave';
   const cleatColors=normalizeTeamCleatColors(cleatColorMode==='override'?options.teamCleatColors:undefined);
-  const visorFrequencies = normalizeVisorFrequencies(options.visorFrequencies), facemaskPools = normalizeFacemaskPools(options.facemaskPools);
+  const visorFrequencies = normalizeVisorFrequencies(options.visorFrequencies), facemaskPools = normalizeFacemaskPools(options.facemaskPools,options.usingSpecterMod);
   const rng = mulberry32((seed ^ 0xA5A5A5A5) >>> 0);
-  const helmetDistribution = normalizeHelmetDistribution(helmetFix ? options.helmetDistribution : undefined);
-  const supported = (helmet, position) => helmetDistribution ? helmetAllowed(helmet, position) : isApprovedHelmetForPosition(helmet, position, options.allowVicisZero2);
+  const helmetDistribution = normalizeHelmetDistribution(helmetFix ? options.helmetDistribution : undefined,options.usingSpecterMod);
+  const supported = (helmet, position) => {
+    if (specterItem(helmet) && !options.usingSpecterMod) return false;
+    return helmetDistribution ? helmetAllowed(helmet, position) : isApprovedHelmetForPosition(specterBaseHelmet(helmet), position, options.allowVicisZero2);
+  };
   const approved = (helmet, position) => helmetDistribution ? helmetAllowedInMix(helmetDistribution, helmet, position) : supported(helmet, position);
   const bearsRng = mulberry32((seed ^ 0xBEA25001) >>> 0);
   const recolorRng = mulberry32((seed ^ 0xC010AACC) >>> 0), colorWeights = normalizeAccessoryColorWeights(unlockedRecolorFix && unlockedColorTheme === "weighted" ? options.accessoryColorWeights : undefined), tapeColors = normalizeTeamTapeColors(unlockedRecolorFix ? options.teamTapeColors : undefined);
@@ -339,25 +378,30 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   if (undershirtColor === "custom") for (const cohort of population.teams.values()) cohort.undershirts.floor = Math.ceil(cohort.undershirts.total * normalizeUndershirtWeights(options.undershirtWeights).large.none / 100);
   const playersByVisualRow = new Map();
   const allPlayerReferences = new Map();
+  const uniformPlayers = [];
   playerRecords.forEach((record, row) => {
     if (!record || record.isEmpty) return;
     const ref = parseRef(sf(record, "CharacterVisuals"));
     if (!ref || ref.tableId !== visualsTableId) return;
     allPlayerReferences.set(ref.row, (allPlayerReferences.get(ref.row) ?? 0) + 1);
-    if (!eligiblePlayer(record)) return;
     if (activePlayerRows instanceof Set && !activePlayerRows.has(row)) return;
+    const eligible = eligiblePlayer(record);
+    const countUniform = (options.lowerRolledJerseyFix || options.cutoffPantsFix)
+      && (eligible || options.uniformPopulationEligible?.(record));
+    if(!eligible && !countUniform)return;
     const list = playersByVisualRow.get(ref.row) ?? [];
     const teamIndex = Number(sf(record, "TeamIndex"));
-    list.push({ record, row, position: String(sf(record, "Position") ?? ""), bodyType: String(sf(record, "CharacterBodyType") ?? ""), eaProtected: isOriginalEaPlayer(record), isFcs: fcsTeamIndexes.has(teamIndex), excluded: excludedTeamIndexes.has(teamIndex) });
-    playersByVisualRow.set(ref.row, list);
+    const player={ record, row, position: String(sf(record, "Position") ?? ""), bodyType: String(sf(record, "CharacterBodyType") ?? ""), eaProtected: isOriginalEaPlayer(record), isFcs: fcsTeamIndexes.has(teamIndex), excluded: excludedTeamIndexes.has(teamIndex) };
+    if(countUniform)uniformPlayers.push({visualsRow:ref.row,player,eligible});
+    if(eligible){list.push(player);playersByVisualRow.set(ref.row,list);}
   });
 
   const uniformEntries = [];
-  if (options.lowerRolledJerseyFix || options.cutoffPantsFix) for (const [visualsRow, players] of playersByVisualRow) {
+  for (const {visualsRow,player,eligible} of uniformPlayers) {
     const visual = visualsRecords[visualsRow]; if (!visual || visual.isEmpty) continue;
-    for (const player of players) if (legitimateRosterPlayer(player.record, teamNames, fcsTeamIndexes)) {
+    if (legitimateRosterPlayer(player.record, teamNames, fcsTeamIndexes)) {
       const teamIndex = Number(sf(player.record, "TeamIndex"));
-      uniformEntries.push({ visualsRow, position: player.position, teamIndex, team: teamNames.get(teamIndex) ?? `Team ${teamIndex}`, cohort: player.isFcs ? "fcs" : "fbs", raw: sf(visual, "RawData"), editable: players.length === 1 && allPlayerReferences.get(visualsRow) === 1 && !(protectOriginalEaPlayers && player.eaProtected) && !player.excluded });
+      uniformEntries.push({ visualsRow, position: player.position, teamIndex, team: teamNames.get(teamIndex) ?? `Team ${teamIndex}`, cohort: player.isFcs ? "fcs" : "fbs", raw: sf(visual, "RawData"), editable: eligible && allPlayerReferences.get(visualsRow) === 1 && !(protectOriginalEaPlayers && player.eaProtected) && !player.excluded });
     }
   }
   const lowerJerseyChanges = [], cutoffPantsChanges = [];
@@ -377,7 +421,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     const helmets = loadouts.map(loadout => loadout.loadoutElements.find(element => slotOf(element) === "HeadWear")?.itemAssetName);
     // Count actual supported models even at 0%, so Preview shows their real
     // before counts. Exclusion is a repair rule, not an unknown-model label.
-    const families = new Set(helmets.map(helmet => supported(helmet, player.position) ? helmetDistribution ? helmet : helmetFamily(helmet, options.allowVicisZero2) : "Other / mixed"));
+    const families = new Set(helmets.map(helmet => supported(helmet, player.position) ? helmetDistribution ? helmet : helmetFamily(specterBaseHelmet(helmet), options.allowVicisZero2) : "Other / mixed"));
     helmetEntries.push({ visualsRow, position: player.position, helmet: helmets[0], family: families.size === 1 ? [...families][0] : "Other / mixed", team: options.recolorTeamNames?.get(player.row) ?? teamNames.get(Number(sf(player.record, "TeamIndex"))) ?? String(sf(player.record, "TeamIndex")), cohort: player.isFcs ? "fcs" : "fbs" });
   }
   const helmetBalance = helmetFix && options.balanceExistingHelmets ? buildHelmetBalancePlan(helmetEntries, { allowVicis: options.allowVicisZero2, seed, distribution: helmetDistribution }) : null;
@@ -398,18 +442,13 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     tattooEntries[player.isFcs ? "fcs" : "fbs"].push({ visualsRow, player, rawData, teamIndex, team: teamNames.get(teamIndex) ?? `Team ${teamIndex}` });
   }
   const tattooRng = mulberry32((seed ^ 0x7A770015) >>> 0);
-  const tattooFbs = buildUnlockedTattooPopulationPlan(tattooEntries.fbs, unlockedTattooCap, tattooRng, unlockedTattooFix ? options.unlockedTattooSelection : undefined, options.tattooChances, options.fillFrequencies?.tattoos);
-  const tattooFcs = buildUnlockedTattooPopulationPlan(tattooEntries.fcs, unlockedTattooCap, tattooRng, unlockedTattooFix ? options.unlockedTattooSelection : undefined, options.tattooChances, options.fillFrequencies?.tattoos);
+  const tattooFbs = buildUnlockedTattooPopulationPlan(tattooEntries.fbs, unlockedTattooCap, tattooRng, unlockedTattooFix ? options.unlockedTattooSelection : undefined, options.tattooChances, options.fillFrequencies?.tattoos,options.usingAceEquipmentMod);
+  const tattooFcs = buildUnlockedTattooPopulationPlan(tattooEntries.fcs, unlockedTattooCap, tattooRng, unlockedTattooFix ? options.unlockedTattooSelection : undefined, options.tattooChances, options.fillFrequencies?.tattoos,options.usingAceEquipmentMod);
   const tattooPlans = new Map([...tattooFbs.plans, ...tattooFcs.plans]);
-  // Plan cutoff eligibility against the already selected tattoo outcome.
-  // Reuse that exact plan at execution; do not roll tattoos a second time.
-  const projectedUniformEntries=uniformEntries.map(entry=>{
-    const tattooPlan=tattooPlans.get(entry.visualsRow);if(!tattooPlan?.legs)return entry;
-    const parsed=JSON.parse(entry.raw);
-    applyUnlockedTattooPlan(parsed,tattooPlan,{preserveLegLayers:options.allowCutoffLegLayers===true});
-    return {...entry,raw:JSON.stringify(parsed)};
-  });
-  const uniformPlan = buildUniformStylePlan(projectedUniformEntries, options, mulberry32((seed ^ 0x20970101) >>> 0));
+  const uniformRng = mulberry32((seed ^ 0x20970101) >>> 0);
+  const useActualRolledShirts = rolledJerseyFix && options.cutoffPantsFix && !options.adjustOutfitForCutoff && !options.usingAceEquipmentMod;
+  let uniformPlan = buildUniformStylePlan(uniformEntries, useActualRolledShirts ? {...options,cutoffPantsFix:false} : options, uniformRng);
+  const lowestEntries = [];
   const combineTattooStats = (fbs, fcs) => {
     const eligiblePlayers = fbs.eligiblePlayers + fcs.eligiblePlayers;
     const projectedTattooPlayers = fbs.projectedTattooPlayers + fcs.projectedTattooPlayers;
@@ -450,7 +489,6 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   const unlockedTattooChanges = [];
   const clearedTattooChanges = [];
   let clearedTattooPlayers = 0;
-  let rolledJerseyPlayersChanged = 0;
   let sleeveCompatibilityPlayersChanged = 0;
   let nikeThighPadPlayersChanged = 0;
   let sockPlayersChanged = 0;
@@ -463,12 +501,36 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   let unlockedTattooPlayersRepaired = 0;
   const frequencyOrder = options.visorFix || options.unlockedMouthpieceFix || options.unlockedTattooFix || options.lowerRolledJerseyFix || options.cutoffPantsFix
     ? shuffledFrequencyCandidates(playersByVisualRow, mulberry32(seed ^ 0x5f3759df)) : playersByVisualRow;
+  const canEditVisual = (row, players) => allPlayerReferences.get(row) === players.length
+    && !players.some(player => (protectOriginalEaPlayers && player.eaProtected) || player.excluded)
+    && new Set(players.map(player => player.isFcs)).size === 1;
+  const populationScopesFor = row => [...(population.populationByVisualRow.get(row)?.teams ?? [])]
+    .map(([teamIndex,entry]) => ({entry,population:population.teams.get(teamIndex)}));
+  const plannedRolledShirts = new Map();
+  if (useActualRolledShirts) {
+    // With cutoff outfit adjustment off, use the real undershirt choices
+    // before allocating slots. A rolled shirt may have rolled None or hit a floor.
+    const projected = new Map();
+    const shirtRng = mulberry32((seed ^ 0x524f4c4c) >>> 0);
+    for (const [row, players] of frequencyOrder) {
+      if (!canEditVisual(row, players)) continue;
+      const visual = visualsRecords[row];
+      const loadouts = visual && !visual.isEmpty ? onFieldLoadouts(sf(visual, "RawData")) : [];
+      const changes = planRolledJerseyUndershirts(loadouts, players, populationScopesFor(row), uniformPlan.lower.has(row), shirtRng, options);
+      if (!changes.length) continue;
+      plannedRolledShirts.set(row, changes);
+      projected.set(row, JSON.stringify({ loadouts }));
+    }
+    uniformPlan = buildUniformStylePlan(uniformEntries.map(entry => ({
+      ...entry, raw:projected.get(entry.visualsRow) ?? entry.raw
+    })), options, uniformRng, uniformPlan.lower);
+  }
   let progressRows = 0;
   for (const [visualsRow, players] of frequencyOrder) {
     toolProgressCount(++progressRows, playersByVisualRow.size, 'Checking equipment corrections…');
     // A shared record cannot be edited without also changing every player who
     // references it, so protect the whole row if any linked player is NIL or excluded.
-    if (allPlayerReferences.get(visualsRow) !== players.length || players.some(player => (protectOriginalEaPlayers && player.eaProtected) || player.excluded) || new Set(players.map(player => player.isFcs)).size > 1) continue;
+    if (!canEditVisual(visualsRow, players)) continue;
     const visual = visualsRecords[visualsRow];
     if (!visual || visual.isEmpty || typeof sf(visual, "RawData") !== "string") continue;
     let parsed;
@@ -476,10 +538,10 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     const loadouts = (parsed?.loadouts ?? []).filter(loadout => loadout?.loadoutType === "PlayerOnField" && Array.isArray(loadout.loadoutElements));
     if (!loadouts.length) continue;
     const originalRemovalItems=options.removeEquipment?captureRemovalItems(parsed,removalItems):undefined;
-    const originalUniformOutfits = options.cutoffPantsFix ? structuredClone(loadouts) : [];
+    const originalPantsStyles = uniformPlan.pants.has(visualsRow) ? loadouts.map(loadout => uniformItem(loadout.loadoutElements, "OuterPants")) : [];
     // Shared visual rows must fit every affected team's limit, not just the
     // first linked player's team. Protection checks above remain unchanged.
-    const populationScopes = [...(population.populationByVisualRow.get(visualsRow)?.teams ?? [])].map(([teamIndex, entry]) => ({ entry, population: population.teams.get(teamIndex) }));
+    const populationScopes = populationScopesFor(visualsRow);
     let changed = false;
     const pantsNeedingFix = loadouts.filter(loadout => {
       const pants = loadout.loadoutElements.find(element => slotOf(element) === "OuterPants");
@@ -489,7 +551,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const oldPants = [...new Set(pantsNeedingFix.map(loadout =>
         loadout.loadoutElements.find(element => slotOf(element) === "OuterPants")?.itemAssetName ?? "Missing (game default)"
       ))].join(", ");
-      for (const loadout of loadouts) setSlot(loadout.loadoutElements, "OuterPants", "GearPants_AboveKnee");
+      for (const loadout of pantsNeedingFix) setSlot(loadout.loadoutElements, "OuterPants", "GearPants_AboveKnee");
       pantsPlayersChanged += players.length;
       for (const player of players) pantsChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { oldItem: oldPants, newItem: "GearPants_AboveKnee" }));
       changed = true;
@@ -498,30 +560,43 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     const skillPlayers = helmetFix && (helmetDistribution || players.every(player => !OFFENSIVE_LINE_POSITIONS.has(player.position))) ? players : [];
     const currentHelmets = loadouts.map(loadout => loadout.loadoutElements.find(element => slotOf(element) === "HeadWear")?.itemAssetName);
     const invalidHelmet = currentHelmets.some(helmet => !skillPlayers.every(player => approved(helmet, player.position)));
-    const linkedPositions = skillPlayers.map(player => player.position);
-    const invalidMask = (helmetDistribution || facemaskPools) && loadouts.some(loadout => !facemaskAllowedForPositions(loadout.loadoutElements.find(element => slotOf(element) === "FaceMask")?.itemAssetName, loadout.loadoutElements.find(element => slotOf(element) === "HeadWear")?.itemAssetName, linkedPositions, facemaskPools));
-    if (skillPlayers.length && (helmetBalance?.plans.has(visualsRow) || invalidHelmet || invalidMask)) {
-      const position = skillPlayers[0].position;
-      const helmet = helmetBalance?.plans.get(visualsRow) ?? (helmetDistribution ? invalidHelmet ? rollCustomHelmet(helmetDistribution, skillPlayers.map(player => player.position), helmetRng) : currentHelmets[0] : invalidHelmet ? rollApprovedHelmet(helmetRng, options.allowVicisZero2, skillPlayers.every(player => canUseVicis(player.position)) ? position : "") : currentHelmets[0]);
-      const facemask = helmetDistribution || facemaskPools ? rollCompatibleFacemask(helmet, linkedPositions, helmetRng, facemaskPools) : rollFacemask(helmet, position, helmetRng);
+    const linkedPositions = players.map(player => player.position);
+    const currentMasks = loadouts.map(loadout=>loadout.loadoutElements.find(element=>slotOf(element)==='FaceMask')?.itemAssetName);
+    const maskNeedsFix = currentMasks.map((mask,index) => {
+      const helmet = currentHelmets[index];
+      if(!helmetFix || !helmetModel(helmet))return false;
+      return conflictingFacemask(mask,helmet) || Boolean(skillPlayers.length && (helmetDistribution || facemaskPools) && !facemaskAllowedForPositions(mask,helmet,linkedPositions,facemaskPools));
+    });
+    const plannedHelmet = helmetBalance?.plans.get(visualsRow);
+    const replaceHelmet = skillPlayers.length && (plannedHelmet || invalidHelmet);
+    if (replaceHelmet || maskNeedsFix.some(Boolean)) {
+      const position = players[0].position;
+      const helmet = replaceHelmet ? plannedHelmet ?? (helmetDistribution ? rollCustomHelmet(helmetDistribution, linkedPositions, helmetRng)
+        : rollApprovedHelmet(helmetRng, options.allowVicisZero2, players.every(player => canUseVicis(player.position)) ? position : "")) : null;
+      const roll = model => helmetDistribution || facemaskPools ? rollCompatibleFacemask(model, linkedPositions, helmetRng, facemaskPools) : rollFacemask(model, position, helmetRng);
+      const replacementMask = helmet ? roll(helmet) : null;
       const oldHelmet = [...new Set(currentHelmets.filter(Boolean))].join(", ") || "None";
-      const oldFacemask = [...new Set(loadouts.map(loadout => loadout.loadoutElements.find(element => slotOf(element) === "FaceMask")?.itemAssetName).filter(Boolean))].join(", ") || "None";
-      for (const loadout of loadouts) {
-        setSlot(loadout.loadoutElements, "HeadWear", helmet);
-        setSlot(loadout.loadoutElements, "FaceMask", facemask);
-        if (helmetDistribution) {
+      const oldFacemask = [...new Set(currentMasks.filter(Boolean))].join(", ") || "None";
+      const updatedMasks = new Set();
+      for (const [index,loadout] of loadouts.entries()) {
+        if (!helmet && !maskNeedsFix[index]) { if(currentMasks[index])updatedMasks.add(currentMasks[index]); continue; }
+        if (helmet) setSlot(loadout.loadoutElements, "HeadWear", helmet);
+        const mask = replacementMask ?? roll(currentHelmets[index]);
+        setSlot(loadout.loadoutElements, "FaceMask", mask);
+        updatedMasks.add(mask);
+        if (helmet && (helmetDistribution || options.usingSpecterMod)) {
           const model = helmetModel(helmet);
           for (const element of loadout.loadoutElements) {
             const replacement = element.slotType === "GuardianCap" && !model.guardianCap && /^GuardianCap_GuardianXT/.test(element.itemAssetName) ? "GuardianCap_None"
               : element.slotType === "MouthWear" && !model.hangingMouthpiece && /PacifierDualHanging/i.test(element.itemAssetName) ? "GearMouthpiece_None" : null;
             if (!replacement) continue;
-            for (const player of skillPlayers) helmetAccessoryChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { oldItem: element.itemAssetName, newItem: replacement }));
+            for (const player of players) helmetAccessoryChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { oldItem: element.itemAssetName, newItem: replacement }));
             element.itemAssetName = replacement;
           }
         }
       }
-      helmetPlayersChanged += skillPlayers.length;
-      for (const player of skillPlayers) {
+      helmetPlayersChanged += players.length;
+      for (const player of players) {
         const record = player.record;
         const teamIndex = Number(sf(record, "TeamIndex"));
         helmetChanges.push({
@@ -537,43 +612,20 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
           isFcs: fcsTeamIndexes.has(teamIndex),
           oldHelmet,
           oldFacemask,
-          newHelmet: helmet,
-          newFacemask: facemask
+          newHelmet: helmet ?? oldHelmet,
+          newFacemask: [...updatedMasks].join(', ')
         });
       }
       changed = true;
     }
     if (rolledJerseyFix) {
-      let jerseyChanged = false;
-      const selectedUndershirts = new Set();
-      const replacedUndershirts = new Set();
-      for (const loadout of loadouts) {
-        const outerShirt = loadout.loadoutElements.find(element => slotOf(element) === "OuterShirt");
-        const innerShirt = loadout.loadoutElements.find(element => slotOf(element) === "InnerShirt") ?? { slotType: "InnerShirt", itemAssetName: "Undershirt_None" };
-        if (outerShirt?.itemAssetName !== "Gear_JerseyStyle_RolledLow" || !["Undershirt_None", BROKEN_HOODIE_ASSET].includes(innerShirt?.itemAssetName)) continue;
-        replacedUndershirts.add(innerShirt.itemAssetName);
-        const bodyType = players.every(player => LARGE_BODY_TYPES.has(player.bodyType.trim().toLowerCase()))
-          ? players[0].bodyType
-          : "";
-        const replacement = innerShirt.itemAssetName === BROKEN_HOODIE_ASSET
-          ? HOODIE_ASSET
-          : rollRolledJerseyUndershirt(rng, undershirtColor, bodyType, options.undershirtWeights);
-        if (replacement === innerShirt.itemAssetName) continue;
-        if (innerShirt.itemAssetName === "Undershirt_None" && replacement !== "Undershirt_None" && LARGE_BODY_TYPES.has(String(bodyType).trim().toLowerCase())) {
-          const otherNoneRemains = noneUndershirt(loadouts.filter(other => other !== loadout));
-          const blocked = populationScopes.filter(({ entry, population }) => population.undershirts.none - (otherNoneRemains ? 0 : entry.largeBodyPlayers) < population.undershirts.floor);
-          if (blocked.length) { for (const { population } of blocked) population.undershirts.limited = true; continue; }
-          for (const { entry, population } of populationScopes) population.undershirts.none -= otherNoneRemains ? 0 : entry.largeBodyPlayers;
-        }
-        innerShirt.itemAssetName = replacement;
-        if (!loadout.loadoutElements.includes(innerShirt)) loadout.loadoutElements.push(innerShirt);
-        selectedUndershirts.add(innerShirt.itemAssetName);
-        jerseyChanged = true;
-      }
-      if (jerseyChanged) {
-        rolledJerseyPlayersChanged += players.length;
-        const newItem = [...selectedUndershirts].join(", ");
-        for (const player of players) rolledJerseyChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { oldItem: [...replacedUndershirts].join(", "), newItem }));
+      const edits = useActualRolledShirts ? plannedRolledShirts.get(visualsRow) ?? []
+        : planRolledJerseyUndershirts(loadouts, players, populationScopes, uniformPlan.lower.has(visualsRow), rng, options);
+      if (useActualRolledShirts) for (const {index,newItem} of edits) setSlot(loadouts[index].loadoutElements, "InnerShirt", newItem);
+      if (edits.length) {
+        const oldItem = [...new Set(edits.map(edit=>edit.oldItem))].join(", ");
+        const newItem = [...new Set(edits.map(edit=>edit.newItem))].join(", ");
+        for (const player of players) rolledJerseyChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,{oldItem,newItem}));
         changed = true;
       }
     }
@@ -635,11 +687,13 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const hasVisor = equippedVisor(loadouts);
       const chances = new Set(players.map(player => visorFrequencies[positionGroup(player.position)] / 100));
       const chance = chances.size === 1 ? [...chances][0] : 0;
-      if (!hasVisor && chance > 0 && (options.fillFrequencies?.visors || rng() < chance)) {
+      if (!hasVisor && chance > 0 && (options.canAddVisor?.(loadouts) ?? true) && (options.fillFrequencies?.visors || rng() < chance)) {
         const blocked = populationScopes.flatMap(({ entry, population }) => [...entry.visorGroups].map(([group, count]) => ({ stats: population.visorGroups.get(group), count }))).filter(({ stats, count }) => !stats || stats.equipped + count > populationCeilingCount(stats));
         if (!populationScopes.length || blocked.length) { for (const { stats } of blocked) if (stats) stats.limited = true; }
         else {
-          const addedVisor=options.usingEquipmentTruckMod?GAMEDAY_CLEAR_VISORS[Math.floor(rng()*GAMEDAY_CLEAR_VISORS.length)]:OAKLEY_CLEAR_VISOR;
+          const baseStyles=options.usingEquipmentTruckMod?(options.quickstartVisorStyles?QUICKSTART_GAMEDAY_VISORS:GAMEDAY_CLEAR_VISORS):[OAKLEY_CLEAR_VISOR];
+          const styles=options.usingSpecterMod&&options.quickstartSpecterPool?[...baseStyles,...SPECTER_VISORS]:baseStyles;
+          const addedVisor=styles.length>1?styles[Math.floor(rng()*styles.length)]:styles[0];
           for (const loadout of loadouts) setSlot(loadout.loadoutElements, "Visor", addedVisor);
           for (const { entry, population } of populationScopes) for (const [group, count] of entry.visorGroups) population.visorGroups.get(group).equipped += count;
           visorPlayersChanged += players.length;
@@ -707,7 +761,6 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       for (const player of players) for (const correction of corrections) handwarmerChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, correction));
       if (corrections.length) changed = true;
     }
-    // Apply the preselected tattoo outcome before cutoff fit checks.
     if (options.clearTattoos) {
       const correction = clearPlayerTattoos(parsed);
       if (correction) {
@@ -718,7 +771,9 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     }
     const tattooPlan = tattooPlans.get(visualsRow);
     if (tattooPlan) {
-      const tattooChange = applyUnlockedTattooPlan(parsed, tattooPlan,{preserveLegLayers: options.cutoffPantsFix && options.allowCutoffLegLayers===true && (uniformPlan.pants.has(visualsRow) || loadouts.some(loadout=>loadout.loadoutElements.some(element=>element.slotType==='OuterPants'&&element.itemAssetName==='GearPants_Cutoff')))});
+      const preserveLegLayers = uniformPlan.pants.has(visualsRow) ||
+        loadouts.some(loadout => isCutoffPants(uniformItem(loadout.loadoutElements, "OuterPants")));
+      const tattooChange = applyUnlockedTattooPlan(parsed, tattooPlan, {preserveLegLayers});
       if (tattooChange) {
         unlockedTattooPlayersChanged += players.length;
         for (const player of players) unlockedTattooChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, tattooChange));
@@ -735,8 +790,19 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       }));
       changed = true;
     }
-    const uniformChanges = options.lowerRolledJerseyFix || options.cutoffPantsFix ? applyUniformStylePlan(loadouts, originalUniformOutfits, visualsRow, uniformPlan, options) : [];
-    for (const correction of uniformChanges) for (const player of players) (correction.type === "lower" ? lowerJerseyChanges : cutoffPantsChanges).push(playerLogInfo(player, teamNames, fcsTeamIndexes, correction));
+    const repairLowestUndershirts = rolledJerseyFix && (options.usingUnlockedMod || options.lowerRolledJerseyFix)
+      && players.length === 1 && allPlayerReferences.get(visualsRow) === 1;
+    const lowestFits = [];
+    const uniformChanges = options.lowerRolledJerseyFix || options.cutoffPantsFix || repairLowestUndershirts
+      ? applyUniformStylePlan(loadouts, originalPantsStyles, visualsRow, uniformPlan, {
+        ...options, repairLowestUndershirts,
+        preferLowestCompressionTee:options.usingAceEquipmentMod && preferLowestCompressionTee(seed,players[0].row)
+      }, lowestFits) : [];
+    if(lowestFits.length)lowestEntries.push({row:visualsRow,bodyType:players[0].bodyType,fits:lowestFits});
+    for (const correction of uniformChanges) for (const player of players) {
+      const log = correction.type === 'lower' ? lowerJerseyChanges : correction.type === 'rolled-undershirt' ? rolledJerseyChanges : cutoffPantsChanges;
+      log.push(playerLogInfo(player, teamNames, fcsTeamIndexes, correction.midriffCoverage ? {...correction,visualsRow} : correction));
+    }
     if (uniformChanges.length) changed = true;
     const recolorTeams = players.map(player => options.recolorTeamNames?.has(player.row) ? options.recolorTeamNames.get(player.row) : teamNames.get(Number(sf(player.record, "TeamIndex"))) ?? `Team ${sf(player.record, "TeamIndex")}`);
     if (unlockedRecolorFix && allPlayerReferences.get(visualsRow) === players.length && recolorTeams.every(name => typeof name === "string") && new Set(recolorTeams).size === 1
@@ -744,11 +810,12 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const theme = unlockedColorTheme === "team" ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(recolorTeams[0], accessoryTeamColors)) : unlockedColorTheme === "weighted" ? rollAccessoryColorTheme(recolorRng, colorWeights) : unlockedColorTheme === "random" ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)] : unlockedColorTheme;
       const tapeColor = (options.tapeColorMode ?? "accessory") === "accessory" ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(recolorTeams[0], tapeColors));
       const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? "accessory") === "accessory" ? defaultTeamTapeSlotColors(recolorTeams[0]) : {};
-      const replacements = recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors);
+      const replacements = recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors,options);
       if (replacements.size) {
         unlockedRecolorPlayersChanged += players.length;
-        const oldItem = [...replacements.keys()].map(item => equipmentDisplayName(item, ACCESSORY_RECOLOR_CONTEXT)).join(", ");
-        const newItem = [...replacements.values()].map(item => equipmentDisplayName(item, ACCESSORY_RECOLOR_CONTEXT)).join(", ");
+        const names = {...ACCESSORY_RECOLOR_CONTEXT,usingAceEquipmentMod:options.usingAceEquipmentMod};
+        const oldItem = [...replacements.keys()].map(item => equipmentDisplayName(item, names)).join(", ");
+        const newItem = [...replacements.values()].map(item => equipmentDisplayName(item, names)).join(", ");
         for (const player of players) unlockedRecolorChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { team: recolorTeams[0], oldItem, newItem, colorTheme: theme, tapeColor, ...(Object.keys(tapeSlotColors).length ? {tapeSlotColors} : {}), displayValues: true }));
         changed = true;
       }
@@ -769,14 +836,12 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     // Only report overrides still present after explicitly requested removal.
     for(const correction of cleatChanges)if(loadouts[correction.loadout].loadoutElements.some(e=>slotOf(e)===correction.slot&&e.itemAssetName===correction.newItem))
       for(const player of players)cleatColorChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
-    // Validate the final outfit: later sleeve/uniform/color changes can alter
-    // fit, and removing an undershirt can invalidate previously fitted pants.
-    // Removal wins; repair pants instead of putting a removed shirt back.
+    // Validate the final outfit after the passes that can change its fit.
     if (sleeveCompatibilityFix) {
       const corrections = loadouts.flatMap(loadout => enforceArmSleeveCompatibility(loadout.loadoutElements, {
         usingUnlockedMod: options.usingUnlockedMod || unlockedMouthpieceFix || unlockedTattooFix || options.cutoffPantsFix || options.unlockedSocksFix,
         usingRawAccessoriesMod: options.usingRawAccessoriesMod === true,
-        allowCutoffLegLayers: options.cutoffPantsFix && options.allowCutoffLegLayers === true
+        usingAceEquipmentMod: options.usingAceEquipmentMod === true
       }));
       if (corrections.length) {
         sleeveCompatibilityPlayersChanged += players.length;
@@ -797,11 +862,21 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       visualsChanged++;
     }
   }
+  const lowestMidriffOptions = { rng:mulberry32((seed^0x4d494452)>>>0), usingAceEquipmentMod:options.usingAceEquipmentMod };
+  if (!options.deferLowestMidriff) {
+    const bareRows = allowRareMidriffs(lowestEntries,{
+      ...lowestMidriffOptions,
+      read:row=>sf(visualsRecords[row],'RawData'),
+      write:(row,raw)=>{visualsRecords[row].RawData=raw;}
+    });
+    omitUnwornLowestCoverage({lowerJerseyChanges,rolledJerseyChanges},bareRows);
+  }
+  const rolledJerseyPlayersChanged = new Set(rolledJerseyChanges.map(change=>change.row)).size;
   for (const stats of uniformPlan.stats) {
     const entries = uniformEntries.filter(entry => entry.teamIndex === stats.teamIndex && entry.cohort === stats.cohort && positionGroup(entry.position) === stats.group);
     const finalItems = (entry, slot) => onFieldLoadouts(sf(visualsRecords[entry.visualsRow], "RawData")).map(outfit => outfit.loadoutElements.find(element => element.slotType === slot)?.itemAssetName);
-    stats.lowerAfter = entries.filter(entry => finalItems(entry, "OuterShirt").some(asset => ["Gear_JerseyStyle_RolledLowest", "Gear_JerseyStyle_RolledLowest_Untucked"].includes(asset))).length;
-    stats.cutoffAfter = entries.filter(entry => finalItems(entry, "OuterPants").includes("GearPants_Cutoff")).length;
+    stats.lowerAfter = entries.filter(entry => finalItems(entry, "OuterShirt").some(asset => LOWEST_JERSEYS.has(asset))).length;
+    stats.cutoffAfter = entries.filter(entry => finalItems(entry, "OuterPants").some(isCutoffPants)).length;
   }
   const serializeCohort = cohort => ({
     visors: Object.fromEntries([...cohort.visorGroups].map(([group, stats]) => [group, { ...stats, ceilingCount: populationCeilingCount(stats), prevalence: stats.total ? stats.equipped / stats.total : 0 }])),
@@ -828,7 +903,17 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   };
   const fbsSafeguards = summarize("fbs"), fcsSafeguards = summarize("fcs");
   const populationSafeguards = { scope: "team", teams: teamSafeguards, ...fbsSafeguards, fbs: fbsSafeguards, fcs: fcsSafeguards };
-  return { cleatColorChanges, cleatColorPlayersChanged:new Set(cleatColorChanges.map(change=>change.row)).size, removeEquipmentChanges, lowerJerseyChanges, cutoffPantsChanges, uniformPopulation: uniformPlan.stats, clearedTattooPlayers, clearedTattooChanges, helmetPopulation: helmetFix ? helmetPopulationAudit(helmetEntries, helmetAfter, options) : null, unlockedSockPlayersChanged, unlockedSockChanges, bearsPadsChanges, handwarmerChanges, helmetAccessoryChanges, helmetBalance: helmetBalance?.diagnostics ?? null, oakleyVisorPlayersChanged, oakleyVisorChanges, pantsPlayersChanged, helmetPlayersChanged, rolledJerseyPlayersChanged, sockPlayersChanged, sleeveCompatibilityPlayersChanged, nikeThighPadPlayersChanged, visorPlayersChanged, unlockedRecolorPlayersChanged, unlockedMouthpiecePlayersChanged, existingMouthpieceColorsChanged, existingMouthpieceColorChanges, unlockedTattooPlayersChanged, unlockedTattooPlayersRepaired, visualsChanged, helmetChanges, pantsChanges, rolledJerseyChanges, sockChanges, sleeveCompatibilityChanges, nikeThighPadChanges, visorChanges, unlockedRecolorChanges, unlockedMouthpieceChanges, unlockedTattooChanges, unlockedTattooPopulation:removeEquipmentChanges.length?null:unlockedTattooPopulation, populationSafeguards:removeEquipmentChanges.length?null:populationSafeguards };
+  return { ...(options.deferLowestMidriff?{lowestEntries,lowestMidriffOptions}:{}), cleatColorChanges, cleatColorPlayersChanged:new Set(cleatColorChanges.map(change=>change.row)).size, removeEquipmentChanges, lowerJerseyChanges, cutoffPantsChanges, uniformPopulation: uniformPlan.stats, clearedTattooPlayers, clearedTattooChanges, helmetPopulation: helmetFix ? helmetPopulationAudit(helmetEntries, helmetAfter, options) : null, unlockedSockPlayersChanged, unlockedSockChanges, bearsPadsChanges, handwarmerChanges, helmetAccessoryChanges, helmetBalance: helmetBalance?.diagnostics ?? null, oakleyVisorPlayersChanged, oakleyVisorChanges, pantsPlayersChanged, helmetPlayersChanged, rolledJerseyPlayersChanged, sockPlayersChanged, sleeveCompatibilityPlayersChanged, nikeThighPadPlayersChanged, visorPlayersChanged, unlockedRecolorPlayersChanged, unlockedMouthpiecePlayersChanged, existingMouthpieceColorsChanged, existingMouthpieceColorChanges, unlockedTattooPlayersChanged, unlockedTattooPlayersRepaired, visualsChanged, helmetChanges, pantsChanges, rolledJerseyChanges, sockChanges, sleeveCompatibilityChanges, nikeThighPadChanges, visorChanges, unlockedRecolorChanges, unlockedMouthpieceChanges, unlockedTattooChanges, unlockedTattooPopulation:removeEquipmentChanges.length?null:unlockedTattooPopulation, populationSafeguards:removeEquipmentChanges.length?null:populationSafeguards };
+}
+
+export function omitUnwornLowestCoverage(fixes,bareRows) {
+  for(const changes of [fixes.lowerJerseyChanges,fixes.rolledJerseyChanges]){
+    for(let index=changes.length-1;index>=0;index--){
+      const change=changes[index];
+      if(change.midriffCoverage&&bareRows.has(change.visualsRow))changes.splice(index,1);
+    }
+  }
+  fixes.rolledJerseyPlayersChanged = new Set(fixes.rolledJerseyChanges.map(change=>change.row)).size;
 }
 
 function playerLogInfo(player, teamNames, fcsTeamIndexes, extra = {}) {

@@ -8,6 +8,7 @@ import {toolProgress} from './toolProgress.js';
 const Franchise = maddenPkg.default || maddenPkg;
 export const PLAYER_TABLE_UID = 1612938518;
 export const TEAM_TABLE_UID = 3359508968;
+export const VISUALS_TABLE_UID = 1429178382;
 export const SUPPORTED_SCHEMAS = Object.freeze([
   Object.freeze({ version: "C27_468_2", gameYear: 27, major: 468, minor: 2, saveHeaders: ["809_0", "814_0"] }),
   Object.freeze({ version: "C27_486_6", gameYear: 27, major: 486, minor: 6, saveHeaders: ["833_0"] })

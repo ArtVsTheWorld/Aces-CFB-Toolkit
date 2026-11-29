@@ -120,8 +120,8 @@ function mountBoostSettings(workspace){
   const condition=otherToolNode('div','tool-player-condition');condition.append(toolFlowField('player-scope'));condition.append(document.getElementById('player-scope-help'));scope.prepend(condition);
   const range=document.getElementById('minimum').closest('.field-grid'),overrides=document.getElementById('configure-boost-ranges').closest('.configuration-entry'),attributes=toolEditorFor(document.getElementById('boost-attributes').closest('[data-option-picker]'));
   const root=createOtherToolFlow(workspace,{kind:'team-boost',previewId:'preview',twoPages:true});
-  condenseConfiguration(scope,{title:'Player Filters',description:'Choose which players on your selected teams can change. Below Average targets players weaker than teammates at the same position; Above Average does the opposite.',summary:s=>[configurationLabel(s,'player-scope'),selectSummary('boost-positions','All Positions'),selectSummary('boost-classes','All Class Years'),selectSummary('boost-redshirt')].join(' · ')});
-  addToolSection(root,0,'Players & Teams','Choose the teams to adjust, then narrow the player list if needed.',toolSettingsGrid(toolFlowCard('Teams','Choose one or more teams whose ratings should change.',teams),toolFlowCard('Player Filters','Combine position, class year, redshirt status, individual players and above/below-average scope.',toolEditorFor(scope))));
+  condenseConfiguration(scope,{title:'Player Filters',description:'Choose which players on your selected teams can change. Below Average targets players weaker than teammates at the same position; Above Average does the opposite.',summary:s=>[configurationLabel(s,'player-scope'),selectSummary('boost-positions','All Positions'),selectSummary('boost-classes','All Class Years'),selectSummary('boost-redshirt'),skinToneScopeSummary(s,'boost')].filter(Boolean).join(' · ')});
+  addToolSection(root,0,'Players & Teams','Choose the teams to adjust, then narrow the player list if needed.',toolSettingsGrid(toolFlowCard('Teams','Choose one or more teams whose ratings should change.',teams),toolFlowCard('Player Filters','Combine position, class year, redshirt status, skin tone, individual players and above/below-average scope.',toolEditorFor(scope))));
   addToolSection(root,0,'Rating Options','Choose which ratings can change.',toolSettingsGrid(toolInlineCard('rating-mode','Ratings to Adjust','Relevant Ratings adjusts the skills used by each player’s position. Specific Attributes changes every supported attribute you select.')));
   const rangeEntry=condenseToolFields([range],{title:'Rating Adjustments',description:'Positive numbers raise ratings. Negative numbers lower them. Example: +2 to +5 gives each player a boost in that range. Positions you do not customize use the main range.',summary:s=>`${configurationRead(s,'minimum').value} to ${configurationRead(s,'maximum').value}`,validate:s=>{const min=configurationNumber(s,'minimum'),max=configurationNumber(s,'maximum');return !Number.isInteger(min)||!Number.isInteger(max)||min < -99||max>99||min>max?'Use whole numbers from -99 to 99, with minimum no greater than maximum.':'';}});
   const grid=toolSettingsGrid(toolFlowCard('Rating Adjustments','Set the minimum and maximum rating change. The limits are inclusive.',rangeEntry),toolFlowCard('Position Adjustments','Give selected position groups their own adjustment range.',overrides),toolFlowCard('Specific Attributes','Choose the attributes to adjust when Specific Attributes is selected.',attributes));
@@ -149,8 +149,8 @@ function mountNilSettings(workspace){
   modes.querySelectorAll('.mode-card').forEach(label=>{const enabled=label.querySelector('input').value==='false';label.querySelector('strong').textContent=enabled?'Allow In-Game Editing':'Restrict In-Game Editing';label.querySelector('small').textContent=enabled?'Set the NIL flag to False for matching players. This allows in-game editing.':'Set the NIL flag to True for matching players. This restricts in-game editing.';});toolModeChoices(modes);
   const root=createOtherToolFlow(workspace,{kind:'nil-toggle',previewId:'preview'});
   addToolSection(root,0,'In-Game Editing','The NIL flag controls whether matching players can be edited in-game. It does not identify real-life NIL players.',modes);
-  addToolSection(root,0,'Players & Teams','Combine filters to narrow the selection. Empty filters include the entire active roster.',toolSettingsGrid(toolFlowCard('Player Filters','Choose teams, positions, class years, redshirt status or specific players.',scope)));
-  finishOtherToolFlow(root,{status:()=>['nil-teams','nil-players','nil-positions','nil-classes'].every(id=>!document.getElementById(id).selectedOptions.length)&&document.getElementById('nil-redshirts').value==='all'?'Entire active roster · review the target flag carefully.':'Only matching players will be included.'});
+  addToolSection(root,0,'Players & Teams','Combine filters to narrow the selection. Empty filters include the entire active roster.',toolSettingsGrid(toolFlowCard('Player Filters','Choose teams, positions, class years, redshirt status, skin tone or specific players.',scope)));
+  finishOtherToolFlow(root,{status:()=>['nil-teams','nil-players','nil-positions','nil-classes'].every(id=>!document.getElementById(id).selectedOptions.length)&&document.getElementById('nil-redshirts').value==='all'&&!skinToneScopeSummary(document,'nil')?'Entire active roster · review the target flag carefully.':'Only matching players will be included.'});
 }
 function mountDealbreakerSettings(workspace){
   const mix=toolEditorFor(workspace.querySelector('.distribution-grid').closest('.ops-section-body')),protection=toolEditorFor(document.querySelector('#db-protection-source')??document.getElementById('db-protected-values').closest('[data-db-protection]'));
@@ -165,16 +165,19 @@ function mountCommentarySettings(workspace){
   scope.append(document.getElementById('freshmen-only').closest('.toggle-card'));
   const root=createOtherToolFlow(workspace,{kind:'commentary-id',previewId:'analyze-commentary',previewLabel:'Analyze Matches'});
   condenseConfiguration(scope,{title:'Player Filters',description:'A player must match every filter you choose. Leave a filter empty to include all of its choices. Original EA roster players stay unchanged.',summary:()=>affectedScopeSummary()});
-  addToolSection(root,0,'Players & Teams','Choose whose spoken names to check. Original EA roster players stay protected.',toolSettingsGrid(toolFlowCard('Player Filters','Combine teams, positions, class years, redshirt status and individual players. True Freshmen Only is available inside.',toolEditorFor(scope))));
+  addToolSection(root,0,'Players & Teams','Choose whose spoken names to check. Original EA roster players stay protected.',toolSettingsGrid(toolFlowCard('Player Filters','Combine teams, positions, class years, redshirt status, skin tone and individual players. True Freshmen Only is available inside.',toolEditorFor(scope))));
   const choices=otherToolNode('div','ui-option-group');
   for(const [id,title,help]of [['phonetic','Suggest Similar-Sounding Last Names','Suggest spoken names that sound similar when an exact last name is unavailable. You must accept or reject each suggestion before Apply.'],['first-name','Use First Name When Last Name Is Unavailable','Use an exact spoken first name if there is no last-name match.'],['preserve-unmatched','Keep Existing IDs When No Match Is Found','Keep the player’s current commentary ID when the toolkit cannot find a match.']])choices.append(toolFlowChoice(id,title,help));
   addToolSection(root,0,'Matching Rules','Choose how the toolkit can find spoken names.',choices);
   root.querySelector('.ui-flow-run-status').append(document.getElementById('analysis-output'));finishOtherToolFlow(root);
 }
 function mountQuickstartSettings(workspace){
+  const warning=workspace.querySelector('[data-equipment-collisions]');
   const playerBody=workspace.querySelectorAll('.ops-section')[1].querySelector('.ops-section-body'),root=createOtherToolFlow(workspace,{kind:'equipment-quickstart',previewId:'preview'}),choices=otherToolNode('div','ui-option-group');
-  for(const [id,title,help]of [['quickstart-unlocked','CFB27 Unlocked v0.97+','Add the Unlocked equipment pool and its included corrections. Accessory colors use team percentages; tape matches accessory color. Requires Orckestra’s Unlocked v0.97+.'],['quickstart-raw','RAW Accessories v3.1.4+','Add RAW’s default accessory pool. RAW Jamo sleeves start off. Requires Delonte RAW’s RAW Accessories v3.1.4+.'],['quickstart-gameday','GameDay Gear v2.0+','Add the default Equipment Truck pool and team logo/brand clear visors. Other visor tints are kept. Requires ElJax YT’s GameDay Gear v2.0+.']])choices.append(toolFlowChoice(id,title,help));
-  choices.classList.add('quickstart-mod-options');addToolSection(root,0,'Mods You Use','Leave these off for an unmodded game.',choices);
+  for(const [id,title,help]of QUICKSTART_MOD_CHOICES)choices.append(toolFlowChoice(id,title,help));
+  showAceModDependency(choices.querySelector('#quickstart-ace'));
+  choices.classList.add('quickstart-mod-options');
+  addToolSection(root,0,'Mods You Use','Leave these off for an unmodded game.',choices).append(warning);
   const protection=toolFlowChoice('quickstart-protect-ea','Protect Original EA Roster Players','Keep original EA roster players unchanged. Turn this off to include them.');playerBody.prepend(protection);playerBody.classList.add('tool-quickstart-memory');addToolSection(root,0,'Players in This Dynasty','Previously equipped players are skipped. Quickstart and Randomizer share player memory on this computer.',playerBody);
   finishOtherToolFlow(root);
 }
@@ -184,9 +187,9 @@ function mountLongSnapSettings(workspace){
   root.querySelector('[data-ui-page="0"]').insertAdjacentHTML('beforeend','<p class="ui-intro">No settings are needed. Preview the corrections before applying them.</p>');finishOtherToolFlow(root);
 }
 function mountMapperSettings(workspace){
-  const mods=workspace.querySelector('.mapper-mod-summary'),rules=workspace.querySelector('.ops-section-body'),add=document.getElementById('mapper-add');
+  const mods=workspace.querySelector('.mapper-mod-summary'),warning=workspace.querySelector('[data-equipment-collisions]'),rules=workspace.querySelector('.ops-section-body'),add=document.getElementById('mapper-add');
   const root=createOtherToolFlow(workspace,{kind:'equipment-mapper',previewId:'mapper-preview'});
-  root.querySelector('[data-ui-page="0"]').append(mods);
+  root.querySelector('[data-ui-page="0"]').append(mods,warning);
   const queue=addToolSection(root,0,'Equipment Rules','Replace, remove or assign equipment. Each rule matches the original outfit; Preview flags conflicting assignments.',rules);queue.parentElement.querySelector('header').append(add);
   root.querySelector('.ui-flow-run-status').append(document.getElementById('mapper-status'));finishOtherToolFlow(root);
 }

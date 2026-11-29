@@ -1,4 +1,5 @@
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
+import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import {originalEaProtectionAudit} from '../../services/originalEaPlayers.js';
 import { normalizePlayerScope, playerScopeCatalog, matchesPlayerScope } from "../playerScope.js";
 import crypto from "node:crypto";
@@ -36,11 +37,12 @@ function buildTeamNames(records) { const names = new Map(); records.forEach((rec
 
 async function analyze({ savePath, options, schemaPath, defaultMapPath }) {
   const normalized = normalizeOptions(options, defaultMapPath); const commentaryMap = loadCommentaryMap(normalized.mapPath); const opened = await openCfb27Save(savePath, schemaPath); const players = await readPlayerTable(opened.franchise, normalized.playerTableUid); const teams = await readTeamTable(opened.franchise, normalized.teamTableUid); const teamNames = buildTeamNames(teams.records);
-  const result = patchPlayerCommentary(players.records, commentaryMap, { apply: false, teamNames, allowPhonetic: normalized.phonetic, allowFirstName: normalized.firstName, preserveUnmatched: normalized.preserveUnmatched, freshmenOnly: normalized.freshmenOnly, scope: normalized.scope });
+  const skinToneOf = await loadPlayerSkinToneReader(opened.franchise, normalized.scope.skinToneGroups);
+  const result = patchPlayerCommentary(players.records, commentaryMap, { apply: false, teamNames, allowPhonetic: normalized.phonetic, allowFirstName: normalized.firstName, preserveUnmatched: normalized.preserveUnmatched, freshmenOnly: normalized.freshmenOnly, scope: normalized.scope, skinToneOf });
   const phoneticRows = result.changes.filter(change => change.match.method === "phonetic").map(change => change.row);
   const signatureData = { reference:originalEaProtectionAudit([],true).reference, savePath: opened.savePath, options: normalized, proposals: result.changes.map(change => [change.row, change.oldId, change.newId, change.match.method, change.match.source, change.match.name]) };
   const analysisSignature = crypto.createHash("sha256").update(JSON.stringify(signatureData)).digest("hex");
-  return { ...opened, catalog: { ...playerScopeCatalog(players.records, teamNames), teams: [...teamNames.values()].filter((value, index, all) => all.indexOf(value) === index).map(name => ({ value: name, label: name })) }, normalized, commentaryMapSize: commentaryMap.size, protection:originalEaProtectionAudit(players.records.filter((p,row)=>p&&!p.isEmpty&&Number(p.TeamIndex)!==255&&matchesPlayerScope(p,row,normalized.scope,teamNames)),true), result, phoneticRows, analysisSignature };
+  return { ...opened, catalog: { ...playerScopeCatalog(players.records, teamNames), teams: [...teamNames.values()].filter((value, index, all) => all.indexOf(value) === index).map(name => ({ value: name, label: name })) }, normalized, commentaryMapSize: commentaryMap.size, protection:originalEaProtectionAudit(players.records.filter((p,row)=>p&&!p.isEmpty&&Number(p.TeamIndex)!==255&&matchesPlayerScope(p,row,normalized.scope,teamNames,skinToneOf)),true), result, phoneticRows, analysisSignature };
 }
 
 const serialProposal = item => ({ row: item.row, team: item.teamName, player: `${item.firstName} ${item.lastName}`.trim(), currentId: item.oldId, proposedId: item.newId, matchedName: item.match.name, method: item.match.method, source: item.match.source, requiresDecision: item.match.method === "phonetic" });

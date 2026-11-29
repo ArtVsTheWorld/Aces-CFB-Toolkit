@@ -1,4 +1,5 @@
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
+import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import { normalizePlayerScope, playerScopeCatalog } from "../playerScope.js";
 import { POSITION_GROUPS } from "../../../shared/positionGroups.js";
 import path from "node:path";
@@ -36,7 +37,7 @@ function normalized(options, teams) {
   const positions = options?.positions ?? [], attributes = options?.attributes ?? [];
   if (!Array.isArray(positions) || positions.some(position => !VALID_POSITIONS.includes(position))) throw new Error("Choose valid player positions.");
   if (ratingMode === "specific" && (!Array.isArray(attributes) || !attributes.length || attributes.some(field => !Object.hasOwn(RATING_LABELS, field)))) throw new Error("Choose at least one supported attribute.");
-  const scope = normalizePlayerScope({ classes: options?.classes, redshirtStatuses: options?.redshirtStatuses, playerRows: options?.playerRows });
+  const scope = normalizePlayerScope({ classes: options?.classes, redshirtStatuses: options?.redshirtStatuses, skinToneGroups: options?.skinToneGroups, playerRows: options?.playerRows });
   const positionRanges = options?.positionRanges ?? {};
   if (!positionRanges || typeof positionRanges !== "object" || Array.isArray(positionRanges) || Object.entries(positionRanges).some(([group, range]) => !POSITION_GROUPS.includes(group) || !range || validateBoostRange(range.minimum, range.maximum) !== true)) throw new Error("Position adjustments must use supported groups and whole ranges from -99 to 99.");
   return { seed, minimum, maximum, ratingMode, playerScope, selected, positions, attributes, scope, positionRanges };
@@ -57,7 +58,8 @@ async function apply(context) {
 async function preview(context) {
   const loaded = await load(context.savePath, context.schemaPath), teams = eligibleTeams(loaded.teams.records), options = normalized(context.options, teams), excludedTeamIndexes = directionalFcsIndexes(loaded.teams.records);
   const teamNames = new Map(options.selected.map(team => [Number(team.teamIndex), team.name]));
-const core = patchTeamRatings(loaded.players.records, { teamIndexes: options.selected.map(team => team.teamIndex), excludedTeamIndexes, minimum: options.minimum, maximum: options.maximum, positions: options.positions, attributes: options.attributes, scope: options.scope, positionRanges: options.positionRanges, mode: options.ratingMode, playerScope: options.playerScope, seed: options.seed, apply: false });
+  const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, options.scope.skinToneGroups);
+const core = patchTeamRatings(loaded.players.records, { teamIndexes: options.selected.map(team => team.teamIndex), excludedTeamIndexes, minimum: options.minimum, maximum: options.maximum, positions: options.positions, attributes: options.attributes, scope: options.scope, skinToneOf, positionRanges: options.positionRanges, mode: options.ratingMode, playerScope: options.playerScope, seed: options.seed, apply: false });
   const assignments = core.ratingChanges.map(change => ({ row: change.row, field: change.field, oldValue: change.oldRating, newValue: change.newRating }));
   const rows = core.ratingChanges.map(change => ({ row: change.row, team: teamNames.get(Number(change.record.TeamIndex)) ?? `Team ${change.record.TeamIndex}`, player: `${change.record.FirstName ?? ""} ${change.record.LastName ?? ""}`.trim(), position: positionLabel(change.record.Position), classYear: classYear(change.record), playerType: change.record.PlayerType, overall: change.record.OverallRating, roomAverage: change.roomAverage, qualification: options.playerScope === "below-average" ? "Below room average" : options.playerScope === "above-average" ? "Above room average" : "All players", profile: options.ratingMode === "specific" ? "Specific attributes" : "Position relevant", rating: change.label, oldRating: change.oldRating, delta: change.delta, newRating: change.newRating })).sort((a, b) => a.team.localeCompare(b.team) || a.player.localeCompare(b.player) || a.rating.localeCompare(b.rating) || a.row - b.row);
   const changedPlayers = new Set(rows.map(change => change.row)).size, netPoints = core.ratingChanges.reduce((sum, change) => sum + change.delta, 0);

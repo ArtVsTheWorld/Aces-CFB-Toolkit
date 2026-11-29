@@ -1,4 +1,5 @@
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
+import {loadPlayerSkinToneReader,matchesSkinTone,normalizeSkinToneGroups} from '../playerSkinTone.js';
 import path from "node:path";
 import { openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID, availableTeams } from "../../services/save.js";
 import { createBackup } from "../../services/files.js";
@@ -13,9 +14,10 @@ function selection(value, allowed, label) {
   if (!Array.isArray(value) || value.some(item => !allowed.includes(item))) throw new Error(`Choose valid ${label}.`);
   return [...new Set(value)];
 }
-export function planNilToggle(records, options = {}, { activeRows, teamNames = new Map(), playerTeamNames = new Map() } = {}) {
+export function planNilToggle(records, options = {}, { activeRows, teamNames = new Map(), playerTeamNames = new Map(), skinToneOf } = {}) {
   if (typeof options.targetValue !== "boolean") throw new Error("Choose NIL = True or NIL = False.");
   const positions = selection(options.positions, VALID_POSITIONS, "positions"), classes = selection(options.classes, VALID_CLASSES, "class years"), statuses = selection(options.redshirtStatuses, redshirts, "redshirt statuses");
+  const skinToneGroups = normalizeSkinToneGroups(options.skinToneGroups);
   if (options.teams !== undefined && (!Array.isArray(options.teams) || options.teams.some(team => typeof team !== "string" || ![...teamNames.values(), ...playerTeamNames.values()].includes(team)))) throw new Error("Choose teams from the Active Save.");
   if (options.playerRows !== undefined && (!Array.isArray(options.playerRows) || options.playerRows.some(row => !Number.isSafeInteger(Number(row)) || Number(row) < 0 || !records[Number(row)] || records[Number(row)].isEmpty || activeRows && !activeRows.has(Number(row))))) throw new Error("Choose players from the current active rosters.");
   const wantedPlayers = new Set((options.playerRows ?? []).map(Number)), rows = [];
@@ -25,6 +27,7 @@ export function planNilToggle(records, options = {}, { activeRows, teamNames = n
     const team = playerTeamNames.has(row) ? playerTeamNames.get(row) : teamNames.get(Number(record.TeamIndex));
     if (!team || (record.FirstName === "Omar" && record.LastName === "Omar" && record.Position === "QB")) return;
     if (wantedPlayers.size && !wantedPlayers.has(row) || options.teams?.length && !options.teams.includes(team) || positions.length && !positions.includes(record.Position) || classes.length && !classes.includes(record.SchoolYear) || statuses.length && !statuses.includes(record.RedshirtStatus)) return;
+    if (!matchesSkinTone(record, skinToneGroups, skinToneOf)) return;
     if (typeof record.IsNIL !== "boolean") throw new Error(`Player row ${row} has an invalid NIL flag.`);
     rows.push({ row, team, player: `${record.FirstName} ${record.LastName}`.trim(), position: displayPosition(record.Position), classYear: record.SchoolYear, redshirtStatus: record.RedshirtStatus, overall: record.OverallRating, currentValue: record.IsNIL, proposedValue: options.targetValue, changed: record.IsNIL !== options.targetValue });
   });
@@ -54,7 +57,9 @@ export async function runNilToggle(context) {
     return { ...plan.result, mode: "apply", status: plan.assignments.length ? "completed" : "no-changes", backupPath, reportPath, planId: context.options.planId };
   }
   if (context.mode !== "preview") throw new Error("Run mode must be preview or apply.");
-  const loaded = await load(context.savePath, context.schemaPath), rows = planNilToggle(loaded.players.records, context.options, loaded), changes = rows.filter(row => row.changed);
+  const loaded = await load(context.savePath, context.schemaPath);
+  const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, normalizeSkinToneGroups(context.options?.skinToneGroups));
+  const rows = planNilToggle(loaded.players.records, context.options, {...loaded, skinToneOf}), changes = rows.filter(row => row.changed);
   const report = { prefix: "nil-toggle-report", headings: ["Row", "Team", "Player", "Position", "ClassYear", "RedshirtStatus", "CurrentIsNIL", "NewIsNIL", "Changed"], rows: rows.map(row => [row.row, row.team, row.player, row.position, row.classYear, row.redshirtStatus, row.currentValue, row.proposedValue, row.changed]) };
   const result = { resultKind: TOOL_ID, mode: "preview", status: "preview", savePath: loaded.savePath, backupPath: null, reportPath: context.reports.create({ ...report, toolId: TOOL_ID, toolName: TOOL_NAME }), summary: [{ label: "Players matched", value: rows.length }, { label: "NIL flags to change", value: changes.length }, { label: "Already at target", value: rows.length - changes.length }], historySummary: [{ label: "NIL flags changed", value: changes.length }], details: { targetValue: context.options.targetValue, totalPreviewRows: rows.length, changes: rows.slice(0, 1000) } };
   return { ...result, planId: storePlan({ toolId: TOOL_ID, toolName: TOOL_NAME, savePath: loaded.savePath, saveFingerprint: saveFingerprint(loaded.savePath), assignments: changes.map(row => ({ row: row.row, field: "IsNIL", oldValue: row.currentValue, newValue: row.proposedValue })), previewRows: rows, report, result }) };

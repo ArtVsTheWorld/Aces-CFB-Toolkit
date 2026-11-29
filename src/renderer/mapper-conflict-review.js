@@ -13,7 +13,7 @@ function openMapperConflictReview(preview,onSave){
   const allPlayers=groups.reduce((n,g)=>n+g.players.length,0);
   body.innerHTML=`<div class="mapper-review-nav"><button type="button" class="button secondary" data-mcr-step="-1">Previous Conflict</button><label>Conflict Group<select data-mcr-group data-order="preserve">${groups.map((g,i)=>`<option value="${i}">${i+1} of ${groups.length} · ${g.players.length.toLocaleString()} players</option>`).join('')}</select></label><button type="button" class="button secondary" data-mcr-step="1">Next Conflict</button></div><div data-mcr-workspace></div>`;
   dialog.querySelector('[data-config-dirty]').textContent=`${allPlayers.toLocaleString()} players need a choice. Your save stays unchanged until Apply.`;
-  const changesMarkup=changes=>`<ul class="mapper-fix-changes">${changes.map(c=>`<li><strong>${escapeHtml(mapperSlotLabel(c.slot))}${c.loadout>0?` · Outfit ${c.loadout+1}`:''}</strong><span>${escapeHtml(c.before)} → ${escapeHtml(c.after)}</span></li>`).join('')}</ul>`;
+  const changesMarkup=changes=>`<ul class="mapper-fix-changes">${changes.map(c=>`<li><strong>${escapeHtml(mapperSlotLabel(c.slot))}${c.loadout>0?` · Outfit ${c.loadout+1}`:''}</strong><span>${mapperItemCaption(c.before,c.beforeSource)} → ${mapperItemCaption(c.after,c.afterSource)}</span></li>`).join('')}</ul>`;
   const status=()=>{
     const count=unresolved();save.disabled=busy||count>0;
     error.textContent=count?`${count.toLocaleString()} player${count===1?' has':'s have'} no verified fix. Choose Skip or Apply Anyway for them, or edit the rule.`:'';

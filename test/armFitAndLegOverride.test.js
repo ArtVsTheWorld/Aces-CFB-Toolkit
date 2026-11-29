@@ -41,14 +41,21 @@ test('generation rejects new conflicts in either direction while respecting allo
 });
 const visual=base=>({isEmpty:false,RawData:JSON.stringify({keep:'root',loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[e('OuterPants','GearPants_AboveKnee'),e('OuterShirt','Gear_JerseyStyle_SleeveTight'),e('InnerShirt','Undershirt_None'),e('InnerPants',base),e('LeftShoe','KeepShoe')]}]})});
 const player={FirstName:'Test',LastName:'Player',TeamIndex:1,Position:'WR',CharacterVisuals:(10).toString(2).padStart(15,'0')+'0'.repeat(17)};
-test('leggings override defaults off, preserves existing leg layers when on and survives same-run compatibility checks',()=>{
- assert.equal(normalizeEquipmentOptions({},false).allowCutoffLegLayers,false);assert.equal(quickstartSettings({unlocked:true}).patcher.allowCutoffLegLayers,false);
- for(const base of ['GearLegsBase_LeftSleeve_White','GearLegsBase_RightSleeve_White','GearLegsBase_Tights_White'])for(const allow of [false,true]){
-  const v=visual(base),before=JSON.parse(v.RawData),options=normalizeEquipmentOptions({cutoffPantsFix:true,allowCutoffLegLayers:allow,sleeveCompatibilityFix:true,protectOriginalEaPlayers:false,cutoffPantsCaps:{WR:100},fillFrequencies:{cutoffPants:true}},false);
-  applyGlobalEquipmentFixes([player],[v],10,options);const after=JSON.parse(v.RawData).loadouts[0].loadoutElements;assert.equal(get(after,'InnerPants'),base);assert.equal(get(after,'OuterPants'),allow?'GearPants_Cutoff':'GearPants_AboveKnee');assert.equal(get(after,'LeftShoe'),'KeepShoe');if(allow)assert.deepEqual(enforceEquipmentCompatibility(after,{allowCutoffLegLayers:true}),[]);else assert.deepEqual(JSON.parse(v.RawData),before);
+test('Patcher and Quickstart preserve leg layers when adding cutoff pants',()=>{
+ const defaults={cutoffPantsFix:true,sleeveCompatibilityFix:true,protectOriginalEaPlayers:false,cutoffPantsCaps:{WR:100},fillFrequencies:{cutoffPants:true}};
+ const patcher=normalizeEquipmentOptions({...defaults,allowCutoffLegLayers:false},false);
+ const quickstart={...quickstartSettings({unlocked:true,protectOriginalEaPlayers:false}).patcher,cutoffPantsCaps:{WR:100},unlockedRecolorFix:false};
+ for(const base of ['GearLegsBase_LeftSleeve_White','GearLegsBase_RightSleeve_White','GearLegsBase_Tights_White','GearLegBase_Socks_Under_Both_Black'])for(const options of [patcher,quickstart]){
+  const v=visual(base);
+  applyGlobalEquipmentFixes([player],[v],10,options);const after=JSON.parse(v.RawData).loadouts.find(l=>l.loadoutType==='PlayerOnField').loadoutElements;assert.equal(get(after,'InnerPants'),base);assert.equal(get(after,'OuterPants'),'GearPants_Cutoff');assert.equal(get(after,'LeftShoe'),'KeepShoe');assert.deepEqual(enforceEquipmentCompatibility(after),[]);
  }
 });
-test('leg override does not disable jersey/shirt fit rules and leg-tattoo additions can retain opted-in layers',()=>{
- const v=visual('GearLegsBase_LeftSleeve_White'),before=v.RawData;applyGlobalEquipmentFixes([player],[v],10,normalizeEquipmentOptions({cutoffPantsFix:true,allowCutoffLegLayers:true,adjustOutfitForCutoff:false,cutoffPantsCaps:{WR:100}},false));assert.equal(v.RawData,before);
+test('cutoff works without a compatible jersey or undershirt and keeps leg layers during tattooing',()=>{
+ const v=visual('GearLegsBase_LeftSleeve_White');
+ const before=JSON.parse(v.RawData).loadouts[0].loadoutElements;
+ applyGlobalEquipmentFixes([player],[v],10,normalizeEquipmentOptions({usingUnlockedMod:true,usingAceEquipmentMod:true,cutoffPantsFix:true,cutoffPantsCaps:{WR:100}},false));
+ const after=JSON.parse(v.RawData).loadouts[0].loadoutElements;
+ assert.equal(get(after,'OuterPants'),'GearPants_AceCutoff');
+ for(const slot of ['OuterShirt','InnerShirt'])assert.equal(get(after,slot),get(before,slot));
  const parsed=JSON.parse(v.RawData);applyUnlockedTattooPlan(parsed,{arms:{},legs:{asset:'LegTattoo_Three',label:'Leg Tattoo Three'}},{preserveLegLayers:true});assert.equal(get(parsed.loadouts.find(l=>l.loadoutType==='PlayerOnField').loadoutElements,'InnerPants'),'GearLegsBase_LeftSleeve_White');
 });

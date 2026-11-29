@@ -50,7 +50,7 @@ test('custom undershirt mixes use exact supported assets for both body groups an
   assert.throws(()=>normalizeUndershirtWeights({large:{...DEFAULT_UNDERSHIRT_WEIGHTS.large,white:30.5}}),/whole/);
   assert.equal(normalizeEquipmentOptions({},false).tapeColorMode,'accessory');
 });
-test('all masks remain in their compatible helmet pools; specialist masks start off but can be explicitly selected', () => {
+test('all masks stay in compatible pools, with the observed same-family masks in the defaults', () => {
   const defaults=normalizeFacemaskPools({});
   for (const model of HELMET_MODELS) {
     assert.deepEqual(defaults[model.id],model.defaultMasks);
@@ -59,7 +59,8 @@ test('all masks remain in their compatible helmet pools; specialist masks start 
       assert.equal(rollCompatibleFacemask(model.id,position,()=>.8,pool),mask);
       assert.ok(facemaskFitsHelmet(mask,model.id));
     }
-    if (model.defaultMasks.some(mask=>!/Kicker|Trench/i.test(mask))) assert.ok(model.defaultMasks.every(mask=>!/Kicker|Trench/i.test(mask)));
+    assert.ok(model.observedMasks.every(mask=>model.defaultMasks.includes(mask)));
+    if (model.defaultMasks.some(mask=>!/Kicker|Trench/i.test(mask))) assert.ok(model.defaultMasks.every(mask=>!/Kicker|Trench/i.test(mask)||model.observedMasks.includes(mask)));
   }
   assert.throws(()=>normalizeFacemaskPools({GearHelmet_Speed_Flex:['GearFaceMask_F72Bar']}),/compatible/);
   assert.throws(()=>normalizeFacemaskPools({GearHelmet_Speed_Flex:[]}),/at least one/);

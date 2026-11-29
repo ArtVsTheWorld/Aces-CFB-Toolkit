@@ -1,11 +1,15 @@
 import {isDeepStrictEqual} from 'node:util';
 import MapperEditor from '../../../shared/mapperEditor.cjs';
-import {equipmentItem,equipmentDisplayName,equipmentSemantics,normalBrand} from '../equipment/catalog.js';
+import {equipmentItem,equipmentDisplayName,equipmentSemantics,normalBrand,equipmentColorVariant,equipmentModContext} from '../equipment/catalog.js';
 import {introducedMapperConflicts} from './compatibilityFacts.js';
+import {inferAccessoryColor} from '../equipment/core/accessoryColors.js';
 import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatibility.js';
+import {ACE_LEG_TATTOO_SLOTS,aceColorFamily,isAceLegTattoo} from '../equipment/aceInventory.js';
+import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelColors.js';
 import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
-import {expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments} from './rules.js';
+import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
+import {conflictingFacemask} from '../equipment/core/helmets.js';
 const clone=value=>structuredClone(value);
 const active=asset=>asset&&!/(?:^|_)none$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot)=>elements.find(item=>item?.slotType===slot);
@@ -20,6 +24,9 @@ function compatible(elements,changedSlots,player,originalElements,options={}){
     const retired=MapperEditor.retiredItemMessage(element.itemAssetName);if(retired)return {blocking:true,reason:retired};
     const item=equipmentItem(element.itemAssetName,options);
     if(item&&!item.slots.includes(slot.replace(/Override$/,'')))return {blocking:true,reason:`${equipmentDisplayName(element.itemAssetName,options)} does not fit ${slot}.`};
+  }
+  if(changedSlots.some(slot=>slot==='HeadWear'||slot==='FaceMask')&&conflictingFacemask(get('FaceMask'),get('HeadWear'))){
+    return {blocking:true,reason:`${equipmentDisplayName(get('FaceMask'),options)} does not fit ${equipmentDisplayName(get('HeadWear'),options)}. Choose a matching helmet and facemask.`};
   }
   for(const slot of changedSlots){
     const element=itemAt(elements,slot);if(!element)continue;
@@ -39,59 +46,96 @@ export function normalizeMapperRules(value){
     if(!['exact','asset','item'].includes(rule.matchMode??'exact'))throw new Error('Choose Exact Configuration or Item Only matching.');
     if(rule.scope!==undefined&&!['all','selected'].includes(rule.scope))throw new Error('Choose All Matching Players or Selected Targets.');
     for(const key of ['teams','positions','playerRows'])if(rule[key]!==undefined&&(!Array.isArray(rule[key])||rule[key].length>30000||rule[key].some(value=>typeof value!=='string'&&!(key==='playerRows'&&Number.isInteger(value)))))throw new Error('Invalid equipment targeting filters.');
-    if((rule.action==='copy'||rule.scope==='selected')&&rule.scope!=='all'&&!rule.playerRows?.length&&!rule.teams?.length&&!rule.positions?.length&&!rule.wearingItemId)throw new Error('Choose targets, or explicitly select All Players.');
+    if((rule.action==='copy'||rule.scope==='selected')&&rule.scope!=='all'&&!rule.playerRows?.length&&!rule.teams?.length&&!rule.positions?.length&&!MapperEditor.conditions(rule).length)throw new Error('Choose targets, or explicitly select All Players.');
     if(rule.pairSides!==undefined&&typeof rule.pairSides!=='boolean')throw new Error('Choose whether to copy one side or a pair.');
     if(rule.wearingItemId!==undefined&&(typeof rule.wearingItemId!=='string'||!rule.wearingItemId))throw new Error('Choose a Wearing Item from the equipment catalog.');
     if(rule.wearingMatchMode!==undefined&&!['asset','item'].includes(rule.wearingMatchMode))throw new Error('Choose selected color or all colors for Wearing Item.');
-    return {...rule,matchMode:rule.matchMode??'exact',preserveColor:rule.preserveColor===true,preserveSide:true};
+    if(rule.wearingConditions!==undefined&&(!Array.isArray(rule.wearingConditions)||rule.wearingConditions.length>12||
+      rule.wearingConditions.some(item=>!item||typeof item.id!=='string'||!item.id||!['asset','item'].includes(item.matchMode))))throw Error('Choose valid Wearing Item conditions.');
+    if(rule.additionalAssignments!==undefined&&(!Array.isArray(rule.additionalAssignments)||rule.additionalAssignments.length>12||
+      rule.additionalAssignments.some(id=>typeof id!=='string'||!id)))throw Error('Choose valid additional assignments.');
+    if(rule.colorMode!==undefined&&!['selected','current','accessory'].includes(rule.colorMode))throw Error('Choose a supported color option.');
+    return {...rule,matchMode:rule.matchMode??'exact',preserveColor:rule.colorMode===undefined?rule.preserveColor===true:rule.colorMode==='current',preserveSide:true};
   });
 }
 export function buildMapperPreview(players,library,inputRules){
   const resolution=library.resolution??{},originalRules=normalizeMapperRules(inputRules),items=new Map(MapperEditor.withCategories(library.items).map(item=>[item.id,item])),rules=expandMapperRules(originalRules,items),changes=[],blocked=[],compatibilityWarnings=[],statistics=originalRules.map((_,index)=>({rule:index+1,matched:0,changed:0}));
-  for(const rule of rules){
-    if(rule.wearingItemId&&(!items.has(rule.wearingItemId)||items.get(rule.wearingItemId).copyable===false))throw new Error('The Wearing Item filter is unavailable in the selected equipment catalog. Check your mods and reselect the item.');
-    if(!items.has(rule.replacementId)||rule.action==='replace'&&!items.has(rule.sourceId))throw new Error('An item in this mapping is unavailable in the selected equipment catalog. Check your mods and reselect items from older saved rules.');
-    if(items.get(rule.replacementId).copyable===false||rule.action==='replace'&&items.get(rule.sourceId).copyable===false)throw new Error('This item is browse-only because its equipment slot or player layer cannot be verified.');
-    if(rule.action==='replace'&&items.get(rule.sourceId).slot!==items.get(rule.replacementId).slot)throw new Error('Source and replacement must use the same exact equipment slot. Left and right slots cannot be interchanged.');
+  const modContext=equipmentModContext(library.mods);
+  const colorsMatch=(asset,other)=>sameColorFamily(asset,other,modContext);
+  const bySlotAsset=new Map(library.items.map(item=>[item.slot+'|'+item.asset,item]));
+  for(const [index,rule] of originalRules.entries()){
+    validateMapperSelections(rule,rules.filter(part=>part.reportRule===index+1),items);
     for(const [key,field]of [['teams','team'],['positions','position'],['playerRows','row']])if(rule[key]?.some(value=>!players.some(player=>String(player[field])===String(value))))throw new Error('A selected team, position, or player is no longer available. Review the mapping targets.');
     if(rule.playerRows?.length&&(!Array.isArray(rule.playerIdentities)||rule.playerRows.some(row=>!rule.playerIdentities.some(identity=>Number(identity.row)===Number(row)&&players.some(player=>player.row===Number(row)&&player.player===identity.player&&player.team===identity.team)))))throw new Error('Selected player identities changed. Reselect players before using this mapping in another save.');
   }
-  const {selections,matches,allocations}=mapperRuleCaps(players,rules,items,resolution,inScope,sameColorFamily);
-  const categoryAssignments=mapperCategoryAssignments(players,rules,items,selections,resolution,sameColorFamily);
-  const selected=(player,rule)=>inScope(player,rule)&&selections.get(rule.reportRule).has(player.row);
-  for(const player of players){
-    if(!rules.some(rule=>selected(player,rule)))continue;
-    let raw;try{raw=JSON.parse(player.rawData);}catch{blocked.push({row:player.row,player:player.player,team:player.team,reason:'Target equipment cannot be read. Narrow the scope or repair the original data before mapping.'});continue;}
-    if(!Array.isArray(raw?.loadouts)){blocked.push({row:player.row,player:player.player,team:player.team,reason:'Target equipment has no valid loadout array.'});continue;}
-    const originalRaw=clone(raw),audits=[],touched=new Set(),failure=[],outfitWarnings=[],claims=new Map(),playerCounts=originalRules.map(()=>({matched:0,changed:0}));
-    for(const [ruleIndex,rule]of rules.entries()){
-      if(!selected(player,rule))continue;
-      if(categoryAssignments.has(rule)&&!categoryAssignments.get(rule).has(player.row))continue;
+  const ruleIndexes=new Map(rules.map((rule,index)=>[rule,index]));
+  function mapPlayer(player,activeRules,categoryAssignments){
+    let raw;try{raw=JSON.parse(player.rawData);}catch{return {problem:'Target equipment cannot be read. Narrow the scope or repair the original data before mapping.'};}
+    if(!Array.isArray(raw?.loadouts)){return {problem:'Target equipment has no valid loadout array.'};}
+    const originalRaw=clone(raw),audits=[],touched=new Set(),failure=[],outfitWarnings=[],claims=new Map(),palettes=new Map(),playerCounts=originalRules.map(()=>({matched:0,changed:0}));
+    for(const rule of activeRules){
+      const ruleIndex=ruleIndexes.get(rule);
+      if(categoryAssignments.has(rule)&&!categoryAssignments.get(rule).has(player.row)){
+        if(rule.additionalAssignments?.length)failure.push(`Mapping ${rule.reportRule}: could not assign the full bundle.`);
+        continue;
+      }
       const source=items.get(rule.sourceId),selection=items.get(rule.replacementId),replacement=selection.categorySelection?categoryAssignments.get(rule)?.get(player.row):selection;
       if(!replacement){failure.push(`Mapping ${rule.reportRule}: this category has no supported item for the player's team brand and current colors. Choose another category or turn off Keep Current Colors.`);continue;}
-      const applicable=mapperRuleLoadouts(raw,replacement,true);
+      const applicable=mapperRuleLoadouts(raw,replacement,!MapperEditor.empty(replacement)).filter(loadout=>raw.loadouts.includes(loadout));
       if(mapperTattooItem(replacement)&&applicable.length>1){failure.push('Multiple tattoo layers cannot be safely mapped.');continue;}
       for(const loadout of applicable){
         const loadoutIndex=raw.loadouts.indexOf(loadout);
-        if(!mapperWearingMatches(originalRaw,originalRaw.loadouts[loadoutIndex]??loadout,rule,items,resolution,sameColorFamily))continue;
+        if(!mapperWearingMatches(originalRaw,originalRaw.loadouts[loadoutIndex]??loadout,rule,items,resolution,colorsMatch))continue;
         const elements=loadout.loadoutElements;
         if(elements.some(element=>!element||typeof element!=='object')){failure.push('Target equipment contains malformed slot entries.');continue;}
         // Every source matches the original outfit, just like frequency
         // allocation. One mapping must not manufacture another rule's source.
         const resolved=mapperElements(originalRaw.loadouts[loadoutIndex]?.loadoutElements??[],resolution);
-        const matches=rule.action==='copy'?[replacement.slot]:mapperMatches(resolved,source,rule,resolution,sameColorFamily);
+        const matches=rule.action==='copy'?[replacement.slot]:mapperMatches(resolved,source,rule,resolution,colorsMatch);
         for(const matchedSlot of matches){
           playerCounts[rule.reportRule-1].matched++;
           const slot=matchedSlot;
           if(matchedSlot!==replacement.slot){failure.push(`Mapping ${ruleIndex+1}: source and target must use the same equipment slot.`);continue;}
           if(elements.filter(element=>resolveMapperSlot(element,resolution)===slot).length>1){failure.push(`Duplicate ${slot} entries cannot be safely mapped.`);continue;}
-          let chosen=replacement;const before=elements.find(element=>resolveMapperSlot(element,resolution)===matchedSlot),originalBefore=resolved.find(element=>element.slotType===matchedSlot),currentColors=equipmentSemantics(originalBefore?.itemAssetName)?.colors??[];
-          if(rule.preserveColor&&currentColors.length){
+          let chosen=replacement,colorNote;const before=elements.find(element=>resolveMapperSlot(element,resolution)===matchedSlot),originalBefore=resolved.find(element=>element.slotType===matchedSlot),currentColors=equipmentSemantics(originalBefore?.itemAssetName,modContext)?.colors??[];
+          if(rule.preserveColor&&currentColors.length&&!MapperEditor.empty(replacement)){
             const candidates=selection.categorySelection?selection.memberIds.map(id=>items.get(id)):library.items;
-            chosen=candidates.find(item=>item.copyable!==false&&item.slot===replacement.slot&&item.asset===replacement.asset&&isDeepStrictEqual(item.colors,currentColors))??candidates.find(item=>item.copyable!==false&&item.slot===replacement.slot&&equipmentItem(item.asset)&&equipmentItem(replacement.asset)&&sameColorFamily(item.asset,replacement.asset)&&isDeepStrictEqual(item.colors,currentColors));
+            const matchesColor=item=>item.copyable!==false&&item.slot===replacement.slot&&isDeepStrictEqual(item.colors,currentColors);
+            const preferred=currentColors.length===1&&equipmentColorVariant(replacement.asset,currentColors[0],modContext);
+            chosen=candidates.find(item=>item.asset===replacement.asset&&matchesColor(item))
+              ??candidates.find(item=>item.asset===preferred&&matchesColor(item))
+              ??candidates.find(item=>matchesColor(item)&&equipmentItem(item.asset)&&equipmentItem(replacement.asset)&&colorsMatch(item.asset,replacement.asset));
             if(!chosen){failure.push(`Mapping ${ruleIndex+1}: no matching color variant of the replacement is available in the selected catalog.`);continue;}
           }
-          const proposals=[[slot,{...(chosen.catalog?clone(before??{}):{}),...clone(chosen.element),slotType:slot}]];
+          if(rule.colorMode==='accessory'&&!MapperEditor.empty(chosen)){
+            if(!palettes.has(loadoutIndex))palettes.set(loadoutIndex,inferAccessoryColor(resolved,modContext,(slot,asset)=>bySlotAsset.get(slot+'|'+asset)));
+            const palette=palettes.get(loadoutIndex);
+            const color=palette&&isRecolorableTowel(chosen.asset)?towelTheme(palette):palette;
+            const asset=color&&equipmentColorVariant(chosen.asset,color,modContext);
+            const variant=asset&&bySlotAsset.get(slot+'|'+asset);
+            if(variant&&variant.copyable!==false&&variant.colors?.includes(color)&&
+                (!selection.categorySelection||selection.memberIds.includes(variant.id)))chosen=variant;
+            else if(!color||!chosen.colors?.includes(color))colorNote=color?'No matching color in the selected catalog. Used the selected color.':'No accessory color found. Used the selected color.';
+          }
+          const alreadyEmpty=chosen.emptySelection&&MapperEditor.emptyAsset(before?.itemAssetName,slot);
+          const proposal=chosen.emptySelection?(alreadyEmpty?clone(before??null):chosen.clearAsset?{...clone(before??{}),slotType:slot,itemAssetName:chosen.clearAsset}:null):
+            {...(chosen.catalog?clone(before??{}):{}),...clone(chosen.element),slotType:slot};
+          const proposals=[[slot,proposal]];
+          if(ACE_LEG_TATTOO_SLOTS.includes(slot)){
+            if(proposal&&isAceLegTattoo(proposal.itemInstanceTag)&&!isAceLegTattoo(proposal.itemAssetName))delete proposal.itemInstanceTag;
+            const partner=ACE_LEG_TATTOO_SLOTS.find(candidate=>candidate!==slot);
+            const originalPartner=itemAt(resolved,partner);
+            const replacingPair=isAceLegTattoo(originalBefore?.itemAssetName)&&originalPartner?.itemAssetName===originalBefore.itemAssetName;
+            if(chosen.linkedLegs||replacingPair){
+              if(elements.filter(element=>resolveMapperSlot(element,resolution)===partner).length>1){failure.push(`Duplicate ${partner} entries cannot be safely mapped.`);continue;}
+              const otherAsset=proposal?.itemAssetName??'LegTattoo_None';
+              const other={...clone(itemAt(elements,partner)??{}),slotType:partner,itemAssetName:otherAsset};
+              if(chosen.linkedLegs)other.itemInstanceTag=otherAsset;
+              else if(isAceLegTattoo(other.itemInstanceTag))delete other.itemInstanceTag;
+              proposals.push([partner,other]);
+            }
+          }
+          if(chosen.emptySelection&&slot==='WaistWear')proposals.push(['WaistWearOverride',null]);
           for(const [dependent,element]of Object.entries(chosen.context))proposals.push([dependent,element]);
           for(const [targetSlot,proposal]of proposals){
             const claimKey=`${loadoutIndex}|${targetSlot}`,claim=claims.get(claimKey);
@@ -102,29 +146,64 @@ export function buildMapperPreview(players,library,inputRules){
             claims.set(claimKey,{rule:rule.reportRule,proposal:clone(proposal)});
             const previous=elements.find(element=>resolveMapperSlot(element,resolution)===targetSlot);if(isDeepStrictEqual(previous??null,proposal))continue;
             if(previous)elements.splice(elements.indexOf(previous),1);if(proposal)elements.push(clone(proposal));
-            audits.push({rule:rule.reportRule,loadout:loadoutIndex,slot:targetSlot,before:clone(previous??null),after:clone(proposal),sourceId:source?.id??null,replacementId:chosen.id});touched.add(`${loadoutIndex}|${targetSlot}`);playerCounts[rule.reportRule-1].changed++;
+            audits.push({rule:rule.reportRule,loadout:loadoutIndex,slot:targetSlot,before:clone(previous??null),after:clone(proposal),sourceId:source?.id??null,replacementId:chosen.id,...(colorNote?{colorNote}:{})});touched.add(`${loadoutIndex}|${targetSlot}`);playerCounts[rule.reportRule-1].changed++;
           }
         }
       }
     }
-    for(const [index,counts]of playerCounts.entries())statistics[index].matched+=counts.matched;
-    if(!audits.length&&!failure.length)continue;
+    if(!audits.length&&!failure.length)return {playerCounts};
     if(player.shared)failure.push('This player shares CharacterVisuals with another player. No shared row will be changed.');
     for(const [index,loadout]of (raw.loadouts??[]).entries()){
       const slots=[...touched].filter(key=>key.startsWith(`${index}|`)).map(key=>key.split('|')[1]);
-      if(slots.length){const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),{usingRawAccessoriesMod:library.mods?.raw===true,usingUnlockedMod:library.mods?.unlocked===true});if(issue){if(issue.blocking)failure.push(issue.reason);else outfitWarnings.push(issue);}}
+      if(slots.length){const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),modContext);if(issue){if(issue.blocking)failure.push(issue.reason);else outfitWarnings.push(issue);}}
     }
-    if(failure.length){blocked.push({row:player.row,player:player.player,team:player.team,reason:[...new Set(failure)].join(' ')});continue;}
-    for(const [index,counts]of playerCounts.entries())statistics[index].changed+=counts.changed;
-    if(!isDeepStrictEqual(raw,originalRaw)){
-      changes.push({...player,newRawData:JSON.stringify(raw),edits:audits,requestedSlots:[...claims].map(([key,claim])=>({loadout:Number(key.split('|')[0]),slot:key.split('|')[1],element:clone(claim.proposal)}))});
-      if(outfitWarnings.length)compatibilityWarnings.push({row:player.row,player:player.player,team:player.team,reason:[...new Set(outfitWarnings)].join(' ')});
+    if(failure.length)return {playerCounts,problem:[...new Set(failure)].join(' ')};
+    if(isDeepStrictEqual(raw,originalRaw))return {playerCounts};
+    const change={...player,newRawData:JSON.stringify(raw),edits:audits,
+      requestedSlots:[...claims].map(([key,claim])=>({loadout:Number(key.split('|')[0]),slot:key.split('|')[1],element:clone(claim.proposal)}))};
+    return {playerCounts,change,warning:[...new Set(outfitWarnings)].join(' ')};
+  }
+
+  const cappedCategories=rules.filter(rule=>rule.frequency>0&&rule.frequency<100&&items.get(rule.replacementId)?.categorySelection);
+  const scopedCategories=cappedCategories.length?mapperRuleCaps(players,rules.map(rule=>({...rule,frequency:100})),items,resolution,inScope,colorsMatch).matches:null;
+  // Keep the same category candidate in the frequency check and in Preview.
+  // This matters when its color or asset is already present on the player.
+  const fixedCategories=scopedCategories?mapperCategoryAssignments(players,cappedCategories,items,scopedCategories,resolution,colorsMatch,modContext):new Map();
+  const alreadyWearing=new Set(),preflightProblems=new Map();
+  const {selections,matches,allocations}=mapperRuleCaps(players,rules,items,resolution,inScope,colorsMatch,(player,parts)=>{
+    const mapped=mapPlayer(player,parts,fixedCategories);
+    if(mapped.problem)preflightProblems.set(player.row,{row:player.row,player:player.player,team:player.team,reason:mapped.problem});
+    else if(!mapped.change)alreadyWearing.add(player.row);
+    return Boolean(mapped.change);
+  });
+  const assignments=mapperCategoryAssignments(players,rules,items,selections,resolution,colorsMatch,modContext);
+  // Balance selected category styles where that still changes every selected
+  // outfit. Keep the verified preflight picks if balancing would restore a no-op.
+  for(const number of new Set(cappedCategories.map(rule=>rule.reportRule))){
+    const parts=rules.filter(rule=>rule.reportRule===number),selected=selections.get(number);
+    if(players.some(player=>selected.has(player.row)&&!mapPlayer(player,parts,assignments).change)){
+      for(const part of parts)if(fixedCategories.has(part))assignments.set(part,fixedCategories.get(part));
     }
   }
+  const visited=new Set();
+  for(const player of players){
+    const activeRules=rules.filter(rule=>inScope(player,rule)&&selections.get(rule.reportRule).has(player.row));
+    if(!activeRules.length)continue;
+    visited.add(player.row);
+    const {playerCounts,change,warning,problem}=mapPlayer(player,activeRules,assignments);
+    for(const [index,counts]of (playerCounts??[]).entries())statistics[index].matched+=originalRules[index].additionalAssignments?.length?Number(counts.matched>0):counts.matched;
+    if(problem){blocked.push({row:player.row,player:player.player,team:player.team,reason:problem});continue;}
+    if(!change)continue;
+    for(const [index,counts]of playerCounts.entries())statistics[index].changed+=originalRules[index].additionalAssignments?.length?Number(counts.changed>0):counts.changed;
+    changes.push(change);
+    if(warning)compatibilityWarnings.push({row:player.row,player:player.player,team:player.team,reason:warning});
+  }
+  for(const problem of preflightProblems.values())if(!visited.has(problem.row))blocked.push(problem);
+  countMapperAllocationChanges(allocations,changes);
   const matchingRows=new Set([...matches.values()].flatMap(rows=>[...rows])),selectedRows=new Set([...selections].flatMap(([number,rows])=>[...rows].filter(row=>matches.get(number).has(row)))),changedRows=new Set(changes.map(p=>p.row)),blockedRows=new Set(blocked.map(p=>p.row));
   const reasonCounts=new Map();
   for(const row of matchingRows)if(!changedRows.has(row)){
-    const reason=blockedRows.has(row)?'Blocked by a rule conflict or unsafe player data':!selectedRows.has(row)?'Not selected by the frequency setting':'Already has the requested equipment';
+    const reason=blockedRows.has(row)?'Blocked by a rule conflict or unsafe player data':alreadyWearing.has(row)||selectedRows.has(row)?'Already has the requested equipment':'Not selected by the frequency setting';
     reasonCounts.set(reason,(reasonCounts.get(reason)??0)+1);
   }
   const impact={matching:matchingRows.size,changing:changes.length,unchanged:matchingRows.size-changes.length,unchangedReasons:[...reasonCounts].map(([reason,players])=>({reason,players}))};
@@ -134,6 +213,13 @@ export function buildMapperPreview(players,library,inputRules){
 // The catalog's explicit mappings include repurposed mod colors. Never infer a
 // color by rewriting asset strings, or manufacture an item not found in the save.
 import {recolorEquipmentItem} from '../equipment/catalog.js';
-function sameColorFamily(asset,other){return ['white','black','primary','secondary'].some(theme=>recolorEquipmentItem(asset,theme)===other||recolorEquipmentItem(other,theme)===asset);}
+function sameColorFamily(asset,other,context){
+  if(isRecolorableTowel(asset)||isRecolorableTowel(other))return sameTowelStyle(asset,other);
+  const ace=context?.usingAceEquipmentMod===true;
+  const family=aceColorFamily(asset);
+  const otherFamily=aceColorFamily(other);
+  if(family||otherFamily)return ace&&Boolean(family)&&family===otherFamily;
+  return ['white','black','primary','secondary'].some(theme=>recolorEquipmentItem(asset,theme)===other||recolorEquipmentItem(other,theme)===asset);
+}
 export {sameColorFamily};
 export {compatible as mapperCompatibilityIssue};

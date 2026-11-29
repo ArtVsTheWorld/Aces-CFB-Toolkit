@@ -2,6 +2,7 @@ import {MOD_FACE_PAINT_ITEMS,VANILLA_FACE_PAINT_OPTIONS} from './facepaint.js';
 const knownFacePaint=new Set([...VANILLA_FACE_PAINT_OPTIONS,...Object.values(MOD_FACE_PAINT_ITEMS).flat()]);
 import {equipmentItem} from '../catalog.js';
 import {enforceGeneratedEquipmentCompatibility,recordGeneratedEquipment} from './generatedCompatibility.js';
+import {isCutoffPants,KNEE_BRACE_SLOTS,removeCutoffKneeBraces} from './uniformCompatibility.js';
 
 // Each provider has already rolled on its own copy of the same donor outfit.
 // Randomize provider priority, never their settings/chances. Earlier accepted
@@ -20,8 +21,10 @@ export function resolveModPoolRolls(loadouts,candidates,rng,state,position){
       if(slots.some(slot=>claimed.has(slot)))continue;
       if(!equipmentItem(asset,state.options)&&!(slots.length===1&&slots[0]==='FacePaint'&&knownFacePaint.has(asset)))continue;
       const tentative=loadouts.map((loadout,index)=>{
-        const elements=[...loadout.loadoutElements];
+        const cutoffs=slots.includes('OuterPants')&&isCutoffPants(asset);
+        const elements=loadout.loadoutElements.map(element=>cutoffs&&KNEE_BRACE_SLOTS.includes(element.slotType)?{...element}:element);
         for(const slot of slots){const proposed=candidate.loadouts[index].loadoutElements.find(element=>element.slotType===slot),at=elements.findIndex(element=>element.slotType===slot);if(at<0)elements.push(structuredClone(proposed));else elements[at]=structuredClone(proposed);}
+        if(cutoffs)removeCutoffKneeBraces(elements);
         return {...loadout,loadoutElements:elements};
       });
       const next={...state,added:state.added.map(added=>new Map(added))};recordGeneratedEquipment(next,slots,asset);

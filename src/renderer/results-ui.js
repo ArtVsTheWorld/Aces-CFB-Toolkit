@@ -61,6 +61,7 @@ function runPrimaryMetrics(result){
     return [{label:preview?'Players to update':'Players updated',value:overview.players},...(overview.teams===null?[]:[{label:'Teams affected',value:overview.teams}]),...(overview.changes===null?[]:[{label:'Equipment changes',value:overview.changes}])];
   }
   const priorities={
+    'player-dna':['players changed','body type changes','animation changes'],
     'team-boost':['players changed','rating changes','teams selected'],
     'roster-generator':['players to replace','teams to regenerate','original ea roster players'],
     'automatic-force-win':['games affected','assignments to clear','games left untouched'],

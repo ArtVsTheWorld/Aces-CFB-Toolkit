@@ -9,6 +9,8 @@ import {openCfb27Save,readTables,PLAYER_TABLE_UID,TEAM_TABLE_UID,isDirectionalFc
 import {ROSTER_TABLE_UID,VISUALS_TABLE_UID,SEASON_INFO_TABLE_UID,VALID_POSITIONS} from '../src/main/tools/equipment/shared.js';
 import {parseRef,sf} from '../src/main/tools/equipment/openSave.js';
 import {CATALOG_VERSION,RATING_FIELDS,CAP_FIELDS,PHYSICAL_FIELDS,MENTAL_FIELDS,MENTAL_RANK_FIELDS,STYLE_FIELDS,APPEARANCE_FIELDS,CAP_BOUNDS,validateFootballProfile} from '../src/main/tools/rosterGenerator/contract.js';
+import {allowedGeneratedSurname} from '../src/main/tools/rosterGenerator/namePoolData.js';
+import {observedHomeReference,portableObservedCityReference} from '../src/main/tools/rosterGenerator/homeCities.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),[eaFile,...generatedFiles]=process.argv.slice(2);
 if(!eaFile||!generatedFiles.length)throw new Error('Usage: node scripts/compile-roster-generator-bank.mjs <2026 base dynasty> <2032 generated dynasty> [additional generated dynasty ...]');
@@ -31,19 +33,29 @@ for(const [sourceIndex,file]of [eaFile,...generatedFiles].entries()){
       CAP_FIELDS.forEach((field,i)=>capValues[i].push(sf(player,field)));
       if(directional)continue;
       const id=`${source.id}:${ref.row}`,profile={id,source:sourceIndex,position:sf(player,'Position'),archetype:sf(player,'PlayerType'),classYear:sf(player,'SchoolYear'),redshirt:sf(player,'RedshirtStatus'),development:sf(player,'TraitDevelopment'),storedOverall:sf(player,'OverallRating'),ratings:RATING_FIELDS.map(field=>sf(player,field)),caps:CAP_FIELDS.map(field=>sf(player,field)),physical:PHYSICAL_FIELDS.map(field=>sf(player,field)),mental:MENTAL_FIELDS.map((field,i)=>[sf(player,field),sf(player,MENTAL_RANK_FIELDS[i])]),progression:[sf(player,'ExperiencePoints'),sf(player,'SkillPoints')],personality:sf(player,'Personality'),consecutiveYears:sf(player,'PLYR_CONSECYEARSWITHTEAM'),handedness:sf(player,'PLYR_HANDEDNESS'),idealPitch:sf(player,'IdealRecruitingPitch'),home:{town:sf(player,'PLYR_HOME_TOWN'),state:sf(player,'PLYR_HOME_STATE'),pipeline:sf(player,'HomePipeline')}};
+      const nearestCity=observedHomeReference(profile.home);
+      source.hometownCities??={confirmedSource:0,verifiedHometown:0,unresolved:0};
+      if(nearestCity){
+        const sourceReference=await portableObservedCityReference(opened.franchise,sf(player,'NearestCity'));
+        source.hometownCities[sourceReference===nearestCity?'confirmedSource':'verifiedHometown']++;
+        profile.home.nearestCity=nearestCity;
+      }else source.hometownCities.unresolved++;
       validateFootballProfile(profile);profiles.push(profile);source.mainProfiles++;
       styles.push({id,source:sourceIndex,position:profile.position,archetype:profile.archetype,values:STYLE_FIELDS.map(field=>sf(player,field))});
       if(sourceIndex===0)continue;
       const dealbreaker=sf(player,'RecruitingDealbreaker'),pitch=profile.idealPitch;
       if(pitch&&pitch!=='Invalid'){pitchObservations[dealbreaker]??={};pitchObservations[dealbreaker][pitch]=(pitchObservations[dealbreaker][pitch]??0)+1;}
       if(sf(player,'IsNIL')!==false||sf(player,'PLYR_ASSETNAME')||!/^Generic_/.test(sf(player,'GenericHeadAssetName')??''))throw new Error('Generated FBS cohort contains an original-player identity; review the source before compiling.');
-      firstNames.add(String(sf(player,'FirstName')).trim());lastNames.add(String(sf(player,'LastName')).trim());
+      const surname=String(sf(player,'LastName')).trim();
+      firstNames.add(String(sf(player,'FirstName')).trim());
+      if(allowedGeneratedSurname(surname))lastNames.add(surname);
       const vr=parseRef(sf(player,'CharacterVisuals'));if(vr?.tableId!==visuals.header.tableId||!visuals.records[vr.row]||visuals.records[vr.row].isEmpty)throw new Error('Missing generated appearance row.');
       const raw=JSON.parse(sf(visuals.records[vr.row],'RawData')),loadouts=raw.loadouts?.filter(loadout=>loadout.loadoutType==='PlayerOnField');
       if(Object.hasOwn(raw,'skinTone')||Object.hasOwn(raw,'bodyType')||!loadouts?.length||loadouts.some(loadout=>!Array.isArray(loadout.loadoutElements))){dropped.push({id,reason:'Unexpected generic appearance representation'});continue;}
       const fields=Object.fromEntries(APPEARANCE_FIELDS.map(field=>[field,sf(player,field)]));
       if(Object.values(fields).some(value=>value===undefined))throw new Error('Generated portrait/body fields are not present in this schema.');
-      const tone=Number(/_(\d+)_\d+$/.exec(fields.GenericHeadAssetName)?.[1]),surname=String(sf(player,'LastName')).trim(),bucket=tone<=3?'light':tone===4?'medium':'dark';lastByTone[bucket][surname]=(lastByTone[bucket][surname]??0)+1;
+      const tone=Number(/_(\d+)_\d+$/.exec(fields.GenericHeadAssetName)?.[1]),bucket=tone<=3?'light':tone===4?'medium':'dark';
+      if(allowedGeneratedSurname(surname))lastByTone[bucket][surname]=(lastByTone[bucket][surname]??0)+1;
       appearances.push({id,source:sourceIndex,firstToken:String(sf(player,'FirstName')).trim(),skinTone:Number(/_(\d+)_\d+$/.exec(fields.GenericHeadAssetName)?.[1])||null,position:profile.position,branding:String(sf(team,'TeamApparel')??'').trim().toLowerCase(),fields,loadouts});
     }
   }

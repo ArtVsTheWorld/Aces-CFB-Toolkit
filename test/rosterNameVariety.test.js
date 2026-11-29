@@ -1,6 +1,8 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{loadObservedCatalog}from'../src/main/tools/rosterGenerator/catalog.js';import{mixNamePools,USER_MIX_SURNAMES}from'../src/main/tools/rosterGenerator/appearanceMixes.js';
-import{createNameHistory,recordNameUsage,variedMixName,validSurname}from'../src/main/tools/rosterGenerator/names.js';import{mulberry32}from'../src/main/tools/longSnap/core.js';
+import{createNameHistory,recordNameUsage,variedMixName,validSurname,observedSurnamePool,standardFirstNameChoices}from'../src/main/tools/rosterGenerator/names.js';import{mulberry32}from'../src/main/tools/longSnap/core.js';
+import{standardFirstNamePool}from'../src/main/tools/rosterGenerator/settings.js';
+import{STANDARD_NAME_ADDITIONS,allowedGeneratedSurname}from'../src/main/tools/rosterGenerator/namePoolData.js';
 const catalog=loadObservedCatalog().catalog;
 test('expanded theme lists use observed or explicitly approved tokens and fit the game fields',()=>{
  for(const mix of ['latino','polynesian']){const p=mixNamePools(catalog,mix);assert.ok(p.first.length>=110);assert.ok(p.last.length>=110);assert.equal(new Set(p.first).size,p.first.length);assert.equal(new Set(p.last).size,p.last.length);for(const n of p.first)assert.ok(catalog.names.first.includes(n)&&Buffer.byteLength(n)<=17);for(const n of p.last)assert.ok((catalog.names.last.includes(n)||USER_MIX_SURNAMES[mix].includes(n))&&Buffer.byteLength(n)<=21);}
@@ -22,4 +24,36 @@ test('unavailable combinations widen naturally and saturated pools retain suppor
 });
 test('the automatic name spreading is seeded and isolated from a previous run',()=>{
  const sample=()=>{const pool=mixNamePools(catalog,'polynesian'),local=createNameHistory(),run=createNameHistory(),used=new Set();return Array.from({length:85},(_,row)=>{const n=variedMixName(pool.first,pool.last,used,mulberry32(500+row),'polynesian',local,run);recordNameUsage(local,n[0],n[2]);recordNameUsage(run,n[0],n[2]);return n;});};assert.deepEqual(sample(),sample());
+});
+
+test('Standard adds new eligible first and last names without losing observed head pairings',()=>{
+ const appearance=catalog.appearances[0],pool=standardFirstNamePool(catalog,appearance),local=createNameHistory(),run=createNameHistory();
+ assert.ok(pool.preferred.includes(appearance.firstToken));
+ assert.ok(pool.additions.length>=200);
+ assert.ok(STANDARD_NAME_ADDITIONS.last.length>=200);
+ for(const [kind,max]of [['first',17],['last',21]]){
+   const observed=new Set(catalog.names[kind].map(name=>name.toLowerCase()));
+   for(const name of STANDARD_NAME_ADDITIONS[kind])assert.ok(!observed.has(name.toLowerCase())&&Buffer.byteLength(name,'utf8')<=max,name);
+ }
+ for(const first of pool.preferred)recordNameUsage(local,first,{parts:[]});
+ const unused=standardFirstNameChoices(pool,local,run,()=>0);
+ assert.ok(unused.length>0&&unused.every(name=>pool.additions.includes(name)));
+ for(const tone of [1,4,8]){
+   const surnamePool=observedSurnamePool(catalog,{...appearance,skinTone:tone});
+   assert.ok(STANDARD_NAME_ADDITIONS.last.every(name=>surnamePool.names.includes(name)&&surnamePool.counts[name]>0));
+ }
+});
+
+test('Gooch is blocked in stale weighted catalogs and in plain, hyphenated, and suffixed names',()=>{
+ const obsolete=['Gooch','GOOCH Jr.','Blair-Gooch','Gooch–Blair III','Gooch Jr.-Blair'];
+ for(const surname of obsolete){
+   assert.equal(allowedGeneratedSurname(surname),false);
+   assert.equal(validSurname(surname,{parts:[surname]},[surname]),false);
+ }
+ assert.equal(allowedGeneratedSurname('Goocher'),true);
+ for(const tone of [1,4,8])assert.ok(observedSurnamePool(catalog,{skinTone:tone}).names.every(allowedGeneratedSurname));
+ const stale={names:{last:[...obsolete,'Blair'],lastByTone:{light:{Gooch:500,'Blair-Gooch':500,Blair:1}}}};
+ const pool=observedSurnamePool(stale,{skinTone:2});
+ assert.deepEqual(pool.names,['Blair']);
+ assert.deepEqual(pool.counts,{Blair:1});
 });

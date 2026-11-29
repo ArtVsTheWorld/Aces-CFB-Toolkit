@@ -2,7 +2,7 @@
   const PAGE_SIZE=100,FIELDS=['team','position','classYear'];
   // Commentary has a separate decision/review flow rather than a cached plan.
   // Force Win similarly keeps its schedule decision controls intact.
-  const KINDS=new Set(['equipment-quickstart','freshman-equipment','equipment-patcher','equipment-mapper','jersey-renumber','jersey-no-duplicates','team-boost','roster-generator','dealbreaker-fixer','long-snap','nil-toggle','white-helmet-fix']);
+  const KINDS=new Set(['equipment-quickstart','freshman-equipment','equipment-patcher','equipment-mapper','jersey-renumber','jersey-no-duplicates','team-boost','roster-generator','dealbreaker-fixer','long-snap','nil-toggle','player-dna','white-helmet-fix']);
   const supports=kind=>KINDS.has(kind);
   function compare(a,b){return String(a.team??'').localeCompare(String(b.team??''))||String(a.player??'').localeCompare(String(b.player??''))||String(a.position??'').localeCompare(String(b.position??''))||String(a.type??'').localeCompare(String(b.type??''));}
   function createIndex(rows){return {rows:[...rows].map((row,index)=>({row,index})).sort((a,b)=>compare(a.row,b.row)||a.index-b.index).map(item=>item.row),text:new Map(),key:null,matches:null};}

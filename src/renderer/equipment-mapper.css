@@ -116,3 +116,7 @@
 .mapper-pair-choices small{display:block;color:var(--muted);font-size:12px;line-height:1.5}
 
 .mapper-rule-row .mapper-retired-warning{color:var(--danger);font-size:12px;line-height:1.5}
+
+.mapper-extra-item {display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:8px}
+.mapper-extra-item small {display:block}
+.quickstart-mod-grid [data-equipment-collisions] {grid-column:1 / -1}

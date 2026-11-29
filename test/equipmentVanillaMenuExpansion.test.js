@@ -21,7 +21,9 @@ test('the exact user-confirmed menu families and three uncolored leg layers are 
 });
 
 test('every newly confirmed choice can actually be generated and survives final checks in its correct slots',()=>{
- for(const item of menu.items){const category=POOL_OWNERSHIP.vanillaItems[item.itemName].poolCategory,result=run(item.itemName,category,{position:/^GearWrist_gloveTapedLarge_/.test(item.itemName)?'TE':'WR'}),changes=result.changes.vanilla;
+ for(const item of menu.items){const category=POOL_OWNERSHIP.vanillaItems[item.itemName].poolCategory,loadouts=outfit();
+  if(category==='undershirts')loadouts[0].loadoutElements.push({slotType:'OuterShirt',itemAssetName:'Gear_JerseyStyle_RolledLow'});
+  const result=run(item.itemName,category,{position:/^GearWrist_gloveTapedLarge_/.test(item.itemName)?'TE':'WR'},loadouts),changes=result.changes.vanilla;
   assert.ok(changes.some(c=>c.newItem===item.itemName),item.itemName);
   assert.ok(result.loadouts[0].loadoutElements.some(e=>e.itemAssetName===item.itemName&&item.slots.includes(e.slotType)),item.itemName);
   assert.deepEqual(enforceGeneratedEquipmentCompatibility(result.loadouts,result.state,/^GearWrist_gloveTapedLarge_/.test(item.itemName)?'TE':'WR'),[],item.itemName);
@@ -49,9 +51,9 @@ test('vanilla neck rolls and RAW-displaced sleeves cannot silently roll their mo
  }
 });
 
-test('new jersey and undershirt choices preserve cutoff-pants fit, and new sleeves respect existing accessories',()=>{
- const loadouts=[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'OuterPants',itemAssetName:'GearPants_Cutoff'},{slotType:'OuterShirt',itemAssetName:'Gear_JerseyStyle_RolledLow'},{slotType:'InnerShirt',itemAssetName:'Gear_Undershirt_CompressionTCrewSleeveless_White'}]}];
- assert.equal(run('Gear_JerseyStyle_SleeveStandard','jerseyStyles',{},loadouts).changes.vanilla.length,0);assert.equal(loadouts[0].loadoutElements.find(e=>e.slotType==='OuterShirt').itemAssetName,'Gear_JerseyStyle_RolledLow');
+test('pool jerseys can be paired with cutoff pants and sleeves still respect existing accessories',()=>{
+ const loadouts=[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'OuterPants',itemAssetName:'GearPants_Cutoff'},{slotType:'OuterShirt',itemAssetName:'Gear_JerseyStyle_RolledLow'},{slotType:'InnerShirt',itemAssetName:'Gear_Undershirt_Ace_Compression_White'}]}];
+ assert.equal(run('Gear_JerseyStyle_SleeveStandard','jerseyStyles',{usingUnlockedMod:true,usingAceEquipmentMod:true},loadouts).changes.vanilla.length,1);assert.equal(loadouts[0].loadoutElements.find(e=>e.slotType==='OuterShirt').itemAssetName,'Gear_JerseyStyle_SleeveStandard');assert.equal(loadouts[0].loadoutElements.find(e=>e.slotType==='OuterPants').itemAssetName,'GearPants_Cutoff');
  const sleeves=[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'LeftWristWear',itemAssetName:'GearWrist_wristTapedNormal_White'},{slotType:'RightWristWear',itemAssetName:'GearWrist_wristTapedNormal_White'}]}];assert.equal(run('GearArmSleeve_Full_sleeveLongUnderarmor_normal_White','armSleeves',{},sleeves).changes.vanilla.length,0);
 });
 

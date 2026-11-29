@@ -3,6 +3,7 @@
 import {STATE_FIELDS} from './playerState.js';
 import {NIL_FIELDS} from './nilBudget.js';
 import {RATING_LABELS} from '../teamBoost/ratingWeights.js';
+import {stockCityFromReference} from './homeCities.js';
 
 export const CATALOG_VERSION = 1;
 export const RATING_FIELDS = Object.freeze(Object.keys(RATING_LABELS));
@@ -34,6 +35,7 @@ export function validateFootballProfile(profile) {
   if(profile.handedness!==undefined&&!['Left','Right'].includes(profile.handedness))throw new Error(`Invalid observed handedness in ${profile.id}.`);
   if(profile.consecutiveYears!==undefined&&(!Number.isInteger(profile.consecutiveYears)||profile.consecutiveYears<0||profile.consecutiveYears>31))throw new Error(`Invalid observed eligibility history in ${profile.id}.`);
   if(profile.home!==undefined&&(!profile.home||['town','state','pipeline'].some(key=>typeof profile.home[key]!=='string')||Buffer.byteLength(profile.home.town,'utf8')>26))throw new Error(`Invalid observed hometown package in ${profile.id}.`);
+  if(profile.home?.nearestCity!==undefined&&!stockCityFromReference(profile.home.nearestCity))throw new Error(`Invalid observed hometown city in ${profile.id}.`);
   if(!Array.isArray(profile.progression)||profile.progression.length!==2||profile.progression.some(value=>!Number.isInteger(value)||value<0))throw new Error(`Invalid progression package in ${profile.id}.`);
   return profile;
 }

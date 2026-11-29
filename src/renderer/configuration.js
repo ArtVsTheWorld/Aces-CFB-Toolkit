@@ -93,20 +93,31 @@ function addConfigurationPages(dialog, host, pages) {
   });
   host.append(nav, panels); activate(0);
 }
+function skinToneScopeMarkup(prefix) {
+  return multiSelect(prefix + '-skin-tone-groups', 'Skin Tone', [
+    {value:'light', label:'Light (1–3)'},
+    {value:'medium', label:'Medium (4–6)'},
+    {value:'dark', label:'Dark (7–8)'}
+  ], 'Choose one or more groups. Leave empty to include all skin tones.');
+}
+function skinToneScopeSummary(root, prefix) {
+  const values = [...(configurationRead(root, prefix + '-skin-tone-groups')?.selectedOptions ?? [])];
+  return values.map(option => option.textContent).join(', ');
+}
 function addPlayerFilterPages(dialog, root) {
   const read = id => configurationRead(root, id);
   const field = id => read(id)?.closest('.team-picker,.toggle-card,.redshirt-scope,.overall-range,.tool-player-condition');
   const page = (title, ids) => ({ title, nodes: [...new Set(ids.map(field).filter(Boolean))] });
   let pages;
   if (read('equipment-positions')) {
-    pages = [page('Positions', ['equipment-positions']), page('Class & Redshirt', ['equipment-classes','equipment-redshirt-group']), page('Build & Overall', ['equipment-bodies','equipment-min']), page('Player Protection', ['equipment-protect-ea','equipment-protect-previous','equipment-randomize-donors'])];
+    pages = [page('Positions', ['equipment-positions']), page('Class & Redshirt', ['equipment-classes','equipment-redshirt-group']), page('Appearance & Overall', ['equipment-bodies','equipment-skin-tone-groups','equipment-min']), page('Player Protection', ['equipment-protect-ea','equipment-protect-previous','equipment-randomize-donors'])];
     root.querySelector('.ops-subheading')?.remove();
   } else if(read('db-protected-values')) {
     pages=[page('Dealbreakers',['db-protected-values']),page('Players',['db-protected-players'])];
   } else {
     const prefix = ['commentary','boost','nil'].find(prefix => read(prefix + '-classes'));
     if (!prefix) return;
-    pages = [page('Player Scope', ['player-scope']),page('Teams', [prefix + '-teams']), page('Positions', [prefix + '-positions']), page('Class & Redshirt', [prefix + '-classes',prefix + (prefix === 'nil' ? '-redshirts' : '-redshirt'),'freshmen-only']), page('Individual Players', [prefix + '-players'])];
+    pages = [page('Player Scope', ['player-scope']),page('Teams', [prefix + '-teams']), page('Positions', [prefix + '-positions']), page('Class & Redshirt', [prefix + '-classes',prefix + (prefix === 'nil' ? '-redshirts' : '-redshirt'),'freshmen-only']), page('Skin Tone', [prefix + '-skin-tone-groups']), page('Individual Players', [prefix + '-players'])];
   }
   addConfigurationPages(dialog, root, pages);
   if (root.querySelector('[data-config-page]')) {
@@ -202,7 +213,8 @@ function openConfigurationEditor(source, defaults, specification, refresh) {
     const dirty = Object.entries(original).some(([id, value]) => JSON.stringify(configurationValue(configurationRead(draft, id))) !== JSON.stringify(value));
     dialog.querySelector("[data-config-dirty]").textContent = dirty ? "Unsaved settings · Save to keep them, or Cancel to discard." : "Settings stay unchanged until you save. Cancel discards this draft.";
   };
-  draft.addEventListener("input", update); draft.addEventListener("change", update);
+  const updateFromControl = event => { if (!event.target.matches('[data-option-search]')) update(); };
+  draft.addEventListener("input", updateFromControl); draft.addEventListener("change", updateFromControl);
   draft.querySelectorAll("[data-balance-tape],[data-balance-accessory-team]").forEach(button => button.addEventListener("click", () => { balanceTeamTapeWeights(button.closest("[data-tape-team-row],[data-accessory-team-row]")); update(); }));
   const loadDonor = async value => {
     dialog.querySelector('[data-config-save]').disabled = true;
@@ -314,7 +326,7 @@ function bindConfigurationWindows() {
   if (get("#equipment-wizard")) {
     installEquipmentFrequencySettings();
     for (const [field, toggle] of [["bears-pads-style-field", "fix-bears-pads"]]) get("#" + toggle)?.closest(".toggle-card")?.after(get("#" + field));
-    feature(".player-filter-group", { title: "Player Filters", description: "These filters work together. Empty selections allow every option; original EA player protection is configured here too.", summary: root => [["equipment-positions", "positions"], ["equipment-classes", "class years"], ["equipment-bodies", "body types"]].filter(([id]) => configurationRead(root, id)).map(([id, label]) => `${label}: ${configurationSelectionSummary(configurationRead(root, id))}`).join(" · ") + ` · ${configurationLabel(root, "equipment-redshirt-group")} · ${configurationRead(root, "equipment-protect-ea").checked ? "EA Players Protected" : "EA Players Included"} · OVR ${configurationRead(root, "equipment-min").value || "Any"}–${configurationRead(root, "equipment-max").value || "Any"}` });
+    feature(".player-filter-group", { title: "Player Filters", description: "These filters work together. Empty selections allow every option; original EA player protection is configured here too.", summary: root => [["equipment-positions", "positions"], ["equipment-classes", "class years"], ["equipment-bodies", "body types"]].filter(([id]) => configurationRead(root, id)).map(([id, label]) => `${label}: ${configurationSelectionSummary(configurationRead(root, id))}`).join(" · ") + (skinToneScopeSummary(root,'equipment') ? ` · ${skinToneScopeSummary(root,'equipment')}` : '') + ` · ${configurationLabel(root, "equipment-redshirt-group")} · ${configurationRead(root, "equipment-protect-ea").checked ? "EA Players Protected" : "EA Players Included"} · OVR ${configurationRead(root, "equipment-min").value || "Any"}–${configurationRead(root, "equipment-max").value || "Any"}` });
     const donor = get('[data-equipment-panel="1"]:has(#equipment-donor-mode)');
     if (donor && !donor.querySelector(".configuration-entry")) {
       const group = document.createElement("div"); group.className = "donor-settings-content";
@@ -325,10 +337,10 @@ function bindConfigurationWindows() {
     feature("#equipment-no-drip-chances", { title: "No Drip Chances", description: "One chance per player to remove selected accessories. Set each position independently.", dependencies: ["equipment-no-drip"], enabled: () => get("#equipment-no-drip").checked, summary: root => noDripPositionSummary(root) });
     feature("#unlocked-mouthpiece-color-field", { title: "Mouthpiece Settings", description: "Set how common mouthpieces should be and which styles to add. Use one setting for everyone or customize positions. Existing mouthpieces count. Choose Custom Style Mix if you want QBs, kickers or punters included.", dependencies: ["fix-unlocked-mouthpieces"], enabled: () => get("#fix-unlocked-mouthpieces").checked, summary: root => `${configurationLabel(root, "unlocked-mouthpiece-colors")} · ${configurationRead(root, "mouthpiece-branded-frequency").value}% branded · ${mouthpieceLimitSummary(root)} · ${configurationRead(root, "randomize-existing-mouthpieces").checked ? "Reroll existing" : "Keep existing"}` });
     feature("#unlocked-color-field", { title: "Accessory, Tape & Cleat Colors", description: "Choose accessory colors and tape colors. With Unlocked, you can also set cleat colors by team; these overrides replace spats.", dependencies: ["fix-unlocked-recolor"], enabled: () => get("#fix-unlocked-recolor").checked, summary: root => `${configurationLabel(root, "unlocked-color-theme")} · ${configurationLabel(root, "tape-color-mode")}` });
-    feature("#unlocked-tattoo-field", { title: "Tattoo Settings", description: "Choose a per-team frequency and the designs that may be added. Existing tattoos are kept. Japanese and Polynesian styles start unchecked.", dependencies: ["fix-unlocked-tattoos"], enabled: () => get("#fix-unlocked-tattoos").checked, summary: root => `${configurationRead(root, "unlocked-tattoo-cap").value}% per-team frequency · ${configurationRead(root, "unlocked-tattoo-pool").selectedOptions.length} designs selected` });
+    feature("#unlocked-tattoo-field", { title: "Tattoo Settings", description: "Choose a per-team frequency and the designs that may be added. Existing tattoos are kept. Japanese and Polynesian styles start unchecked.", dependencies: ["fix-unlocked-tattoos"], enabled: () => get("#fix-unlocked-tattoos").checked, summary: root => `${configurationRead(root, "unlocked-tattoo-cap").value}% per-team frequency · ${[...configurationRead(root, "unlocked-tattoo-pool").selectedOptions].filter(option=>isActivePatcherTattooChoice(option.value)).length} designs selected` });
     if (get('[data-patcher-flow]')) feature('#bears-pads-style-field', { title: 'Sleeve Fit Settings', description: 'Choose how affected sleeves are replaced. Shooter sleeves keep the existing color where available.', dependencies: ['fix-bears-pads'], enabled: () => get('#fix-bears-pads').checked, summary: root => configurationLabel(root, 'bears-pads-style') });
   }
-  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster. Preview shows the matches before anything changes.", summary: root => [...["nil-teams", "nil-players", "nil-positions", "nil-classes"].map(id => `${configurationRead(root, id).selectedOptions.length || "All"} ${id.slice(4)}`), redshirtScopeSummary(root, "nil-redshirts")].join(" · ") });
+  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster. Preview shows the matches before anything changes.", summary: root => [...["nil-teams", "nil-players", "nil-positions", "nil-classes"].map(id => `${configurationRead(root, id).selectedOptions.length || "All"} ${id.slice(4)}`), redshirtScopeSummary(root, "nil-redshirts"), skinToneScopeSummary(root,'nil')].filter(Boolean).join(" · ") });
   if (state.page === "dealbreaker-fixer") feature('.ops-section:nth-of-type(2) .ops-section-body', { title: "Starting Dealbreaker Mix", description: "Choose which dealbreakers should be common or rare. A bigger percentage makes one more likely, but each player’s situation still matters. None sets the minimum share of players who have no dealbreaker.", summary: root => [...root.querySelectorAll(".db-percent")].filter(input => Number(input.value)).map(input => `${dealbreakerLabels[input.dataset.value]} ${input.value}%`).join(" · ") });
   // Large selectors use the same searchable window. Small year/body lists stay
   // as compact checkbox choices, and selectors already inside an editor expand.

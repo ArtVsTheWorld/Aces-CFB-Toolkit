@@ -102,7 +102,7 @@
     "GearSpats_override_prisec": "Primary And Secondary Color Cleats",
     "GearFootwear_shoe_low_NikeVaporUntouchablePro_v3": "Nike Vapor Untouchable Pro Customs",
     "GearNeckpad_SkiWhite": "Ski Mask White",
-    "Gear_JerseyStyle_LowTuckedBP": "Rolled Jersey Low",
+    "Gear_JerseyStyle_LowTuckedBP": "Low Rolled Tucked with BP",
     "GearNeckpad_QCollar": "Q Collar",
     "CujoMatty_ArmTats_41": "CujoMatty custom arm design 41",
     "CujoMatty_ArmTats_40": "CujoMatty custom arm design 40",
@@ -705,14 +705,26 @@
     {
       "itemName": "GearNeckpad_Untucked",
       "displayName": "Relaxed T Shirt",
-      "category": "Undershirt",
+      "category": "Neck Pad",
       "slots": [
-        "InnerShirt"
+        "Neckpad"
       ],
       "tags": [],
       "authenticity": "LoadoutAuthenticity_Pro",
       "origin": "unlocked",
       "displayOnly": true
+    },
+    {
+      "itemName": "Gear_JerseyStyle_LowTuckedBP",
+      "displayName": "Low Rolled Tucked with BP",
+      "category": "Jersey Style",
+      "slots": [
+        "OuterShirt"
+      ],
+      "tags": [],
+      "origin": "unlocked",
+      "displayOnly": true,
+      "verification": "Visible player ItemInfo in Unlocked 0.99. The individual gear resource has the generic label Rolled Jersey Low."
     },
     {
       "itemName": "GearNeckpad_TurtleneckWrinkle2",

@@ -1,5 +1,5 @@
 import { mulberry32 } from "../core/patcher.js";
-import { HELMET_MODELS, effectiveHelmetWeights, helmetAllowed, helmetPosition } from "./helmets.js";
+import { helmetModelsFor, effectiveHelmetWeights, helmetAllowed, helmetPosition } from "./helmets.js";
 
 export const VICIS_HELMET = "GearHelmet_VicisZero2";
 const VICIS_POSITIONS = new Set(["QB", "TE", "LOLB", "MLB", "ROLB", "LB", "SAM", "MIKE", "WILL", "LE", "RE", "DT", "EDGE", "DE", "DL", "LEDG", "REDG"]);
@@ -105,7 +105,8 @@ export function buildHelmetBalancePlan(entries, { allowVicis = false, seed = 1, 
 
 function buildCustomHelmetBalance(entries, distribution, seed) {
   const rng = mulberry32((seed ^ 0x48454C4D) >>> 0), plans = new Map(), cohorts = {};
-  const labels = Object.fromEntries(HELMET_MODELS.map(model => [model.id, model.label]));
+  const models = helmetModelsFor(true).filter(model=>Object.hasOwn(distribution.global,model.id));
+  const labels = Object.fromEntries(models.map(model => [model.id, model.label]));
   labels.other = "Other / mixed";
   for (const cohort of ["fbs", "fcs"]) {
     const players = entries.filter(entry => entry.cohort === cohort), positions = [], changesByTeam = {};
@@ -113,7 +114,7 @@ function buildCustomHelmetBalance(entries, distribution, seed) {
       const scoped = players.filter(entry => helmetPosition(entry.position) === position), weights = effectiveHelmetWeights(distribution, position);
       const counts = targetCounts(scoped.length, weights);
       const familyOf = entry => entry.family === "Other / mixed" || !helmetAllowed(entry.helmet, position) ? "other" : entry.helmet;
-      const groups = new Map([...HELMET_MODELS.map(model => model.id), "other"].map(id => [id, []]));
+      const groups = new Map([...models.map(model => model.id), "other"].map(id => [id, []]));
       for (const entry of scoped) groups.get(familyOf(entry)).push(entry);
       const before = Object.fromEntries([...groups].map(([id, group]) => [id, group.length])), after = { ...before };
       const candidates = spreadAcrossTeams(groups.get("other"), rng);
@@ -135,7 +136,7 @@ function buildCustomHelmetBalance(entries, distribution, seed) {
         families: Object.keys(before).map(id => ({ id, family: labels[id], before: before[id], after: after[id], targetCount: counts[id] ?? 0, targetPercent: weights[id] ?? 0,
           beforePercent: before[id] * 100 / scoped.length, afterPercent: after[id] * 100 / scoped.length })) });
     }
-    const families = [...HELMET_MODELS.map(model => model.id), "other"].map(id => {
+    const families = [...models.map(model => model.id), "other"].map(id => {
       const rows = positions.map(position => position.families.find(family => family.id === id));
       const sum = key => rows.reduce((total, row) => total + row[key], 0);
       return { id, family: labels[id], before: sum("before"), after: sum("after"), targetCount: sum("targetCount"), targetPercent: players.length ? sum("targetCount") * 100 / players.length : 0,

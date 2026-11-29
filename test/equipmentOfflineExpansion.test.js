@@ -115,9 +115,9 @@ test('ten missing tattoos are opt-in; declared right-arm-only designs never land
   }
 });
 
-test('repurposed legacy slot corrections are metadata-only and excluded from automatic pools/recoloring',()=>{
+test('verified display-only Unlocked gear uses catalog slots and stays out of automatic pools and recoloring',()=>{
   const corrected=inventory.items.filter(item=>item.displayOnly&&item.origin==='unlocked');
-  assert.equal(corrected.length,9);
+  assert.equal(corrected.length,10);
   for(const item of corrected){assert.deepEqual(equipmentItem(item.itemName).slots,item.slots);assert.equal(recolorEquipmentItem(item.itemName,'white'),item.itemName);assert.ok(!Object.values(UNLOCKED_POOLS).flat().some(entry=>entry.itemName===item.itemName));}
 });
 

@@ -1,6 +1,6 @@
-import { CUTOFF_PANTS, cutoffPantsConflict, uniformItem, cutoffTowelConflict } from "./uniformCompatibility.js";
+import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
 import { canGenerateItem, equipmentItem, equipmentSemantics, equipmentDisplayName, equipmentTags } from "../catalog.js";
-import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
+import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeJerseyConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
 
 const active = value => typeof value === "string" && !/(?:^|_)None$/i.test(value) && value !== "FaceGear_BalaclavaNone";
 const get = (elements, slot) => elements.find(element => element.slotType === slot)?.itemAssetName;
@@ -10,7 +10,16 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
   if (!canGenerateItem(item)) return "Item is not eligible for pool generation";
   const semantic = item.semantic;
   const proposed=elements.filter(element=>!slots.includes(element.slotType)).concat(slots.map(slotType=>({slotType,itemAssetName:item.itemName})));
-  if(slots.includes('Towel') && cutoffTowelConflict(proposed))return cutoffTowelConflict(proposed);
+  if(slots.some(slot=>slot==='InnerShirt'||slot==='OuterShirt')&&stockSleevelessConflict(get(proposed,'InnerShirt'),get(proposed,'OuterShirt')))return STOCK_SLEEVELESS_CONFLICT;
+  if (slots.some(slot => KNEE_BRACE_SLOTS.includes(slot)) && active(item.itemName) && isCutoffPants(get(proposed, 'OuterPants'))) return CUTOFF_KNEE_BRACE_CONFLICT;
+  if(!options.usingAceEquipmentMod){
+    if(slots.includes('Towel')){
+      const conflict=cutoffTowelConflict(proposed);
+      if(conflict)return conflict;
+    }
+    if(slots.some(slot=>slot==='OuterShirt'||slot==='InnerShirt')&&isCutoffPants(get(elements,'OuterPants'))&&cutoffPantsConflict(proposed))
+      return 'Outfit conflicts with cutoff pants';
+  }
   if(slots.some(slot=>['FaceWear','NeckWear','Neckpad','MouthWear'].includes(slot))){
     const mask=equippedMask(proposed,options.usingUnlockedMod),mouth=get(proposed,'MouthWear');
     if(mask&&active(mouth)&&!isHangingMouthpiece(mouth))return 'Masks and balaclavas require a hanging mouthpiece or no mouthpiece';
@@ -20,7 +29,8 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
   if(helmet&&slots.includes('GuardianCap')&&/^GuardianCap_GuardianXT/.test(item.itemName)&&!equipmentTags(helmet).includes('GuardianCap'))return 'This helmet does not support a guardian cap';
 
   const proposedShirt=slots.includes('InnerShirt')?item.itemName:get(elements,'InnerShirt');
-  if(slots.some(slot=>['InnerShirt','NeckWear','Neckpad','FaceWear'].includes(slot)))for(const slot of ['NeckWear','Neckpad','FaceWear'])if(relaxedTeeNeckwearConflict(proposedShirt,slots.includes(slot)?item.itemName:get(elements,slot)))return 'Relaxed tees cannot be worn with turtlenecks, ski masks or balaclavas';
+  if (slots.some(slot => slot === 'OuterShirt' || slot === 'InnerShirt') && relaxedTeeJerseyConflict(proposedShirt, get(proposed,'OuterShirt'), options)) return 'Relaxed tees cannot be worn with this jersey style';
+  if(slots.some(slot=>['InnerShirt','NeckWear','Neckpad','FaceWear'].includes(slot)))for(const slot of ['NeckWear','Neckpad','FaceWear'])if(relaxedTeeNeckwearConflict(proposedShirt,get(proposed,slot),options))return 'Relaxed tees cannot be worn with turtlenecks, ski masks or balaclavas';
   for(const side of ['Left','Right']){
     const armSlot=`${side}ArmWear`,sleeve=slots.includes(armSlot)?item.itemName:get(elements,armSlot),shirt=slots.includes('InnerShirt')?item.itemName:get(elements,'InnerShirt');
     if(slots.includes(armSlot)||slots.includes('InnerShirt')){
@@ -40,10 +50,6 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
       if (armAccessoryRestrictions(get(elements, `${side}ArmWear`), item.itemName, get(elements, "InnerShirt"),options).wrist) return "Sleeve covers the wrist tape";
       if (equipmentSemantics(get(elements, `${side}ElbowWear`))?.bodyRegion === "wrist") return "Existing elbow-slot wrist accessory occupies this region";
     }
-  }
-  if (slots.some(slot=>['OuterShirt','InnerShirt','InnerPants'].includes(slot)) && uniformItem(elements, 'OuterPants') === CUTOFF_PANTS) {
-    const proposed=elements.filter(element=>!slots.includes(element.slotType)).concat(slots.map(slotType=>({slotType,itemAssetName:item.itemName})));
-    if(cutoffPantsConflict(proposed))return slots.includes('InnerPants')?'Leg base layers cannot be added with cutoff pants':'Outfit conflicts with cutoff pants';
   }
   if (semantic.actualType === "raw-backplate") {
     const flak = get(elements, "FlakJacket");
@@ -72,9 +78,11 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
 // Pool-only targeting must not restrict deliberate Equipment Mapper edits.
 export function allowedPoolPosition(item, position){
   if(!item)return false;const p=String(position).toUpperCase();
+  if(item.itemName===ACE_MID_LENGTH_CUTOFF&&!isMidLengthCutoffPosition(p))return false;
+  if(STANDARD_LOWEST_JERSEYS.includes(item.itemName)&&!isLowestJerseyPosition(p))return false;
   if(item.allowedPositions&&!item.allowedPositions.includes(p))return false;
   if(/^GearWrist_gloveTapedLarge_/i.test(item.itemName)&&!['LT','LG','C','RG','RT','OL','LE','RE','LEDG','REDG','LEDGE','REDGE','EDGE','DT','DL','LB','MLB','MIKE','SAM','WILL','LOLB','ROLB','TE','FB'].includes(p))return false;
-  if(item.itemName==='Towel2_South'&&!['WR','CB','FS','SS','S'].includes(p))return false;
+  if(['Towel2_South','Ace_Towel2_South_Black'].includes(item.itemName)&&!['WR','CB','FS','SS','S'].includes(p))return false;
   if(['LT','LG','C','RG','RT','OL','DT','K','P'].includes(p)){
     if(/balaclava|turtleneck|string towel/i.test(item.displayName??'')||item.itemName==='Towel2_South')return false;
     if(item.slots?.some(slot=>/^(Left|Right)HandWear$/.test(slot))){

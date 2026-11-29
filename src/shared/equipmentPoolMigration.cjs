@@ -4,6 +4,24 @@
     if(!value||typeof value!=='object'||Array.isArray(value)||(value._version!==undefined&&value._version!==2))return value;
     const result=structuredClone(value),legacy=!Object.hasOwn(value,'vanilla');
     const category=(origin,id)=>definitions[origin]?.find(c=>c.id===id);
+    const rawNeckwear=result.raw?.neckwear,rawNecklaces=category('raw','necklaces');
+    if(rawNecklaces&&rawNeckwear&&typeof rawNeckwear==='object'&&!Array.isArray(rawNeckwear)&&!Object.hasOwn(result.raw,'necklaces')){
+      const necklaceIds=new Set(rawNecklaces.items.map(idOf));
+      const ids=rawNeckwear.items??[...category('raw','neckwear').defaultItems,...rawNecklaces.defaultItems];
+      if(Array.isArray(ids)){
+        const validRollGroups=Array.isArray(rawNeckwear.rollGroups)&&rawNeckwear.rollGroups.every(group=>Array.isArray(group?.items));
+        const subset=items=>({...rawNeckwear,items,...(validRollGroups?{
+          rollGroups:rawNeckwear.rollGroups.map(group=>({...group,items:group.items.filter(id=>items.includes(id))})).filter(group=>group.items.length)
+        }:{})});
+        result.raw.neckwear=subset(ids.filter(id=>!necklaceIds.has(id)));
+        result.raw.necklaces=subset(ids.filter(id=>necklaceIds.has(id)));
+      }
+    }
+    // v1.10.14 removed Ace's temporary handwarmer variants. Drop the old
+    // category while keeping the rest of the saved pool and its chances.
+    if(result.ace&&typeof result.ace==='object'&&!Array.isArray(result.ace)&&!category('ace','handwarmers')){
+      delete result.ace.handwarmers;
+    }
     const effective=(origin,id,choice)=>({...choice,items:Object.hasOwn(choice,'items')?choice.items:category(origin,id)?.[origin==='unlocked'?'previousUnlockedDefaultItems':'previousVanillaDefaultItems']??category(origin,id)?.defaultItems??[]});
     function merge(origin,id,incoming){
       result[origin]??={};const old=result[origin][id];

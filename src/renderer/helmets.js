@@ -29,7 +29,7 @@ function helmetRepairExplanation(prepared, settings, position = "all") {
   const supported = models.filter(model => (configuration ? mix[model.id] > 0 : prepared.defaultRepairHelmetIds?.includes(model.id) || settings.allowVicisZero2 && model.id === "GearHelmet_VicisZero2") && (position === "all" || model.positions.includes(position)));
   const list = supported.map(model => model.label).join(", ");
   const scope = configuration ? position === "all" ? "the All Positions Mix" : `the ${localizedPosition(position)} mix` : "Toolkit Defaults";
-  return `Helmets allowed by ${scope}: ${list || "None — select a compatible helmet"}. Repair Only keeps these helmets and replaces excluded or incompatible models. ` + (configuration ? "0% means excluded. A facemask that does not fit an allowed helmet is corrected without replacing that helmet. Position-specific mixes override the All Positions Mix, including 0% settings. " : "Toolkit Defaults keep an existing allowed helmet and facemask as they are. ") + "Every listed helmet can be configured for every position group, including OL. Only facemasks compatible with the chosen helmet are used. Balance All also adjusts already-allowed helmets to approach the target percentages.";
+  return `Helmets allowed by ${scope}: ${list || "None — select a compatible helmet"}. Repair Only keeps these helmets and replaces excluded or incompatible models. ` + (configuration ? "0% means excluded. A facemask that does not fit an allowed helmet is corrected without replacing that helmet. Position-specific mixes override the All Positions Mix, including 0% settings. " : "Toolkit Defaults keep an existing allowed helmet and facemask as they are. They repair masks that belong to another helmet family. ") + "Every listed helmet can be configured for every position group, including OL. Only facemasks compatible with the chosen helmet are used. Balance All also adjusts already-allowed helmets to approach the target percentages.";
 }
 function helmetReviewRows(prepared) {
   const settings = currentHelmetSettings();
@@ -65,9 +65,17 @@ function bindHelmetEditor(prepared) {
   button.addEventListener("click", () => openHelmetEditor(prepared, input)); sync();
 }
 function openHelmetEditor(prepared, input) {
-  const models = prepared.helmetModels ?? [], positions = prepared.helmetPositions ?? [];
+  const models = (prepared.helmetModels ?? []).filter(model=>!model.requiresSpecter||document.getElementById("patcher-uses-specter")?.checked), positions = prepared.helmetPositions ?? [];
   if (!models.length) { toast("Helmet settings are unavailable. Select your save again."); return; }
   const original = helmetDistributionOptions(), draft = structuredClone(original ?? { mode: "custom", global: prepared.defaultHelmetWeights, positions: {} });
+  const shown = new Set(models.map(model=>model.id));
+  const projectMix = mix => {
+    const weights = Object.fromEntries(models.map(model=>[model.id,mix[model.id]??0]));
+    for(const model of prepared.helmetModels)if(model.requiresSpecter&&!shown.has(model.id)&&mix[model.id])weights[model.baseHelmet]+=mix[model.id];
+    return weights;
+  };
+  draft.global = projectMix(draft.global);
+  for(const [key,mix] of Object.entries(draft.positions??{}))draft.positions[key]=projectMix(mix);
   // Older individual-position presets retain their values until this editor is
   // saved. Grouping uses an equal average when multiple old mixes differ.
   const aliases = { LT:"OL", LG:"OL", C:"OL", RG:"OL", RT:"OL", LE:"EDGE", RE:"EDGE", LEDG:"EDGE", REDG:"EDGE", LOLB:"LB", MLB:"LB", ROLB:"LB", SAM:"LB", MIKE:"LB", WILL:"LB", K:"K/P", P:"K/P" };
@@ -81,8 +89,12 @@ function openHelmetEditor(prepared, input) {
   draft.mode = "custom";
   let mode = original || document.getElementById("helmet-allow-vicis").checked ? "custom" : "default", position = "all", maskPosition = "all", maskHelmet = models[0].id, balance = document.getElementById("helmet-balance").checked;
   const savedMasks = readJsonControl("facemask-pools-json", null);
-  const masks = structuredClone(savedMasks?.global ?? savedMasks ?? Object.fromEntries(models.map(model => [model.id, model.defaultMasks])));
-  const maskPositions = structuredClone(savedMasks?.positions ?? {});
+  const migratePools = (pools, complete) => Object.fromEntries(models.filter(model=>complete||Object.hasOwn(pools,model.id)).map(model=>{
+    const valid=(pools[model.id]??model.defaultMasks).filter(mask=>model.masks.includes(mask));
+    return [model.id,valid.length?[...valid]:[...model.defaultMasks]];
+  }));
+  const masks = migratePools(savedMasks?.global ?? savedMasks ?? {}, true);
+  const maskPositions = Object.fromEntries(Object.entries(savedMasks?.positions??{}).map(([key,pools])=>[key,migratePools(pools,false)]));
   const dialog = createConfigurationDialog({ title:"Helmets & Facemasks", description:"Choose repairs or population balancing, edit helmet mixes by position group, and select compatible facemasks. OL and all Vicis variants can be configured. Only your eligible Player Pool is affected.", eyebrow:"Equipment Patcher", className:"helmet-editor", saveLabel:"Save Helmet Settings" });
   if (!dialog) return;
   dialog.querySelector(".configuration-body").innerHTML = `<fieldset class="helmet-action-choices"><legend>1. What Should This Pass Do?</legend><label><input type="radio" name="helmet-action" value="repair" data-helmet-action><span><strong>Repair Only</strong><small>Replace excluded helmets and facemasks; keep allowed combinations.</small></span></label><label><input type="radio" name="helmet-action" value="balance" data-helmet-action><span><strong>Balance All</strong><small>Also balance existing helmets with the fewest practical swaps.</small></span></label></fieldset><p class="helmet-mode-note" data-helmet-zero-note></p><div class="helmet-editor-toolbar"><label><strong data-config-section-heading>2. Helmet Mix</strong><select data-helmet-mode><option value="default">Toolkit Defaults</option><option value="custom">Custom Percentages</option></select></label><label data-position-field><strong>Edit Percentages For</strong><select data-helmet-position><option value="all">All Positions Mix</option>${positions.map(value=>`<option value="${value}">${value}</option>`).join("")}</select></label></div><div data-custom-helmet-settings><label class="helmet-inherit" data-inherit-label hidden><input type="checkbox" data-helmet-inherit> Use the All Positions Mix for This Group</label><p class="muted">Every model is available for every group. A group override takes priority, including 0%. Toolkit Defaults remain SpeedFlex 70%, Axiom 10%, F7 10%, F7 Pro 10%; other models start at 0%.</p><div class="helmet-editor-total"><strong data-helmet-total></strong><button type="button" class="button secondary" data-helmet-balance>Normalize to 100%</button><button type="button" class="button secondary" data-helmet-reset>Reset This Mix</button></div><div class="helmet-weight-grid" data-helmet-weights></div></div><section class="facemask-pool-section"><h3>3. Facemask Pools</h3><p class="muted">Choose the masks allowed for each helmet. Compatible masks that used to be left out are listed but start unchecked. An unchecked existing mask is replaced, even in Repair Only. Each helmet must retain at least one mask.</p><label><strong>Helmet</strong><select data-mask-helmet>${models.map(model=>`<option value="${model.id}">${escapeHtml(model.label)}</option>`).join("")}</select></label><div class="team-picker-toolbar"><input class="input" type="search" data-mask-search placeholder="Find a facemask"><button type="button" class="button secondary" data-mask-all>All</button><button type="button" class="button secondary" data-mask-clear>Clear</button><button type="button" class="button secondary" data-mask-defaults>Default Pool</button></div><strong data-mask-count></strong><div class="facemask-pool-list" data-mask-list></div></section><p class="muted">FBS and directional FCS are balanced separately. Needed replacements are spread across teams. Preview includes before/after helmet counts and target percentages.</p>`;

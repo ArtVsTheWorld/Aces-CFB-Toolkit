@@ -11,12 +11,15 @@ export function applyQuickstartSpecialistCutoff({ players, visuals, visualsTable
   const result = applyGlobalEquipmentFixes(players, visuals, visualsTableId, {
     cutoffPantsFix: true,
     cutoffPantsCaps: settings.patcher.cutoffPantsCaps,
+    usingAceEquipmentMod: settings.patcher.usingAceEquipmentMod,
     adjustOutfitForCutoff: settings.patcher.adjustOutfitForCutoff,
+    cutoffOutfitJersey: settings.patcher.cutoffOutfitJersey,
     replaceStandardWithCutoff: settings.patcher.replaceStandardWithCutoff,
     fillFrequencies: settings.patcher.fillFrequencies,
     protectOriginalEaPlayers: settings.mods.protectOriginalEaPlayers,
     seed: settings.patcher.seed,
     teamNames, fcsTeamIndexes, activePlayerRows: specialists,
+    uniformPopulationEligible: record => specialists.has(rows.get(record)),
     eligiblePlayer: record => specialists.has(rows.get(record)) && processedRows.has(rows.get(record))
   });
   fixes.cutoffPantsChanges.push(...result.cutoffPantsChanges);

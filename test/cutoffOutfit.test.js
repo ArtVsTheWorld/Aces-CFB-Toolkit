@@ -4,7 +4,7 @@ import { applyGlobalEquipmentFixes } from '../src/main/tools/equipment/core/glob
 import { normalizeEquipmentOptions } from '../src/main/tools/equipment/runner.js';
 import { quickstartSettings } from '../src/main/tools/equipmentQuickstart/runner.js';
 import { DEFAULT_CUTOFF_PANTS_CAPS } from '../src/main/tools/equipment/core/unlockedUniforms.js';
-import { CUTOFF_JERSEYS, CUTOFF_PANTS, cutoffPantsConflict } from '../src/main/tools/equipment/core/uniformCompatibility.js';
+import { CUTOFF_PANTS } from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import { enforceEquipmentCompatibility, RELAXED_TEE_REPLACEMENTS } from '../src/main/tools/equipment/core/compatibility.js';
 
 const element = (slotType, itemAssetName) => ({ slotType, itemAssetName, keep: { metadata: true } });
@@ -15,68 +15,75 @@ const caps = value => Object.fromEntries(Object.keys(DEFAULT_CUTOFF_PANTS_CAPS).
 const visual = (...outfits) => ({ isEmpty: false, RawData: raw(...outfits) });
 const field = record => JSON.parse(record.RawData).loadouts.filter(loadout => loadout.loadoutType === 'PlayerOnField');
 const item = (outfit, slot) => outfit.loadoutElements.find(element => element.slotType === slot)?.itemAssetName;
-const options = extra => normalizeEquipmentOptions({ cutoffPantsFix: true, cutoffPantsCaps: caps(100), fillFrequencies: { cutoffPants: true }, ...extra }, false);
+const options = extra => normalizeEquipmentOptions({ usingUnlockedMod:true, usingAceEquipmentMod:true, cutoffMidLengthPercent:0, cutoffPantsFix: true, cutoffPantsCaps: caps(100), fillFrequencies: { cutoffPants: true }, ...extra }, false);
 const run = (players, visuals, extra = {}) => applyGlobalEquipmentFixes(players, visuals, 10, { ...options(extra), ...extra, seed: 201 });
 
-test('outfit adjustment defaults on in Patcher and Unlocked Quickstart, off in Randomizer/vanilla Quickstart, and honors false', () => {
-  assert.equal(normalizeEquipmentOptions({}, false).adjustOutfitForCutoff, true);
-  assert.equal(normalizeEquipmentOptions({ adjustOutfitForCutoff: false }, false).adjustOutfitForCutoff, false);
-  assert.equal(normalizeEquipmentOptions({ adjustOutfitForCutoff: true }, true).adjustOutfitForCutoff, false);
-  assert.equal(quickstartSettings({ unlocked: true }).patcher.adjustOutfitForCutoff, true);
-  assert.equal(quickstartSettings({ unlocked: false }).patcher.adjustOutfitForCutoff, false);
+test('saved outfit adjustment works without Ace and is ignored only with Ace selected', () => {
+  for (const adjustOutfitForCutoff of [true, false]) {
+    const saved = normalizeEquipmentOptions({ cutoffPantsFix: true, cutoffPantsCaps: { WR: 27 }, adjustOutfitForCutoff }, false);
+    assert.equal(saved.cutoffPantsFix, true);
+    assert.equal(saved.cutoffPantsCaps.WR, 27);
+    assert.equal(saved.adjustOutfitForCutoff,adjustOutfitForCutoff);
+    assert.equal(options({adjustOutfitForCutoff}).adjustOutfitForCutoff,false);
+  }
+  assert.equal(quickstartSettings({ unlocked: true }).patcher.cutoffPantsFix, true);
 });
 
-test('selected outfits get a compatible pair, exact slot audit, and no unrelated or metadata changes', () => {
+test('selected outfits change only pants and retain exact metadata and a pants-only audit', () => {
   const visuals = [visual(outfit()), visual(outfit())], before = structuredClone(visuals);
   const result = run([player(0), player(1)], visuals, { eligiblePlayer: p => p.LastName === '0' });
   const changed = field(visuals[0])[0];
   assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS);
-  assert.equal(item(changed, 'OuterShirt'), 'Gear_JerseyStyle_RolledLowest_Untucked');
-  assert.equal(item(changed, 'InnerShirt'), 'Gear_Undershirt_CompressionTCrewSleeveless');
-  assert.equal(cutoffPantsConflict(changed.loadoutElements), null);
-  assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements)), []);
+  assert.equal(item(changed, 'OuterShirt'), 'Gear_JerseyStyle_SleeveTight');
+  assert.equal(item(changed, 'InnerShirt'), 'Undershirt_None');
+  assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements),{usingAceEquipmentMod:true}), []);
   const expected = JSON.parse(before[0].RawData);
-  for (const slot of ['OuterPants', 'OuterShirt', 'InnerShirt']) expected.loadouts[0].loadoutElements.find(e => e.slotType === slot).itemAssetName = item(changed, slot);
+  expected.loadouts[0].loadoutElements.find(e => e.slotType === 'OuterPants').itemAssetName = CUTOFF_PANTS;
   assert.deepEqual(JSON.parse(visuals[0].RawData), expected);
   assert.deepEqual(visuals[1], before[1]);
-  assert.deepEqual(result.cutoffPantsChanges.map(change => change.slot).sort(), ['InnerShirt', 'OuterPants', 'OuterShirt']);
+  assert.deepEqual(result.cutoffPantsChanges.map(change => change.slot).sort(), ['OuterPants']);
 });
 
-test('all four compatible jerseys and existing compression shirts stay unchanged', () => {
-  const shirt = 'Gear_Undershirt_CompressionTCrewSleeveless_Black';
-  for (const jersey of CUTOFF_JERSEYS) {
+test('tucked, untucked, and unknown jersey styles keep their existing undershirts', () => {
+  const shirt = 'Gear_Undershirt_Ace_Compression_Black';
+  for (const jersey of ['Gear_Low_TuckedUndershirt', 'Gear_JerseyStyle_RolledLowest_Untucked', 'UnknownJersey']) {
     const visuals = [visual(outfit(jersey, shirt))], result = run([player(0)], visuals), changed = field(visuals[0])[0];
     assert.equal(item(changed, 'OuterShirt'), jersey); assert.equal(item(changed, 'InnerShirt'), shirt);
     assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS); assert.equal(result.cutoffPantsChanges.length, 1);
-    assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements)), []);
+    assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements),{usingAceEquipmentMod:true}), []);
   }
 });
 
-test('each known incompatible relaxed tee gets its verified matching compression shirt after a jersey adjustment', () => {
+test('Ace keeps relaxed tees with cutoff pants even during the compatibility pass', () => {
   for (const [tee, replacement] of Object.entries(RELAXED_TEE_REPLACEMENTS)) {
-    for (const jersey of ['Gear_JerseyStyle_SleeveTight', ...CUTOFF_JERSEYS]) {
-      const visuals = [visual(outfit(jersey, tee))]; run([player(0)], visuals);
-      const changed = field(visuals[0])[0], expected = jersey === 'Gear_JerseyStyle_SleeveTight' ? 'Gear_JerseyStyle_RolledLowest_Untucked' : jersey;
-      assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS); assert.equal(item(changed, 'OuterShirt'), expected);
-      assert.equal(item(changed, 'InnerShirt'), jersey === 'Gear_JerseyStyle_SleeveTight_Untucked' ? tee : replacement);
-      assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements)), []);
-    }
+    const jersey = 'Gear_JerseyStyle_RolledLowest_Untucked';
+    const visuals = [visual(outfit(jersey, tee))]; run([player(0)], visuals);
+    const changed = field(visuals[0])[0];
+    assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS);
+    assert.equal(item(changed, 'OuterShirt'), jersey);
+    assert.equal(item(changed, 'InnerShirt'), tee);
+    enforceEquipmentCompatibility(changed.loadoutElements,{usingAceEquipmentMod:true});
+    assert.equal(item(changed, 'InnerShirt'), tee);
+    enforceEquipmentCompatibility(changed.loadoutElements,{usingAceEquipmentMod:false});
+    assert.equal(item(changed, 'InnerShirt'), replacement);
+    assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS);
   }
 });
 
-test('active and unknown leg base layers still exclude the whole player without any outfit adjustment', () => {
+test('cutoff conversion keeps active and unknown leg layers', () => {
   for (const base of ['GearLegsBase_LeftSleeve_White', 'UnknownTights']) {
-    const visuals = [visual(outfit(undefined, undefined, base))], before = structuredClone(visuals);
-    const result = run([player(0)], visuals); assert.deepEqual(visuals, before);
-    assert.equal(result.cutoffPantsChanges.length, 0); assert.equal(result.uniformPopulation[0].incompatible, 1);
+    const visuals = [visual(outfit(undefined, undefined, base))];
+    const result = run([player(0)], visuals), changed = field(visuals[0])[0];
+    assert.equal(item(changed, 'InnerPants'), base);
+    assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS);
+    assert.equal(result.uniformPopulation[0].cutoffAfter, 1);
   }
 });
 
-test('turning adjustment off retains skip behavior; the sub-option alone cannot enable the pass', () => {
-  for (const extra of [{ adjustOutfitForCutoff: false }, { cutoffPantsFix: false }]) {
-    const visuals = [visual(outfit())], before = structuredClone(visuals);
-    assert.equal(run([player(0)], visuals, extra).cutoffPantsChanges.length, 0); assert.deepEqual(visuals, before);
-  }
+test('below-knee conversion alone cannot enable the cutoff pass', () => {
+  const visuals = [visual(outfit(undefined, undefined, undefined, 'GearPants_Standard'))], before = structuredClone(visuals);
+  assert.equal(run([player(0)], visuals, { cutoffPantsFix: false, replaceStandardWithCutoff: true }).cutoffPantsChanges.length, 0);
+  assert.deepEqual(visuals, before);
 });
 
 test('only selected players change: team caps, protection, deterministic choice and repeat runs still hold', () => {
@@ -86,7 +93,7 @@ test('only selected players change: team caps, protection, deterministic choice 
   run(players, visuals, extra); run(players, copy, extra); assert.deepEqual(visuals, copy);
   for (const start of [0, 20]) {
     const changed = visuals.slice(start, start + 20).filter((record, index) => record.RawData !== before[start + index].RawData);
-    // 19 eligible players round the 10% cutoff limit up to two; excluded players stay untouched.
+    // 19 eligible players give the team two of the position group’s cutoff slots; excluded players stay untouched.
     assert.equal(changed.length, 2); assert.deepEqual(visuals[start], before[start]);
   }
   const after = structuredClone(visuals); assert.equal(run(players, visuals, extra).cutoffPantsChanges.length, 0); assert.deepEqual(visuals, after);
@@ -99,23 +106,51 @@ test('shared visuals and original EA protected players cannot be adjusted', () =
   run([...shared, protectedPlayer], visuals); assert.deepEqual(visuals, before);
 });
 
-test('original Standard Pants still need the explicit override; force fit does not bypass caps or leg-layer guards', () => {
+test('original Standard Pants still need the explicit cap override when a leg layer is present', () => {
   for (const replaceStandardWithCutoff of [false, true]) {
     const visuals = [visual(outfit(undefined, undefined, undefined, 'GearPants_Standard')), visual(outfit(undefined, undefined, 'Tights', 'GearPants_Standard'))];
     const result = run([player(0), player(1)], visuals, { pantsFix: true, replaceStandardWithCutoff, cutoffPantsCaps: caps(0) });
     assert.equal(item(field(visuals[0])[0], 'OuterPants'), replaceStandardWithCutoff ? CUTOFF_PANTS : 'GearPants_AboveKnee');
-    assert.equal(item(field(visuals[1])[0], 'OuterPants'), 'GearPants_AboveKnee');
+    assert.equal(item(field(visuals[1])[0], 'OuterPants'), replaceStandardWithCutoff ? CUTOFF_PANTS : 'GearPants_AboveKnee');
     assert.equal(item(field(visuals[1])[0], 'OuterShirt'), 'Gear_JerseyStyle_SleeveTight');
-    assert.equal(result.uniformPopulation[0].standardReplacements, replaceStandardWithCutoff ? 1 : 0);
+    assert.equal(item(field(visuals[1])[0], 'InnerPants'), 'Tights');
+    assert.equal(result.uniformPopulation[0].standardReplacements, replaceStandardWithCutoff ? 2 : 0);
   }
 });
 
-test('multiple on-field outfits, absent slots and the lower-jersey pass finish with compatible final pairs', () => {
+test('cutoff works across multiple outfits with missing shirts and independent jersey lowering', () => {
   const missing = outfit(); missing.loadoutElements = missing.loadoutElements.filter(e => !['OuterShirt', 'InnerShirt'].includes(e.slotType));
   const visuals = [visual(outfit('Gear_Low_TuckedUndershirt'), missing)];
   run([player(0)], visuals, { lowerRolledJerseyFix: true });
-  for (const changed of field(visuals[0])) {
-    assert.equal(item(changed, 'OuterPants'), CUTOFF_PANTS); assert.equal(cutoffPantsConflict(changed.loadoutElements), null);
-    assert.deepEqual(enforceEquipmentCompatibility(structuredClone(changed.loadoutElements)), []);
-  }
+  const [tucked, noShirt] = field(visuals[0]);
+  assert.equal(item(tucked, 'OuterPants'), CUTOFF_PANTS);
+  assert.equal(item(tucked, 'OuterShirt'), 'Gear_JerseyStyle_RolledLowest');
+  assert.equal(item(tucked, 'InnerShirt'), 'Gear_Undershirt_Ace_Compression_White');
+  assert.equal(item(noShirt, 'OuterPants'), CUTOFF_PANTS);
+  assert.equal(item(noShirt, 'OuterShirt'), undefined);
+  assert.equal(item(noShirt, 'InnerShirt'), undefined);
+});
+
+test('above-knee conversion preserves cutoff pants worn in a different outfit', () => {
+  const cutoff = outfit(undefined, undefined, undefined, CUTOFF_PANTS);
+  const belowKnee = outfit(undefined, undefined, undefined, 'GearPants_Standard');
+  const visuals = [visual(cutoff, belowKnee)];
+  run([player(0)], visuals, { pantsFix: true });
+  const [first, second] = field(visuals[0]);
+  assert.deepEqual(first, cutoff);
+  assert.equal(item(second, 'OuterPants'), 'GearPants_AboveKnee');
+});
+
+test('Unlocked alone still checks jersey and undershirt fit, and its saved adjustment can fit the outfit', () => {
+  const options = {usingAceEquipmentMod:false};
+  const untreated = [visual(outfit())];
+  const skipped = run([player(0)], untreated, {...options,adjustOutfitForCutoff:false});
+  assert.equal(skipped.uniformPopulation[0].incompatible,1);
+  assert.equal(item(field(untreated[0])[0],'OuterPants'),'GearPants_AboveKnee');
+  const fitted = [visual(outfit())];
+  run([player(0)], fitted, options);
+  const [changed] = field(fitted[0]);
+  assert.equal(item(changed,'OuterPants'),CUTOFF_PANTS);
+  assert.equal(item(changed,'OuterShirt'),'Gear_JerseyStyle_RolledLow');
+  assert.equal(item(changed,'InnerShirt'),'Gear_Undershirt_CompressionTCrewSleeveless');
 });

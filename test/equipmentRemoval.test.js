@@ -25,7 +25,7 @@ test('supplemental named items remove only optional slots and do not become gene
  }
  for(const id of ['G_Hoodie_Sleeveless_Ravens_ML_PUR','FaceMarks_RawDiamondStudEarrings']){
   const parsed={loadouts:[{loadoutElements:[{itemAssetName:id}]}]};assert.equal(removeSelectedEquipment(parsed,[id]).length,0,'Unverified backing assets need an explicit optional saved slot');
-  assert.ok(!EQUIPMENT_ITEMS.some(item=>item.itemName===id),'Removal does not add generation eligibility');
+  assert.ok(!EQUIPMENT_ITEMS.some(item=>item.itemName===id&&item.semantic.poolEligible), 'Removal does not add generation eligibility');
  }
 });
 test('removal only offers supported optional categories and rejects protected gear even through direct API calls',()=>{

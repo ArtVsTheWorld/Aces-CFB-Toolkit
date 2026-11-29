@@ -1,0 +1,24 @@
+import fs from 'node:fs';
+
+const inventory=JSON.parse(fs.readFileSync(new URL('./equipmentAceInventory.json',import.meta.url),'utf8'));
+export const ACE_ITEMS=Object.freeze(inventory.items.map(Object.freeze));
+const byName=new Map(ACE_ITEMS.map(item=>[item.itemName.toLowerCase(),item]));
+export const aceItem=asset=>typeof asset==='string'?byName.get(asset.toLowerCase()):undefined;
+export const isAceLegTattoo=asset=>aceItem(asset)?.tattoo==='leg';
+export const ACE_LEG_TATTOO_SLOTS=Object.freeze(inventory.legSavePlacement.slots);
+export const ACE_PANTS_STRINGS=ACE_ITEMS.find(item=>item.slots[0]==='WaistWear').itemName;
+export const ACE_ULTRA_TIGHT_SLEEVES=ACE_ITEMS.find(item=>item.slots[0]==='OuterShirt').itemName;
+export const ACE_PRIMARY_HOODIE=Object.freeze(inventory.unlockedHoodie);
+export const ACE_RETIRED_ITEMS=Object.freeze(inventory.retiredItems);
+const colorFamilies=new Map(),colorItems=new Map();
+for(const item of [...ACE_ITEMS,ACE_PRIMARY_HOODIE]){
+  if(!item.colorFamily)continue;
+  if(!colorFamilies.has(item.colorFamily))colorFamilies.set(item.colorFamily,{});
+  const family=colorFamilies.get(item.colorFamily);
+  family[item.themeColors[0]]=item.itemName;
+  colorItems.set(item.itemName.toLowerCase(),family);
+}
+for(const family of colorFamilies.values())Object.freeze(family);
+export const aceColorFamily=asset=>typeof asset==='string'?colorItems.get(asset.toLowerCase()):undefined;
+export const ACE_HOODIE_COLORS=colorFamilies.get('sleevelessHoodie');
+export const ACE_TATTOOS=Object.freeze(ACE_ITEMS.filter(item=>item.tattoo&&item.verifiedPlacement));

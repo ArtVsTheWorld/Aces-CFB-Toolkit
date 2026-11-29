@@ -120,6 +120,7 @@ function addPresetControls() {
     const compatibility = presetCompatibility(preset.configuration); if (compatibility.messages.length) throw new Error(compatibility.messages.join("\n")); const values = compatibility.values;
     if (!await appConfirm("Load Preset?", `Load "${preset.name}"? This replaces your current settings for ${tool.name} and clears its preview.`)) return;
     state.toolSettings.set(tool.id, values);
+    if (tool.id === "equipment-mapper") resetMapperSession();
     if (tool.id === "jersey-renumber") { state.jerseyMode = preset.configuration.jerseyMode === "no-duplicates" ? "no-duplicates" : "standard"; state.jerseyPreviews.clear(); }
     state.equipmentPreviews.delete(tool.id); state.equipmentWizard.delete(tool.id); state.genericPreviews.delete(tool.id); state.forceWinPreviews.delete(tool.id); state.dealbreakerPreviews.delete(tool.id);
     render(); toast(`Loaded ${preset.name} — run a new Preview when ready`);

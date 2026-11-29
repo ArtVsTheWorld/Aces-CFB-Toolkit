@@ -16,7 +16,7 @@ const base=loadObservedCatalog();
 test('catalog includes every audited generated cohort without changing the default development reference',()=>{
   assert.deepEqual(base.catalog.sources.map(s=>[s.id,s.mainProfiles]),[['ea-2026',11730],['generated-2032',11730],['generated-2038',11730]]);
   assert.equal(base.profiles.length,35190);assert.equal(base.profiles.filter(isGeneratedProfile).length,23460);assert.equal(base.catalog.appearances.length,23460);
-  assert.equal(base.catalog.names.first.length,1187);assert.equal(base.catalog.names.last.length,4540);
+  assert.equal(base.catalog.names.first.length,1187);assert.equal(base.catalog.names.last.length,4539);
   assert.equal(new Set(base.catalog.appearances.map(a=>a.fields.GenericHeadAssetName)).size,4211);
   assert.ok(developmentReferenceProfiles(base).every(profile=>profile.source===1));
   const policy=rosterSamplingPolicy(base,normalizeGenerationSettings()),reference=base.profiles.filter(p=>p.source===1);

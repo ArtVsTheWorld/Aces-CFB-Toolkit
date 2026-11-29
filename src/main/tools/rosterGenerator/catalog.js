@@ -3,6 +3,10 @@ import zlib from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {CATALOG_VERSION,RATING_FIELDS,CAP_BOUNDS,validateFootballProfile} from './contract.js';
 import {formulaIndex,calculateOverall} from './ratings.js';
+import {homeCityData,observedHomeReference} from './homeCities.js';
+import {STANDARD_NAME_ADDITIONS} from './namePoolData.js';
+import {STOCK_GENERIC_HEADS,UNIQUE_ROSTER_HEADS} from './appearanceHeads.js';
+import {loadUniquePortraits} from './appearancePortraits.js';
 
 let cached;
 export function prepareObservedCatalog(catalog) {
@@ -23,6 +27,24 @@ export function prepareObservedCatalog(catalog) {
   return {catalog,formulas,profiles,byPosition,byId};
 }
 export function loadObservedCatalog() {
-  if(!cached){const bytes=fs.readFileSync(new URL('./data/observed-v1.json.gz',import.meta.url));cached=prepareObservedCatalog(JSON.parse(zlib.gunzipSync(bytes)));cached.sha256=createHash('sha256').update(bytes).digest('hex');}
+  if(!cached){
+    const bytes=fs.readFileSync(new URL('./data/observed-v1.json.gz',import.meta.url));
+    const catalog=JSON.parse(zlib.gunzipSync(bytes));
+    catalog.names.standardAdditions=STANDARD_NAME_ADDITIONS;
+    catalog.uniqueHeads=UNIQUE_ROSTER_HEADS;
+    catalog.stockGenericHeads=STOCK_GENERIC_HEADS;
+    catalog.uniquePortraits=loadUniquePortraits();
+    for(const profile of catalog.profiles){
+      const reference=observedHomeReference(profile.home);
+      if(reference)profile.home.nearestCity=reference;
+      else if(profile.home)delete profile.home.nearestCity;
+    }
+    catalog.verifiedHometownReferences=true;
+    catalog.evidence.hometowns=homeCityData.evidence;
+    cached=prepareObservedCatalog(catalog);
+    cached.sha256=createHash('sha256').update(bytes).update(JSON.stringify(homeCityData))
+      .update(JSON.stringify(STANDARD_NAME_ADDITIONS)).update(JSON.stringify(UNIQUE_ROSTER_HEADS))
+      .update(JSON.stringify(STOCK_GENERIC_HEADS)).update(JSON.stringify(catalog.uniquePortraits)).digest('hex');
+  }
   return cached;
 }

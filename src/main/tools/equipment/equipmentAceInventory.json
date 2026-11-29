@@ -1,0 +1,1771 @@
+{
+  "version": "1.43",
+  "sha256": "8a336af7ce34e4d85be3ed4130da8b6a5d3cf1f32cf7fd7a40ca98e86c78e4fa",
+  "items": [
+    {
+      "itemName": "Backplate_Ace_Battle",
+      "displayName": "Battle Backplate",
+      "category": "Back Plate",
+      "slots": [
+        "BackPlate"
+      ],
+      "menuSlots": [
+        12
+      ],
+      "itemId": 11448802,
+      "origin": "ace"
+    },
+    {
+      "itemName": "Backplate_Ace_Gray",
+      "displayName": "Unbranded Backplate",
+      "category": "Back Plate",
+      "slots": [
+        "BackPlate"
+      ],
+      "menuSlots": [
+        12
+      ],
+      "itemId": 15435606,
+      "origin": "ace"
+    },
+    {
+      "itemName": "FaceMarks_Ace_joker",
+      "displayName": "Joker Face Paint",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 41522948,
+      "origin": "ace"
+    },
+    {
+      "itemName": "FaceMarks_Ace_halfblack",
+      "displayName": "Vertical Half Face Black",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 29994844,
+      "origin": "ace"
+    },
+    {
+      "itemName": "Gear_JerseyStyle_HighRoll",
+      "displayName": "Ultra Tight Sleeves",
+      "category": "Jersey Style",
+      "slots": [
+        "OuterShirt"
+      ],
+      "menuSlots": [
+        125
+      ],
+      "itemId": 56127485,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalDiamondTennis",
+      "displayName": "Diamond Tennis Chain",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 56431506,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalGoldCuban",
+      "displayName": "Gold Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 59240315,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalGoldRopeCross",
+      "displayName": "Gold Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 50509597,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalIcedCuban",
+      "displayName": "Iced Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 14932099,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_Ace_pearls",
+      "displayName": "Pearl Necklace",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 17415291,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_Ace_sharktooth",
+      "displayName": "Shark Tooth Necklace",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 13517857,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalSilverRopeCross",
+      "displayName": "Silver Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 39363773,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearNeckpad_OriginalSteelRopeCross",
+      "displayName": "Steel Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "NeckWear"
+      ],
+      "menuSlots": [
+        140
+      ],
+      "itemId": 46611062,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearPants_AceCutoff",
+      "displayName": "Pants Cutoff (Mid Length)",
+      "category": "Pants",
+      "slots": [
+        "OuterPants"
+      ],
+      "menuSlots": [
+        124
+      ],
+      "itemId": 19517482,
+      "origin": "ace"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_AboveAllReference_Left",
+      "displayName": "Above All - Reference",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 12781454,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_ParagraphAfterTheNoise",
+      "displayName": "After the Noise",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 59126359,
+      "origin": "ace",
+      "tattoo": "leg",
+      "placement": "Both legs",
+      "verifiedPlacement": true,
+      "displayOnly": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_AlwaysWithMe_Left",
+      "displayName": "Always With Me",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 30167762,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_AmericanFlash_Left",
+      "displayName": "American Flash",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 21072265,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Blessed_Left",
+      "displayName": "Blessed",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 65475671,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Bloodline_Left",
+      "displayName": "Bloodline",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 21283917,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_BuiltByFaith_Left",
+      "displayName": "Built by Faith",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 9190234,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_ByFaith_Left",
+      "displayName": "By Faith",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 62736604,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_ParagraphContentAndCapable",
+      "displayName": "Content and Capable",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 55404020,
+      "origin": "ace",
+      "tattoo": "leg",
+      "placement": "Both legs",
+      "verifiedPlacement": true,
+      "displayOnly": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_01",
+      "displayName": "Cross & Clouds",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 38010226,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Left outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_CrownAndBone_Left",
+      "displayName": "Crown & Bone",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 733414,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_ParagraphDirectedSteps_Left",
+      "displayName": "Directed Steps",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 7061663,
+      "origin": "ace",
+      "tattoo": "arm",
+      "placement": "Left arm",
+      "verifiedPlacement": true,
+      "displayOnly": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_13",
+      "displayName": "Do the Work",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 20318180,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Right outer leg"
+    },
+    {
+      "itemName": "LegTattoo_Ace_10",
+      "displayName": "Eagle & Oak",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 35749555,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Left outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Earned_Left",
+      "displayName": "Earned",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 24982665,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_PairFaithAndFamily",
+      "displayName": "Faith & Family",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 35458224,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Both legs, thigh to ankle"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_FaithAndNumber_Left",
+      "displayName": "Faith & Number",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 50390849,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Family_Left",
+      "displayName": "Family",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 13897399,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_FamilyFirst_Left",
+      "displayName": "Family First",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 54722236,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_02",
+      "displayName": "Family Roots",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 26002579,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Left outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Forever_Left",
+      "displayName": "Forever",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 62987679,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Grace_Left",
+      "displayName": "Grace",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 19903728,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Heirloom_Left",
+      "displayName": "Heirloom",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 53343003,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_InMemory_Left",
+      "displayName": "In Memory",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 3719218,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_IronSaint_Left",
+      "displayName": "Iron Saint",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 3928108,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_15",
+      "displayName": "Keep Showing Up",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 16700873,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Right outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_LastLight_Left",
+      "displayName": "Last Light",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 312588,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_06",
+      "displayName": "Lion & Crown",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 35341182,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Right outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_LoyalToMine_Left",
+      "displayName": "Loyal to Mine",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 63190542,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Loyalty_Left",
+      "displayName": "Loyalty",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 35978033,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_09",
+      "displayName": "Loyalty",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 46499974,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Right outer leg"
+    },
+    {
+      "itemName": "LegTattoo_Ace_PairLoyalty",
+      "displayName": "Loyalty Pair",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 62419337,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Both legs, thigh to ankle"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_MyWhy_Left",
+      "displayName": "My Why",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 26878348,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_NightWatch_Left",
+      "displayName": "Night Watch",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 41969737,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_ParagraphNothingGivenLeft",
+      "displayName": "Nothing Given",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 9857847,
+      "origin": "ace",
+      "tattoo": "leg",
+      "placement": "Left calf",
+      "verifiedPlacement": true,
+      "displayOnly": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Blackwater_Left",
+      "displayName": "Osprey & Roses",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 779047,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkCityAndDice_Left",
+      "displayName": "Patchwork - City & Dice",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 60085557,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkCrossAndDove_Left",
+      "displayName": "Patchwork - Cross & Dove",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 2482203,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkEagleAndLaurel_Left",
+      "displayName": "Patchwork - Eagle & Laurel",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 63332446,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkFamilyRoots_Left",
+      "displayName": "Patchwork - Family Roots",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 53530762,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkMarbleAndScroll_Left",
+      "displayName": "Patchwork - Marble & Scroll",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 62327106,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkPantherAndChain_Left",
+      "displayName": "Patchwork - Panther & Chain",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 26082598,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkRazorAndRose_Left",
+      "displayName": "Patchwork - Razor & Rose",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 28094291,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkSerpentAndBlade_Left",
+      "displayName": "Patchwork - Serpent & Blade",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 64771906,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkWatchAndSwallow_Left",
+      "displayName": "Patchwork - Watch & Swallow",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 54074414,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_PatchworkWingsAndCrown_Left",
+      "displayName": "Patchwork - Wings & Crown",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 58851122,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Rattler_Left",
+      "displayName": "Rattler",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 62866486,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Redline_Left",
+      "displayName": "Redline",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 51742617,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Rooted_Left",
+      "displayName": "Rooted",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 25979552,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_PairRosesAndWings",
+      "displayName": "Roses & Wings",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 36649612,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Both legs, thigh to ankle"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_SaintMichael_Left",
+      "displayName": "Saint Michael",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 57551421,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_12",
+      "displayName": "Stay Ready",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 47609841,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Left outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_StayTrue_Left",
+      "displayName": "Stay True",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 11329772,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_11",
+      "displayName": "Still Here",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 62083532,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Right outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_ParagraphStillWaters_Left",
+      "displayName": "Still Waters",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 39271590,
+      "origin": "ace",
+      "tattoo": "arm",
+      "placement": "Left arm",
+      "verifiedPlacement": true,
+      "displayOnly": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_MothMoon_Left",
+      "displayName": "Stone Guardian",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 9001021,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_SundayPrayer_Left",
+      "displayName": "Sunday Prayer",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 26671394,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_TheSentinel_Left",
+      "displayName": "The Sentinel",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 6408430,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_TigerBreak_Left",
+      "displayName": "Tiger Break",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 61637147,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Timberline_Left",
+      "displayName": "Timberline",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 4319213,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "LegTattoo_Ace_07",
+      "displayName": "Time & Roses",
+      "category": "Tattoo",
+      "slots": [
+        "LeftLegTattoo",
+        "RightLegTattoo"
+      ],
+      "menuSlots": [
+        132,
+        133,
+        109
+      ],
+      "itemId": 58892642,
+      "origin": "ace",
+      "tattoo": "leg",
+      "displayOnly": true,
+      "verifiedPlacement": true,
+      "placement": "Left outer leg"
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Trust_Left",
+      "displayName": "Trust",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 30065791,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "ArmTattoo_Ace_Originals_Undertow_Left",
+      "displayName": "Undertow",
+      "category": "Tattoo",
+      "slots": [
+        "LeftArmTattoo"
+      ],
+      "menuSlots": [
+        84,
+        85,
+        116,
+        117
+      ],
+      "itemId": 50637326,
+      "origin": "ace",
+      "tattoo": "arm",
+      "displayOnly": true,
+      "verifiedPlacement": true
+    },
+    {
+      "itemName": "Ace_Towel2_South_Black",
+      "displayName": "String Towel (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 32171516,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_East_Black",
+      "displayName": "Towel - East (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 24086083,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_North_Black",
+      "displayName": "Towel - North (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 40185598,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_NorthEast_Black",
+      "displayName": "Towel - North East (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 45773644,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_NorthWest_Black",
+      "displayName": "Towel - North West (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 22848633,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_South_Black",
+      "displayName": "Towel - South (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 51506381,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_SouthEast_Black",
+      "displayName": "Towel - South East (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 7320609,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_SouthWest_Black",
+      "displayName": "Towel - South West (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 45678848,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Ace_Towel_West_Black",
+      "displayName": "Towel - West (Black)",
+      "category": "Towel",
+      "slots": [
+        "Towel"
+      ],
+      "menuSlots": [
+        26
+      ],
+      "itemId": 6608268,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Compression_Black",
+      "displayName": "Black Base Layer",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 18348333,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ],
+      "colorFamily": "sleevelessCompression"
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Compression_Primary",
+      "displayName": "Team Primary Base Layer",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 46834075,
+      "origin": "ace",
+      "themeColors": [
+        "primary"
+      ],
+      "colorFamily": "sleevelessCompression"
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Compression_Secondary",
+      "displayName": "Team Secondary Base Layer",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 9746897,
+      "origin": "ace",
+      "themeColors": [
+        "secondary"
+      ],
+      "colorFamily": "sleevelessCompression"
+    },
+    {
+      "itemName": "G_Ace_Hoodie_AllJerseys_BLA",
+      "displayName": "Sleeveless Hoodie Black",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 58755543,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ],
+      "colorFamily": "sleevelessHoodie"
+    },
+    {
+      "itemName": "G_Ace_Hoodie_AllJerseys_SEC",
+      "displayName": "Sleeveless Hoodie Team Secondary",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 63647102,
+      "origin": "ace",
+      "themeColors": [
+        "secondary"
+      ],
+      "colorFamily": "sleevelessHoodie"
+    },
+    {
+      "itemName": "G_Ace_Hoodie_AllJerseys_WHI",
+      "displayName": "Sleeveless Hoodie White",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 35563710,
+      "origin": "ace",
+      "themeColors": [
+        "white"
+      ],
+      "colorFamily": "sleevelessHoodie"
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Compression_White",
+      "displayName": "White Base Layer",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 15790043,
+      "origin": "ace",
+      "themeColors": [
+        "white"
+      ],
+      "colorFamily": "sleevelessCompression"
+    },
+    {
+      "itemName": "Waist_Ace_PantsStrings",
+      "displayName": "Pants Strings",
+      "category": "Waist Gear",
+      "slots": [
+        "WaistWear"
+      ],
+      "menuSlots": [
+        127
+      ],
+      "itemId": 2037907,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearWrist_Ace_Applewatch",
+      "displayName": "Apple Watch",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 35085690,
+      "origin": "ace",
+      "themeColors": [
+        "black"
+      ],
+      "colorFamily": "appleWatch"
+    },
+    {
+      "itemName": "GearWrist_Ace_AppleWhite",
+      "displayName": "Apple Watch (White Band)",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 24879686,
+      "origin": "ace",
+      "themeColors": [
+        "white"
+      ],
+      "colorFamily": "appleWatch"
+    },
+    {
+      "itemName": "GearWrist_Ace_IntegratedGold",
+      "displayName": "Gold Watch",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 40476843,
+      "origin": "ace"
+    },
+    {
+      "itemName": "GearWrist_Ace_IcedDayDate",
+      "displayName": "Iced Out Watch",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 46735317,
+      "origin": "ace"
+    }
+  ],
+  "legSavePlacement": {
+    "slots": [
+      "LeftLegTattoo",
+      "RightLegTattoo"
+    ],
+    "layer": "Base",
+    "itemInstanceTag": "same as itemAssetName",
+    "evidence": "v1.9.6 in-game Sock Height before/after. Still Here (LegTattoo_Ace_11) was written to both slots; InnerSocks stayed Gear_Socks_Low."
+  },
+  "unlockedHoodie": {
+    "itemName": "G_Hoodie_Sleeveless_Ravens_ML_PUR",
+    "displayName": "Sleeveless Hoodie Primary",
+    "origin": "unlocked",
+    "themeColors": [
+      "primary"
+    ],
+    "colorFamily": "sleevelessHoodie"
+  },
+  "retiredItems": [
+    "ArmTattoo_Ace_Originals_Blackwater_Right",
+    "ArmTattoo_Ace_Originals_MothMoon_Right",
+    "Gear_JerseyStyle_AceModernLoose",
+    "LegTattoo_Ace_ParagraphNothingGivenRight"
+  ]
+}

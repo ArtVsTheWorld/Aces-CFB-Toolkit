@@ -4,9 +4,24 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import editor from '../src/shared/mapperEditor.cjs';
 import {mapperCatalog} from '../src/main/tools/equipmentMapper/catalog.js';
+import {mapperItemPresentation} from '../src/main/tools/equipmentMapper/library.js';
 const library=mapperCatalog({confirmed:true,unlocked:true,raw:true,eljax:true}),items=library.items;
 const vanilla=items.find(i=>i.id==='catalog:InnerShirt:G_CompressionT_Crew_ShortSleeve_Basic_WHI');
 const unlocked=items.find(i=>i.id==='catalog:InnerShirt:G_CompressionT_Crew_ShortSleeve_BasicJ_WHI');
+
+test('a mod replacement keeps the same item ID and uses its active name and source',()=>{
+ const stock=mapperCatalog({confirmed:true}),slot='LeftHandWear',asset='GearHand_glove_NikeVaporJet5_Black';
+ const id='catalog:'+slot+':'+asset;
+ for(const [active,name,source] of [[stock,'Nike Vapor Jet 5 Glove Black','CFB 27 Equipment'],[library,'Nike Vapor Jet 9 Glove Black','Unlocked']]){
+  assert.equal(active.items.find(item=>item.id===id).name,name);
+  assert.deepEqual(mapperItemPresentation(active,slot,asset),{name,source});
+  assert.deepEqual(editor.sourceSummary({action:'copy',replacementId:id},active.items),[['Assign from',source]]);
+ }
+ const gameday=mapperCatalog({confirmed:true,eljax:true});
+ assert.deepEqual(mapperItemPresentation(gameday,'WaistWear','Handwarmer_Standard_Logo'),
+   mapperItemPresentation(gameday,'WaistWear','handwarmer_standard_logo'));
+ assert.equal(mapperItemPresentation(gameday,'WaistWear','Handwarmer_Standard_Logo').source,'GameDay Gear');
+});
 
 test('base-game and Unlocked selections retain exact identities and clearly identify their sources',()=>{
  assert.equal(vanilla.name,'White Compression Tee');assert.equal(unlocked.name,'Irish Jamo Sleeves White');assert.notEqual(vanilla.id,unlocked.id);

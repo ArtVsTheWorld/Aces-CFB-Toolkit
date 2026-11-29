@@ -12,7 +12,10 @@ import { prepareDealbreaker, runDealbreaker } from "./dealbreaker/runner.js";
 import { prepareNilToggle, runNilToggle } from "./nilToggle/runner.js";
 import { prepareRosterGenerator, runRosterGenerator } from "./rosterGenerator/runner.js";
 
+import { preparePlayerDna, runPlayerDna } from "./playerDna/runner.js";
+
 const handlers = new Map([
+  ["player-dna", { prepare: preparePlayerDna, run: runPlayerDna }],
   ['equipment-quickstart',{prepare:prepareEquipmentQuickstart,run:runEquipmentQuickstart}],
   ['equipment-mapper',{prepare:prepareEquipmentMapper,run:runEquipmentMapper}],
   ["roster-generator", { prepare: prepareRosterGenerator, run: runRosterGenerator }],

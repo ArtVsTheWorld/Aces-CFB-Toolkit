@@ -76,7 +76,7 @@ test("No Drip rates and equipment result match the agreed position groups", () =
   for (const [positions,chance] of [[ ["TE","MLB"], .10 ],[["FB","LOLB","ROLB"],.15],[["LE","RE"],.25],[["DT"],.40],[["K","P"],.50],[["LT","RT"],.75],[["LG","C","RG"],.80]]) for(const position of positions) assert.equal(noDripChanceForPosition(position),chance);
   const elements = [{ slotType: "LeftArmWear", itemAssetName: "GearArmSleeve_Baggy_Black" }, { slotType: "RightArmWear", itemAssetName: "GearArmSleeve_Baggy_Black" }, { slotType: "LeftElbowWear", itemAssetName: "ElbowGear_elbowpad_Black" }, { slotType: "RightElbowWear", itemAssetName: "ElbowGear_elbowpad_Black" }, { slotType: "LeftHandWear", itemAssetName: "GearHand_tapedHandFinger_Black" }, { slotType: "RightHandWear", itemAssetName: "GearHand_glove_NikeVaporJet8_Black" }, { slotType: "InnerPants", itemAssetName: "GearLegsBase_LeftSleeve_Black" }, { slotType: "Towel", itemAssetName: "Towel_Standard" }, { slotType: "Neckpad", itemAssetName: "GearNeckpad_SkiBlack" }, { slotType: "InnerSocks", itemAssetName: "Gear_Socks_Mid" }, { slotType: "LeftShoe", itemAssetName: "GearFootwear_shoe_low_NikeVaporEdge" }, { slotType: "RightShoe", itemAssetName: "GearFootwear_shoe_low_NikeVaporEdge" }, { slotType: "MouthWear", itemAssetName: "GearMouthpiece_PacifierDualHanging_Black2" }];
   const loadouts = [loadout(elements)]; applyNoDripEquipment(loadouts, "DT"); const slots = new Map(loadouts[0].loadoutElements.map(element => [element.slotType, element.itemAssetName]));
-  assert.equal(slots.get("LeftHandWear"), "GearHand_tapedHandFinger_Black"); assert.equal(slots.get("RightHandWear"), "GearHand_None");
+  assert.equal(slots.get("LeftHandWear"), "GearHand_tapedHandFinger_Black"); assert.equal(slots.get("RightHandWear"), "GearHand_glove_NikeVaporJet8_Black");
   assert.equal(slots.has("InnerPants"), false); assert.equal(slots.get("InnerSocks"), "Gear_Socks_Low");
   assert.equal(slots.get("LeftShoe"), "GearFootwear_shoe_low_NikeVaporEdge"); assert.equal(slots.get("MouthWear"), "GearMouthpiece_PacifierDualHanging_Black2");
 });
@@ -96,14 +96,14 @@ test("mouthpiece groups, distributions, and 85% non-destructive ceiling are exac
   assert.deepEqual(visuals.map(item => item.RawData), before); assert.equal(result.unlockedMouthpiecePlayersChanged, 0); assert.equal(result.populationSafeguards.mouthpieces.skill.equipped, 8); assert.equal(result.populationSafeguards.mouthpieces.skill.limited, true);
 });
 
-test("Unlocked Equipment Pool and No Drip options are separate and disabled by default", () => {
+test("Unlocked Equipment Pool and No Drip are separate, and No Drip defaults on", () => {
   assert.equal(normalizeEquipmentOptions({}, true).usingUnlockedMod, false);
   assert.equal(normalizeEquipmentOptions({}, true).noDripProfile, true);
   assert.equal(normalizeEquipmentOptions({}, false).unlockedMouthpieceFix, false);
   assert.equal(normalizeEquipmentOptions({}, false).unlockedRecolorFix, false);
   assert.throws(() => normalizeEquipmentOptions({ unlockedColorTheme: "neon" }, false), /Unknown unlocked accessory color theme/);
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
-  assert.match(renderer, /optionalPass\("equipment-no-drip", "No Drip Profile", "Gives some players a simpler look by removing selected accessories\."/);
+  assert.match(renderer, /optionalPass\("equipment-no-drip", "No Drip Profile", "Gives some players fewer decorative accessories\. Linemen keep their gloves and braces\."/);
   assert.match(renderer, /optionalPass\("equipment-unlocked", "Unlocked Equipment Pool"/);
   assert.match(renderer, /Standard equipment has its own CFB 27 Equipment pool/);
   assert.match(renderer, /optionalPass\("equipment-vanilla", "CFB 27 Equipment Pool"/);

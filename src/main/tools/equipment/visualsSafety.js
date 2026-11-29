@@ -131,6 +131,8 @@ export async function saveEquipmentCandidate(loaded, schemaPath, before, assignm
     if (verifyCandidate) await verifyCandidate(opened);
     if (hash(fs.readFileSync(savePath)) !== originalHash) throw new Error("The Active Save changed during Apply. The verified candidate was not published.");
     toolProgress(96, 'Publishing the verified save…');
+    const fingerprint=hash(opened.franchise.packedFileContents);
     fs.renameSync(temporary, savePath);
+    return fingerprint;
   } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
 }

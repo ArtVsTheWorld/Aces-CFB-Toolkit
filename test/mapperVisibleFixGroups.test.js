@@ -5,7 +5,7 @@ import {buildMapperPreview} from '../src/main/tools/equipmentMapper/core.js';
 import {createMapperReviewSource,applyMapperReviewChoices} from '../src/main/tools/equipmentMapper/conflictReview.js';
 const library=mapperCatalog({confirmed:true,unlocked:true,raw:true,eljax:true});
 const e=(slotType,itemAssetName)=>({slotType,itemAssetName,metadata:{preserve:true}});
-const tee='G_CompressionT_Crew_ShortSleeve_99Club_B_GOL',sleeveless='Gear_Undershirt_CompressionTCrewSleeveless_White',rolled='Gear_JerseyStyle_RolledLowest_Untucked';
+const tee='G_CompressionT_Crew_ShortSleeve_99Club_B_GOL',sleeveless='Gear_Undershirt_CompressionTCrewSleeveless_White',rolled='Gear_JerseyStyle_RolledLow';
 const copy=(slot,asset,extra={})=>({action:'copy',replacementId:library.items.find(i=>i.slot===slot&&i.asset===asset)?.id,scope:'all',...extra});
 const make=(row,fieldIndexes,gear=[e('InnerShirt',tee),e('OuterShirt','Gear_JerseyStyle_SleeveTight')],team='Test')=>{
  const loadouts=Array.from({length:Math.max(...fieldIndexes)+1},(_,index)=>({loadoutType:'Base',unknown:index,loadoutElements:[{itemAssetName:'PreserveBase'+index}]}));
@@ -18,7 +18,7 @@ test('identical visible fixes share one player-counted variant across outfit ind
  const players=[make(1,[0]),make(2,[1]),make(3,[2]),make(4,[0,2])],before=structuredClone(players),p=preview(players),source=createMapperReviewSource(p,library);
  assert.equal(source.groups.length,1);const group=source.groups[0];assert.equal(group.players.length,4);assert.equal(group.variants.length,1);
  const variant=group.variants[0];assert.equal(variant.count,4);assert.equal(variant.changes.length,1);assert.ok(!Object.hasOwn(variant.changes[0],'loadout'));
- assert.deepEqual(variant.changes[0],{slot:'InnerShirt',before:'Relaxed Tee White',after:'White Sleeveless Compression Undershirt'});
+ assert.deepEqual(variant.changes[0],{slot:'InnerShirt',before:'Relaxed Tee White',after:'White Sleeveless Compression Undershirt',beforeSource:'Unlocked',afterSource:'CFB 27 Equipment'});
  assert.deepEqual(source.fixes.get(2).edits.map(e=>e.loadout),[1]);assert.deepEqual(source.fixes.get(4).edits.map(e=>e.loadout),[0,2]);
  const reviewed=applyMapperReviewChoices(source,{});assert.deepEqual(reviewed.summary,{fixed:4,skipped:0,anyway:0});
  for(const changed of reviewed.preview.changes){

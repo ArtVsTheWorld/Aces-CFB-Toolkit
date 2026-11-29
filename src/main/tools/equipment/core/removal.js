@@ -1,4 +1,5 @@
 import {EQUIPMENT_ITEMS,RAW_314,equipmentDisplayName} from '../catalog.js';
+import {ACE_PRIMARY_HOODIE} from '../aceInventory.js';
 import {UNLOCKED_TATTOO_POOL} from './tattoos.js';
 import {REMOVAL_NAMED_ITEMS,REMOVAL_DISPLAY_ALIASES} from './removalInventory.js';
 import MapperEditor from '../../../../shared/mapperEditor.cjs';
@@ -10,10 +11,11 @@ const noneSlots=new Set(EQUIPMENT_ITEMS.filter(isEmptyItem).flatMap(item=>item.s
 // These native None entries are used by the game's appearance codec and by the
 // existing undershirt/tattoo passes, although not listed as wearable catalog items.
 for(const slot of ['InnerShirt','InnerPants','NeckWear','LeftArmTattoo','RightArmTattoo','LeftLegTattoo','RightLegTattoo'])noneSlots.add(slot);
-const catalog=new Map(allItems.filter(item=>!isEmptyItem(item)&&item.slots?.length&&item.slots.every(slot=>noneSlots.has(slot)&&!blocked.has(slot))).map(item=>[item.itemName,item]));
+const catalog=new Map(allItems.filter(item=>!isEmptyItem(item)&&item.slots?.length&&item.slots.every(slot=>noneSlots.has(slot)&&!blocked.has(slot))&&!(item.origin==='ace'&&item.tattoo&&!item.verifiedPlacement)).map(item=>[item.itemName,item]));
 const labels=new Map();
 for(const item of allItems){const names=labels.get(item.itemName)??new Set();names.add(item.displayName||equipmentDisplayName(item.itemName));names.add(equipmentDisplayName(item.itemName,{usingUnlockedMod:false}));labels.set(item.itemName,names);}
-export const removalCatalog=()=>[...catalog.values()].map(item=>({value:item.itemName,label:`${[item.displayName||equipmentDisplayName(item.itemName),...[...labels.get(item.itemName)].filter(name=>name!==item.displayName)].join(' / ')} · ${item.category||'Equipment'}`,searchAliases:REMOVAL_DISPLAY_ALIASES[item.itemName]??[],group:item.category==='Tattoos'?'Tattoo':item.category||'Equipment'})).sort((a,b)=>a.group.localeCompare(b.group)||a.label.localeCompare(b.label)||a.value.localeCompare(b.value));
+labels.get(ACE_PRIMARY_HOODIE.itemName).add(ACE_PRIMARY_HOODIE.displayName);
+export const removalCatalog=()=>[...catalog.values()].map(item=>({value:item.itemName,label:`${[item.displayName||equipmentDisplayName(item.itemName),...[...labels.get(item.itemName)].filter(name=>name!==item.displayName)].join(' / ')} · ${item.category||'Equipment'}${item.origin==='specter'?' · Specter’s Helmets & Visors':''}`,searchAliases:REMOVAL_DISPLAY_ALIASES[item.itemName]??[],group:item.category==='Tattoos'?'Tattoo':item.category||'Equipment'})).sort((a,b)=>a.group.localeCompare(b.group)||a.label.localeCompare(b.label)||a.value.localeCompare(b.value));
 export function normalizeRemovalItems(items){
   if(Array.isArray(items)){const message=items.map(MapperEditor.retiredItemMessage).find(Boolean);if(message)throw Error(message);}
   if(!Array.isArray(items)||items.some(item=>typeof item!=='string'||!catalog.has(item)))throw Error('Choose removable items with a supported None option. '+MapperEditor.removalRestriction);

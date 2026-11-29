@@ -9,7 +9,8 @@ function installEquipmentFrequencySettings(){
     return;
   }
   for(const [key,id]of [['visors','visor-settings-field'],['mouthpieces','unlocked-mouthpiece-color-field'],['tattoos','unlocked-tattoo-field'],['lowerJersey','lower-uniform-settings'],['cutoffPants','cutoff-uniform-settings']]){
-    const host=get(id);if(host&&!get('frequency-fill-'+key))host.insertAdjacentHTML('beforeend',`<label class="toggle-card compact-toggle frequency-fill-setting"><input type="checkbox" id="frequency-fill-${key}"${['cutoffPants','tattoos'].includes(key)?' checked':''}><span>Fill to Frequency ${modelHelpButton('Fill to Frequency','On: try to reach your chosen percentage. Off: give each player a chance, then stop at the limit. Players who already wear the item count first. For example, 30% means up to 3 of 10 eligible players. Protected players and gear that does not fit can leave you below the target.')}</span></label>`);
+    const help='Turn on to try to reach your chosen percentage. Turn off to give each eligible player a chance, up to the limit. Players who already wear the item count first. For example, 30% means up to 3 of 10 players.';
+    const host=get(id);if(host&&!get('frequency-fill-'+key))host.insertAdjacentHTML('beforeend',`<label class="toggle-card compact-toggle frequency-fill-setting"><input type="checkbox" id="frequency-fill-${key}"${['cutoffPants','tattoos'].includes(key)?' checked':''}><span>Fill to Frequency ${modelHelpButton('Fill to Frequency',key==='cutoffPants'?help:help+' Protected players and gear that does not fit can leave you below the target.')}</span></label>`);
   }
   const tattoo=get('unlocked-tattoo-field');
   if(tattoo&&!get('tattoo-placement')){
@@ -51,7 +52,7 @@ function equipmentGlobalPanel(root, fields, groups=equipmentPassGroups) {
   };
   (root.equipmentGlobalPanels??=[]).push(panel);panel.sync();return panel;
 }
-function syncEquipmentPassSettings(root){for(const panel of root.equipmentGlobalPanels??[])panel.sync();const warning=root.querySelector('[data-cutoff-leg-warning]');if(warning)warning.hidden=!configurationRead(root,'cutoff-allow-leg-layers')?.checked;}
+function syncEquipmentPassSettings(root){for(const panel of root.equipmentGlobalPanels??[])panel.sync();}
 function equipmentSettingsCard(title, help, nodes) {
   const section=document.createElement('section');section.className='equipment-settings-card';
   section.innerHTML=`<h3>${escapeHtml(title)}${help?' '+modelHelpButton(title,help):''}</h3><div class="equipment-settings-card-body"></div>`;
@@ -144,9 +145,9 @@ function organizePatcherSettings(dialog, root){
     organizeMouthpieceEditor(dialog,root,copyNodes);
   }else if(read('lower-uniform-cap-QB')||read('cutoff-uniform-cap-QB')){
     const kind=read('lower-uniform-cap-QB')?'lower':'cutoff',host=read(kind+'-uniform-settings'),grid=host.querySelector('.probability-grid'),title=read(kind+'-uniform-cap-title'),help=title.nextElementSibling;
-    const global=equipmentGlobalPanel(root,[{key:'cap',label:'Frequency (%)',id:group=>kind+'-uniform-cap-'+group.replace('/','-'),help:'Chance per eligible player and maximum share for each team’s position group. Existing styles count first. Fill to Frequency skips the chance roll. Compatibility and protection still apply.'}]);
+    const global=equipmentGlobalPanel(root,[{key:'cap',label:'Frequency (%)',id:group=>kind+'-uniform-cap-'+group.replace('/','-'),help:kind==='cutoff'?'Chance per eligible player and maximum share for each position group across teams. Existing cutoffs count first. Fill to Frequency skips the chance roll.':'Chance per eligible player and maximum share for each team’s position group. Existing styles count first.'}]);
     const rules=[...host.children].filter(node=>![grid,title,help].includes(node));
-    addConfigurationPages(dialog,host,[page('All Positions',[global]),page('By Position',[title,help,grid]),page('Fit & Rules',rules)]);
+    addConfigurationPages(dialog,host,[page('All Positions',[global]),page('By Position',[title,help,grid]),page('Rules',rules)]);
   }else if(read('unlocked-tattoo-cap')){
     const host=read('unlocked-tattoo-field'),cap=read('unlocked-tattoo-cap').closest('.configuration-field'),pool=read('unlocked-tattoo-pool').closest('[data-option-picker],.team-picker');
     addConfigurationPages(dialog,host,[page('Frequency',[cap]),page('Placement',[read('tattoo-placement')]),page('Tattoo Designs',[pool])]);

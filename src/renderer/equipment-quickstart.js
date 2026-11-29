@@ -1,5 +1,14 @@
+const QUICKSTART_MOD_CHOICES = Object.freeze([
+  ['quickstart-unlocked','CFB27 Unlocked v0.99+','Add the Unlocked equipment pool and its included corrections. Eligible skill players have a 5% chance to get a Lowest rolled jersey. Accessory colors use team percentages and tape matches accessory color. Requires CFB27 Unlocked v0.99+ by Orckestra.'],
+  ['quickstart-ace','Ace’s Equipment Additions',EquipmentCollisions.aceHelp],
+  ['quickstart-raw','RAW Accessories v3.2.1+','Add RAW’s default accessory pool. RAW Jamo sleeves start off. Requires RAW Accessories v3.2.1+ by Delonte RAW.'],
+  ['quickstart-specter','Specter’s Helmets & Visors',EquipmentCollisions.specterHelp],
+  ['quickstart-specter-pool','Add Specter Gear','Adds compatible Specter helmets and gives new visors more styles. Off by default.'],
+  ['quickstart-gameday','GameDay Gear v2.0+','Add the default Equipment Truck pool and team logo or team brand clear visors. Other visor tints are kept. Requires GameDay Gear v2.0+ by ElJax YT.'],
+]);
+
 function quickstartFormOptions() {
-  return {...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),protectOriginalEaPlayers:document.getElementById('quickstart-protect-ea').checked};
+  return {...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),...(document.getElementById('quickstart-ace')?.checked?{ace:true}:{}),...(document.getElementById('quickstart-specter')?.checked?{specter:true,specterPool:document.getElementById('quickstart-specter-pool')?.checked===true}:{}),protectOriginalEaPlayers:document.getElementById('quickstart-protect-ea').checked};
 }
 function equipmentMemoryMarkup(id,count){return `<div class="tool-memory-row"><div><strong>Player Memory ${modelHelpButton('Dynasty Equipment Memory','Quickstart and Randomizer share player memory for this dynasty and its saved copies on this computer. Clearing it lets previously equipped players be randomized again. It does not undo equipment changes.')}</strong><span data-equipment-memory-count>${count==null?'Shared by Quickstart and Randomizer':Number(count).toLocaleString()+' players remembered'}</span></div><button type="button" class="button secondary" id="${id}" ${count===0?'disabled':''}>Clear Dynasty Memory</button></div>`;}
 async function clearDynastyEquipmentMemory(button,refresh){
@@ -37,20 +46,28 @@ async function equipmentQuickstartPage(tool) {
   try {
     const prepared=await window.cfbToolkit.prepareTool({toolId:tool.id,savePath,options:{protectOriginalEaPlayers:state.toolSettings.get(tool.id)?.['quickstart-protect-ea']!==false}});
     if(state.page!==tool.id || state.activeSave?.path!==savePath)return;
-    const mod=(key,label,help)=>`<label class="toggle-card compact-toggle"><input type="checkbox" id="quickstart-${key}"><span>${label} ${modelHelpButton(label,help)}</span></label>`;
+    const mod=([id,label,help])=>`<label class="toggle-card compact-toggle"><input type="checkbox" id="${id}"><span>${label} ${modelHelpButton(label,help)}</span></label>`;
     content.innerHTML=toolHeader(tool)+`<div class="standard-config-workspace nil-toggle-workspace quickstart-workspace">
-      <section class="ops-section"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Mods You Use</h2><p>Leave these off for an unmodded game.</p></div></header><div class="ops-section-body quickstart-mod-grid">
-        ${mod('unlocked','CFB27 Unlocked v0.97+','Requires v0.97 or newer, by Orckestra. Enables its equipment pool, tattoos, mouthpieces, accessory recoloring, lower rolled jerseys, cutoff pants and sock styles, using Patcher defaults. Accessory colors use team percentages; tape matches accessory color.')}
-        ${mod('raw','RAW Accessories v3.2.1+','Requires v3.2.1 or newer, by Delonte RAW. Enables its default equipment pool.')}
-        ${mod('gameday','GameDay Gear v2.0+','Requires v2.0 or newer, by ElJax YT (Equipment Truck). Enables its default pool and Team Logo / Team Brand clear visors. Other visor tints are preserved.')}
+      <section class="ops-section"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Mods You Use</h2><p>Leave these off for an unmodded game.</p></div></header><div class="ops-section-body quickstart-mod-grid"><p class="notice warning" data-equipment-collisions role="status" hidden></p>
+        ${QUICKSTART_MOD_CHOICES.map(mod).join('')}
       </div></section>
       <section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Players in This Dynasty ${modelHelpButton('Quickstart Player Memory','Successful Quickstart and Randomizer runs share player memory for this dynasty on this computer. Renamed saves, manual saves, autosaves and copies keep the same memory. Preview does not mark players.')}</h2><p>Previously equipped players are skipped. Choose whether original EA players stay unchanged.</p></div></header><div class="ops-section-body configuration-stack">
         <label class="toggle-card"><input type="checkbox" id="quickstart-protect-ea" checked><span>Protect Original EA Roster Players</span></label><div class="metric-grid"><div class="metric"><strong data-quickstart-count="newPlayers"></strong><small>New players</small></div><div class="metric"><strong data-quickstart-count="remembered"></strong><small>Already equipped</small></div><div class="metric"><strong data-quickstart-count="protectedPlayers"></strong><small>Original EA players protected</small></div></div>
         ${equipmentMemoryMarkup('quickstart-clear',prepared.rememberedTotal??prepared.remembered)}
-        <div><strong>Included Corrections ${modelHelpButton('Included Corrections','Randomizes untracked players using the top 30 donors, then applies Improve Helmets and Facemasks, Hand Out Visors, Brand Existing Visors, Above-Knee Pants, Rolled-Jersey Undershirts and Equipment Compatibility. Additional Unlocked passes run only when selected. Use Randomizer or Patcher afterward if you want more control; successful Randomizer runs share this dynasty’s player memory with Quickstart.')}</strong><p class="quickstart-included-summary">Randomized gear, helmet and visor fixes, uniform adjustments, and compatibility repairs.</p></div>
+        <div><strong>Included Corrections ${modelHelpButton('Included Corrections','Copies outfits from a mix of up to 30 donors per position, then applies helmet, visor, uniform and fit corrections. Additional Unlocked passes run when selected. Successful Randomizer runs share this dynasty’s player memory with Quickstart.')}</strong><p class="quickstart-included-summary">Randomized gear, helmet and visor fixes, uniform adjustments, and compatibility repairs.</p></div>
       </div></section><div class="actions"><button class="button" id="preview">Preview New Players’ Equipment →</button></div>
     </div>${standardPreviewWorkspace('Quickstart Equipment Preview','Review all equipment changes before applying.','apply')}`;
     bindCommon();restoreToolSettings();bindModelHelp(content);updateQuickstartCounts(prepared);bindRun(tool.id);
+    const modWarning=content.querySelector('[data-equipment-collisions]');
+    const refreshMods=()=>{
+      const specter=document.getElementById('quickstart-specter'),pool=document.getElementById('quickstart-specter-pool');
+      pool.disabled=!specter.checked;if(pool.disabled)pool.checked=false;
+      showEquipmentCollisionWarning(modWarning,{
+      unlocked:document.getElementById('quickstart-unlocked').checked,raw:document.getElementById('quickstart-raw').checked,eljax:document.getElementById('quickstart-gameday').checked,ace:document.getElementById('quickstart-ace').checked,specter:specter.checked
+    });};
+    bindAceModDependency(document.getElementById('quickstart-ace'),document.getElementById('quickstart-unlocked'));
+    for(const [id] of QUICKSTART_MOD_CHOICES)document.getElementById(id).addEventListener('change',refreshMods);
+    refreshMods();
     document.getElementById('quickstart-protect-ea').addEventListener('change',refreshQuickstartCounts);
     document.getElementById('quickstart-clear').onclick=()=>clearDynastyEquipmentMemory(document.getElementById('quickstart-clear'),refreshQuickstartCounts);
     const cached=state.genericPreviews.get(tool.id);

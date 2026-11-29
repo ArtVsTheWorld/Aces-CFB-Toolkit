@@ -105,7 +105,7 @@ test("QBs can still donor-copy a balaclava and donor sneakers/undersocks are not
   const player = (row, year) => ({ FirstName: "Test", LastName: `${row}`, Position: "QB", SchoolYear: year, RedshirtStatus: "Eligible", OverallRating: 80, CharacterVisuals: ref(row), TeamIndex: 1, IsNIL: false });
   const elements = [element("FaceWear", "FaceGear_BalaclavaOverNose_White"), element("InnerPants", "GearLegBase_Socks_Under_NFL_White"), element("LeftShoe", "GearFootwear_shoe_low_NikeAirMax90PlayLikeMad"), element("RightShoe", "GearFootwear_shoe_low_NikeAirMax90PlayLikeMad")];
   const visuals = [{ RawData: JSON.stringify({ loadouts: gear() }) }, { RawData: JSON.stringify({ loadouts: [field(elements)] }) }];
-  const result = patchFreshmanEquipment([player(0, "Freshman"), player(1, "Senior")], visuals, 10, { top: 1, seed: 20, apply: true, teamApparel: new Map([[1, "Nike"]]), mixedChance: 0, crossMixedChance: 0 });
+  const result = patchFreshmanEquipment([player(0, "Freshman"), player(1, "Senior")], visuals, 10, { top: 1, seed: 20, apply: true, usingUnlockedMod:true, unlockedItemChance:0, teamApparel: new Map([[1, "Nike"]]), mixedChance: 0, crossMixedChance: 0 });
   assert.equal(result.changes.length, 1);
   const copied = JSON.parse(visuals[0].RawData).loadouts;
   for (const item of elements) assert.equal(get(copied, item.slotType), item.itemAssetName);

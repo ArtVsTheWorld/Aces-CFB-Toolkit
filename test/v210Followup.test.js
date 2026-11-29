@@ -24,6 +24,37 @@ test('large additional player pickers defer checkbox rows but retain every selec
   assert.match(markup,/data-lazy-options="true"/);assert.doesNotMatch(markup,/data-option-row /);assert.equal((markup.match(/<select id="commentary-players"[^]*?<\/select>/)[0].match(/<option value=/g)||[]).length,8000);
   assert.doesNotMatch(context.checkboxPicker('boost-players','Players',players.slice(0,20),'',[]),/data-lazy-options/);
 });
+test('Player DNA indexes all positions and caps rendered search rows without losing matches',()=>{
+  const context=vm.createContext({ToolkitSelectionOrder:SelectionOrder,escapeHtml:String,localizedPosition:value=>value,positionCompare:(a,b)=>a.localeCompare(b),multiSelectEmptyMeaning:()=> 'All'});
+  vm.runInContext(read('src/renderer/selectors.js'),context);
+  const players=Array.from({length:12000},(_,index)=>({value:String(index),label:'Player '+index,position:'QB'}));
+  players.push({value:'12000',label:'Dylan Stewart · South Carolina · LEDG',position:'LEDG',overall:95});
+  const markup=context.checkboxPicker('dna-players','Specific Players',players,'Select players',['12000']);
+  assert.match(markup,/data-player-search data-option-page="0" data-option-group=""/);
+  assert.doesNotMatch(markup,/data-option-row /);
+  assert.equal(markup.match(/<select id="dna-players"[^]*?<\/select>/)[0].match(/<option value=/g).length,12001);
+  const catalog=players.map(({value,label,position:group,overall},order)=>({value,label,group,overall,order,searchAliases:''}));
+  const search={value:'dylan stewart (ledg)'},sort={value:'default'},list={},empty={},status={},prev={},next={};
+  const controls={querySelector:key=>({'[data-option-page-status]':status,'[data-option-page-step="-1"]':prev,'[data-option-page-step="1"]':next})[key]};
+  const shell={dataset:{optionGroup:'',optionPage:'0'},querySelector:key=>({
+    '[data-option-search]':search,'[data-option-sort]':sort,'[data-lazy-option-catalog]':{value:JSON.stringify(catalog)},
+    'select[multiple]':{selectedOptions:[{value:'12000'}]},'.option-picker-list':list,'.option-picker-empty':empty,
+    '[data-option-pages]':controls
+  })[key]};
+  context.renderPlayerSearchPage(shell);
+  assert.match(list.innerHTML,/value="12000" checked.*Dylan Stewart/);
+  shell.dataset.optionGroup='QB';
+  assert.equal(context.playerSearchMatches(shell).length,0);
+  search.value='player';
+  assert.equal(context.playerSearchMatches(shell).length,12000);
+  shell.dataset.optionPage='1';
+  context.renderPlayerSearchPage(shell);
+  assert.equal(list.innerHTML.match(/data-option-row /g).length,100);
+  assert.match(list.innerHTML,/value="100"/);
+  assert.doesNotMatch(list.innerHTML,/value="0"/);
+  assert.equal(prev.disabled,false);
+  assert.equal(next.disabled,false);
+});
 test('roster editors attach their explanations to titles and apply starting mixes on change',()=>{
   const source=read('src/renderer/roster-generator.js');assert.doesNotMatch(source,/data-roster-load-spending|Use This Mix|Average player rating, not/);
   assert.match(source,/titleHelp:"Ratings represent the average player OVR, not the game's team OVR rating\."/);

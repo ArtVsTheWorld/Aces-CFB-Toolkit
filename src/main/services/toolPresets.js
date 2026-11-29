@@ -1,6 +1,7 @@
 import {normalizeTeamCleatColors} from '../tools/equipment/core/cleatColors.js';
 import { randomUUID } from "node:crypto";
 import { normalizeTeamAccessoryColors } from "../tools/equipment/core/recolor.js";
+import EquipmentCollisions from '../../shared/equipmentCollisions.cjs';
 
 export function validatePresetConfiguration(configuration) {
   if (!configuration || typeof configuration !== 'object' || Array.isArray(configuration) || configuration.version !== 1 || !configuration.values || typeof configuration.values !== 'object' || Array.isArray(configuration.values)) throw new Error('Invalid preset settings.');
@@ -12,6 +13,15 @@ export function validatePresetConfiguration(configuration) {
   if(configuration.cleatColors!=null)normalizeTeamCleatColors(configuration.cleatColors);
   const serialized = JSON.stringify(configuration);
   if (serialized.length > 250000 || /"(?:__proto__|prototype|constructor)"\s*:/.test(serialized)) throw new Error('Invalid or oversized preset settings.');
+  const values=configuration.values;
+  for(const [ace,unlocked] of [['equipment-ace','equipment-unlocked'],['patcher-uses-ace','patcher-uses-unlocked'],['quickstart-ace','quickstart-unlocked']]){
+    EquipmentCollisions.validateAce(values[ace],values[unlocked]);
+  }
+  let mapperMods;
+  if(typeof values['mapper-mods']==='string'){
+    try{mapperMods=JSON.parse(values['mapper-mods']);}catch{}
+  }
+  EquipmentCollisions.validateAce(mapperMods?.ace,mapperMods?.unlocked);
   return JSON.parse(serialized);
 }
 

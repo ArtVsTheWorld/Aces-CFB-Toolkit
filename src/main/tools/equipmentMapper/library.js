@@ -1,6 +1,6 @@
 import MapperEditor from '../../../shared/mapperEditor.cjs';
 import {createHash} from 'node:crypto';
-import {EQUIPMENT_ITEMS,equipmentItem,equipmentDisplayName,equipmentSemantics,itemBrand} from '../equipment/catalog.js';
+import {EQUIPMENT_ITEMS,equipmentItem,equipmentDisplayName,equipmentSemantics,itemBrand,equipmentAssetIdentity,equipmentModContext} from '../equipment/catalog.js';
 
 const clone=value=>structuredClone(value);
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
@@ -25,6 +25,23 @@ export const mapperCategoryLabel=value=>({Reserved:'Chin Cover',HeadBand:'Waist 
 export const mapperBrandLabel=value=>({nike:'Nike',adidas:'Adidas',underarmour:'Under Armour',underarmor:'Under Armour',ua:'Under Armour',jordan:'Jordan',battle:'Battle',nxtrnd:'NXTRND'})[String(value).toLowerCase()]??String(value).replace(/[_-]+/g,' ').replace(/\b[a-z]/g,letter=>letter.toUpperCase());
 const isGearElement=(loadout,element)=>loadout.loadoutCategory!=='Base'||equipmentItem(element.itemAssetName)||/^(?:Gear|Tattoo|FaceMarks|ArmSleeve|Undershirt|G_)|tattoo/i.test(element.itemAssetName);
 export const mapperItemName=(asset,options)=>({Gear_Socks_Low:'Low Socks',Gear_Socks_Mid:'Mid Socks',Gear_Socks_High:'High Socks'})[asset]??equipmentDisplayName(asset,options);
+const presentationIndexes=new WeakMap();
+export function mapperItemPresentation(library, slot, asset) {
+  if(!asset)return {name:'Not Equipped',source:''};
+  if(!presentationIndexes.has(library)){
+    const index=new Map();
+    for(const item of library.items){
+      if(item.emptySelection)continue;
+      index.set(item.slot+'|'+item.asset,item);
+      if(!item.legacy)index.set(item.slot+'|'+equipmentAssetIdentity(item.asset,item.slot),item);
+    }
+    presentationIndexes.set(library,index);
+  }
+  const index=presentationIndexes.get(library),identity=equipmentAssetIdentity(asset,slot);
+  const item=index.get(slot+'|'+asset)??index.get(slot+'|'+identity);
+  if(item)return {name:item.name,source:MapperEditor.sourceLabels(item,library.items).join(' / ')};
+  return {name:mapperItemName(asset,equipmentModContext(library.mods)),source:''};
+}
 export const mapperTattooItem=item=>Boolean(item?.catalog&&/^(Left|Right)(Arm|Leg)Tattoo$/.test(item.slot));
 export function mapperRuleLoadouts(raw,item,create=false){
  if(!mapperTattooItem(item))return (raw.loadouts??[]).filter(loadout=>loadout?.loadoutType==='PlayerOnField'&&Array.isArray(loadout.loadoutElements));

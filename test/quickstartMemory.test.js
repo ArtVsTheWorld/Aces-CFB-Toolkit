@@ -62,14 +62,16 @@ test('Quickstart fixes the simple pipeline, uses 30 donors and defaults No Drip 
   assert.equal(normalizeEquipmentOptions({top:47},true).top,47);
   assert.deepEqual(defaults.randomizer.classes,[]);assert.deepEqual(defaults.randomizer.redshirtStatuses,[]);
   assert.equal(defaults.randomizer.protectOriginalEaPlayers,true);assert.equal(defaults.randomizer.noDripProfile,true);
-  for(const name of ['helmetFix','visorFix','oakleyVisorFix','pantsFix','rolledJerseyFix','sleeveCompatibilityFix'])assert.equal(defaults.patcher[name],true,name);
+  for(const name of ['helmetFix','visorFix','pantsFix','rolledJerseyFix','sleeveCompatibilityFix'])assert.equal(defaults.patcher[name],true,name);
   for(const name of ['unlockedTattooFix','unlockedMouthpieceFix','unlockedRecolorFix','lowerRolledJerseyFix','cutoffPantsFix','unlockedSocksFix','removeHandwarmers','sockFix','nikeThighPads','clearTattoos'])assert.equal(defaults.patcher[name],false,name);
 });
 test('Quickstart mod switches enable the correct default pools and Unlocked corrections only',()=>{
   const {randomizer,patcher}=quickstartSettings({unlocked:true,raw:true,gameday:true,noDrip:false});
   for(const name of ['usingUnlockedMod','usingRawAccessoriesMod','usingEquipmentTruckMod'])assert.equal(randomizer[name],true,name);
   assert.equal(randomizer.noDripProfile,true,'legacy No Drip opt-out is ignored in Quickstart');
-  for(const name of ['unlockedTattooFix','unlockedMouthpieceFix','unlockedRecolorFix','lowerRolledJerseyFix','cutoffPantsFix','unlockedSocksFix'])assert.equal(patcher[name],true,name);
+  for(const name of ['unlockedTattooFix','unlockedMouthpieceFix','unlockedRecolorFix','cutoffPantsFix','unlockedSocksFix'])assert.equal(patcher[name],true,name);
+  assert.equal(randomizer.modPools.unlocked.lowestJerseys.chance,32);
+  assert.equal(patcher.lowerRolledJerseyFix,false);
   assert.equal(patcher.unlockedColorTheme,'team');assert.equal(patcher.tapeColorMode,'accessory');
   assert.equal(patcher.allowRandomMouthpieceColors,false);assert.equal(patcher.unlockedTattooCap,30);assert.equal(patcher.fillFrequencies.tattoos,true);
   assert.deepEqual(randomizer.donorOnlyPositions,['K','P']);

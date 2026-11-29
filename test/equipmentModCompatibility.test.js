@@ -214,7 +214,10 @@ test("GUI mod toggles, warnings, help, and option serialization stay explicit an
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
   assert.ok(!renderer.includes('"Expanded Equipment Pool"')); assert.ok(renderer.includes('"Equipment Options"'));
   assert.match(renderer, /optionalPass\("equipment-raw-accessories", "RAW Accessories Equipment Pool"/);
-  assert.match(renderer, /usingRawAccessoriesMod: freshman && document.querySelector\("#equipment-raw-accessories"\).checked/);
+  assert.match(renderer, /usingRawAccessoriesMod: Boolean\(document.querySelector\(freshman \? "#equipment-raw-accessories" : "#patcher-uses-raw"\)\?\.checked\)/);
+  const patcher = fs.readFileSync(new URL("../src/renderer/equipment-patcher.js", import.meta.url), "utf8");
+  assert.match(patcher, /\{id:'patcher-uses-raw',title:[^\n]+\},/);
+  assert.match(patcher, /<input type="checkbox" id="\$\{id\}"\$\{disabled\?' disabled':''\}>/);
   assert.match(renderer, /Requires RAW Accessories v3\.2\.1\+ by Delonte RAW/); assert.match(renderer, /Custom facepaint does not need to be worn by a donor/);
   assert.ok(!renderer.includes("eligible donors must already wear it"));
 });

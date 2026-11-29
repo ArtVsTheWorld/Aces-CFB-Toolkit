@@ -1,4 +1,5 @@
 import { equipmentItem, itemBrand, normalBrand } from "../catalog.js";
+import {isEquipmentLineman,isQbGlove} from './positionRestrictions.js';
 
 export const BRAND_SLOTS = new Set(["LeftHandWear", "RightHandWear", "LeftShoe", "RightShoe", "LeftShoeOverride", "RightShoeOverride"]);
 const GROUPS = [{ name: "gloves", slots: ["LeftHandWear", "RightHandWear"] }, { name: "cleats", slots: ["LeftShoe", "RightShoe", "LeftShoeOverride", "RightShoeOverride"] }];
@@ -16,21 +17,28 @@ export function isBrandCompatibleItem(slot, asset, teamBrand) {
 
 // This stage runs after every donor mode. Only shoe/hand fields need a branded
 // source; helmets, sleeves, pants, and other universal gear retain donor variety.
-export function assignCompatibleBrandEquipment(loadouts, target, candidates, preferred, rng) {
+export function assignCompatibleBrandEquipment(loadouts, target, candidates, preferred, rng, allowAsset=()=>true) {
   const audits = [], donorUses = [];
   if (!normalBrand(target.branding)) return { audits, donorUses };
   for (const group of GROUPS) {
     // QB gloves follow the copied outfit; do not fill bare hands from another donor.
     if(group.name==='gloves'&&String(target.position).toUpperCase()==='QB')continue;
-    const usable = donor => donor.visuals.loadouts.some(loadout => loadout.loadoutElements.some(element => group.slots.includes(element.slotType) && isBrandCompatibleItem(element.slotType, element.itemAssetName, target.branding)));
+    const canCopy=element=>allowAsset(element.itemAssetName)&&isBrandCompatibleItem(element.slotType,element.itemAssetName,target.branding);
+    const usable = donor => donor.visuals.loadouts.some(loadout => loadout.loadoutElements.some(element => group.slots.includes(element.slotType) && canCopy(element)));
     const favorites = preferred.filter(usable), pool = favorites.length ? favorites : candidates.filter(usable);
     const donor = pool.length ? pool[Math.floor(rng() * pool.length)] : null;
     if (donor) donorUses.push({ group: `brand-compatible ${group.name}`, donor });
     loadouts.forEach((loadout, index) => {
       const source = donor?.visuals.loadouts[index]?.loadoutElements ?? [];
+      if(group.name==='gloves'&&isEquipmentLineman(target.position)){
+        const keep=loadout.loadoutElements.filter(element=>group.slots.includes(element.slotType)&&isQbGlove(element)&&canCopy(element));
+        // Keep the recipient's set together if the donor provides only tape
+        // or a bare hand on a side already protected by a compatible glove.
+        if(keep.some(element=>!source.some(item=>item.slotType===element.slotType&&isQbGlove(item)&&canCopy(item))))return;
+      }
       for (const slot of group.slots) {
         const element = source.find(item => item.slotType === slot);
-        if (!element || !isBrandCompatibleItem(slot, element.itemAssetName, target.branding)) continue;
+        if (!element || !canCopy(element)) continue;
         const existing = loadout.loadoutElements.find(item => item.slotType === slot), oldItem = existing?.itemAssetName;
         if (existing) loadout.loadoutElements[loadout.loadoutElements.indexOf(existing)] = structuredClone(element);
         else loadout.loadoutElements.push(structuredClone(element));

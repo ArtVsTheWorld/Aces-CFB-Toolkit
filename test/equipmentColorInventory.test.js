@@ -156,7 +156,7 @@ test("new equipment remains outside vanilla generation and cap copying works thr
   visuals[1].RawData = JSON.stringify({ loadouts: [field([{ slotType: "GuardianCap", itemAssetName: "GuardianCap_RawBattleSkullCap" }])] });
   visuals[2].RawData = visuals[1].RawData;
   for (const mode of ["full", "mixed", "cross", "selected"]) {
-    const result = patchFreshmanEquipment(players, visuals, 10, { seed: 5, top: 2, mixedChance: mode === "mixed" ? 1 : 0, crossMixedChance: 0, forceCrossPosition: mode === "cross", ...(mode === "selected" ? { donorRows: [1, 2] } : {}) });
+    const result = patchFreshmanEquipment(players, visuals, 10, { seed: 5, top: 2, usingRawAccessoriesMod:true, unlockedItemChance:0, mixedChance: mode === "mixed" ? 1 : 0, crossMixedChance: 0, forceCrossPosition: mode === "cross", ...(mode === "selected" ? { donorRows: [1, 2] } : {}) });
     assert.ok(JSON.parse(result.changes[0].newRawData).loadouts[0].loadoutElements.some(item => item.slotType === "GuardianCap" && item.itemAssetName === "GuardianCap_RawBattleSkullCap"), mode);
   }
   assert.deepEqual(visuals[0], before[0], "preview never changes recipient records");

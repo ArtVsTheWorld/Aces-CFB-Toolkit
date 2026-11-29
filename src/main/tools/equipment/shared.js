@@ -2,14 +2,16 @@ import {toolProgress, toolProgressCount, progressRange} from '../../services/too
 import {isOriginalEaPlayer,originalEaProtectionEnabled} from '../../services/originalEaPlayers.js';
 import path from "node:path";
 import { createBackup } from "../../services/files.js";
-import { openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID, availableTeams } from "../../services/save.js";
+import { openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID, VISUALS_TABLE_UID, availableTeams } from "../../services/save.js";
 import { completePlan, saveFingerprint, storePlan, takePlan } from "../jersey/planStore.js";
 import { parseRef, sf } from "./openSave.js";
 import { installVisualsWriteSafety, saveEquipmentCandidate, snapshotVisualsForVerification } from "./visualsSafety.js";
 import { isVisualOverflowStorage } from "./visualStorage.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
 
-export const VISUALS_TABLE_UID = 1429178382;
+import {matchesSkinTone} from "../playerSkinTone.js";
+
+export {VISUALS_TABLE_UID};
 export const ROSTER_TABLE_UID = 461505069;
 export const SEASON_INFO_TABLE_UID = 3123991521;
 export const VALID_POSITIONS = ["QB", "HB", "FB", "WR", "TE", "LT", "LG", "C", "RG", "RT", "LE", "RE", "DT", "LOLB", "MLB", "ROLB", "CB", "FS", "SS", "K", "P"];
@@ -110,7 +112,7 @@ export function buildRosterTeamNames(players, teams, rosters) {
 export function snapshotVisualRawData(records) { return new Map(records.map((record, row) => [row, record && !record.isEmpty && !isVisualOverflowStorage(record) ? sf(record, "RawData") : undefined])); }
 export function splitList(value) { return Array.isArray(value) ? value.map(String).map(v => v.trim()).filter(Boolean) : String(value ?? "").split(",").map(v => v.trim()).filter(Boolean); }
 export function validateSeed(value) { const seed = Number(value); if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("Random seed must be a whole number from 0 through 4,294,967,295."); return seed; }
-export function makeEligible(options, names, includedIndexes) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String(names.get(teamIndex) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return true; }; }
+export function makeEligible(options, names, includedIndexes, skinToneOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String(names.get(teamIndex) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
 export function cacheEquipmentPlan(plan) { return storePlan({ ...plan, saveFingerprint: saveFingerprint(plan.savePath) }); }
 export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath, reports }) {
   const plan = takePlan(options?.planId);
@@ -124,16 +126,32 @@ export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath
     if (!record || record.isEmpty || String(record[change.field]) !== String(change.oldValue)) throw new Error(`Source row ${change.row} changed after Preview. Run Preview again.`);
   }
   const reportPath = progressRange(25, 28, () => reports.create({ ...plan.report, toolId, toolName: plan.toolName }));
-  let backupPath = null;
+  let backupPath = null, appliedFingerprint;
   if (plan.assignments.length) {
     const before = loaded.visuals ? snapshotVisualsForVerification(loaded.visuals, snapshotVisualRawData(loaded.visuals.records)) : null;
     toolProgress(28, "Creating a backup…");
     backupPath = createBackup(loaded.savePath);
     let written = 0;
     progressRange(30, 65, () => { for (const change of plan.assignments) { (change.table === "players" ? loaded.players : loaded.visuals).records[change.row][change.field] = change.newValue; toolProgressCount(++written, plan.assignments.length, "Encoding equipment changes…"); } });
-    if (loaded.visuals) await saveEquipmentCandidate(loaded, schemaPath, before, plan.assignments, plan.saveFingerprint);
+    if (loaded.visuals) appliedFingerprint = await saveEquipmentCandidate(loaded, schemaPath, before, plan.assignments, plan.saveFingerprint);
     else await loaded.franchise.save();
   }
   completePlan(options.planId);
-  return { ...plan.result, status: plan.assignments.length ? "completed" : "no-changes", mode: "apply", backupPath, reportPath, planId: options.planId };
+  // Only verified Apply results can hand off equipment recipients. The scope
+  // comes from the full server plan, not from the current preview page.
+  let dnaScope;
+  if (appliedFingerprint && plan.dnaRecipients?.length && /^DYNASTY-/i.test(path.basename(loaded.savePath))) {
+    const changedVisuals = new Set(plan.assignments.filter(change=>change.table==='visuals').map(change=>change.row));
+    const rosterNames = buildRosterTeamNames(loaded.players, loaded.teams, loaded.rosters);
+    const playerRows = plan.dnaRecipients.filter(row=>{
+      const player = loaded.players.records[Number(row)], ref = parseRef(sf(player,'CharacterVisuals'));
+      return rosterNames.get(Number(row)) && Number(sf(player,'TeamIndex'))!==255 &&
+        sf(player,'FirstName') && sf(player,'LastName') && VALID_POSITIONS.includes(sf(player,'Position')) &&
+        ref?.tableId===loaded.visuals.header.tableId && changedVisuals.has(ref.row) &&
+        !(sf(player,'FirstName')==='Omar'&&sf(player,'LastName')==='Omar');
+    });
+    if (playerRows.length) dnaScope={playerRows,fingerprint:appliedFingerprint,
+      protectOriginalEaPlayers:plan.result.details?.protectOriginalEaPlayers!==false};
+  }
+  return { ...plan.result, ...(dnaScope ? {dnaScope} : {}), status: plan.assignments.length ? "completed" : "no-changes", mode: "apply", backupPath, reportPath, planId: options.planId };
 }

@@ -1,7 +1,7 @@
 import {equipmentItem,equipmentSemantics} from '../equipment/catalog.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
 import {generatedItemConflict} from '../equipment/core/generatedCompatibility.js';
-import {CUTOFF_PANTS,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT} from '../equipment/core/uniformCompatibility.js';
+import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,KNEE_BRACE_SLOTS,CUTOFF_KNEE_BRACE_CONFLICT,stockSleevelessConflict,STOCK_SLEEVELESS_CONFLICT} from '../equipment/core/uniformCompatibility.js';
 import {facemaskFitsHelmet,helmetModel} from '../equipment/core/helmets.js';
 
 const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
@@ -32,10 +32,15 @@ export function mapperCompatibilityFacts(elements,position,options={}){
   const facts=new Map(),get=slot=>elements.find(e=>e.slotType===slot)?.itemAssetName;
   const key=(kind,slots)=>JSON.stringify([kind,[...new Set(slots)].sort().map(slot=>[slot,get(slot)??null])]);
   const add=(kind,reason,slots)=>facts.set(key(kind,slots),reason);
+  const incompatibleShirt=stockSleevelessConflict(get('InnerShirt'),get('OuterShirt'));
+  if(incompatibleShirt)add('stock-sleeveless-jersey',STOCK_SLEEVELESS_CONFLICT,['InnerShirt','OuterShirt']);
+  if(isCutoffPants(get('OuterPants'))){
+    for(const slot of KNEE_BRACE_SLOTS)if(active(get(slot)))add('cutoff-knee-brace',CUTOFF_KNEE_BRACE_CONFLICT,['OuterPants',slot]);
+  }
   const reasonFor=(context,entry)=>{
     if(!entry.item)return null;
     const reason=generatedItemConflict(context,entry.item,[entry.element.slotType],position,options);
-    return reason&&!reason.startsWith('Item is not eligible')?reason:null;
+    return reason&&reason!==STOCK_SLEEVELESS_CONFLICT&&!reason.startsWith('Item is not eligible')?reason:null;
   };
   const entries=elements.filter(e=>typeof e.slotType==='string'&&active(e.itemAssetName)&&e.slotType!=='OuterPants').map(element=>({element,item:equipmentItem(element.itemAssetName,options),semantic:equipmentSemantics(element.itemAssetName,options)}));
   for(const entry of entries){
@@ -54,11 +59,11 @@ export function mapperCompatibilityFacts(elements,position,options={}){
       const reason=reasonFor(context,entry);
       if(reason&&reason!==entry.singleReason)add('generated:'+reason,reason,slots);
     }
-    for(const issue of enforceEquipmentCompatibility(structuredClone(context),options))add('correction:'+issue.kind+':'+(issue.reason??''),mapperCorrectionReason(issue),slots);
+    for(const issue of enforceEquipmentCompatibility(structuredClone(context),options))if(issue.kind!=='stock-sleeveless-jersey')add('correction:'+issue.kind+':'+(issue.reason??''),mapperCorrectionReason(issue),slots);
   }
-  if(get('OuterPants')===CUTOFF_PANTS){
-    if(!options.allowCutoffLegLayers&&active(get('InnerPants')))add('cutoff-legs','Cutoff pants require no leg base layer',['OuterPants','InnerPants']);
+  if(!options.usingAceEquipmentMod&&isCutoffPants(get('OuterPants'))){
     if(!active(get('InnerShirt')))add('cutoff-shirt','Cutoff pants require an undershirt',['OuterPants','InnerShirt']);
+    if(incompatibleShirt)add('cutoff-stock-fit',STOCK_SLEEVELESS_CONFLICT,['OuterPants','OuterShirt','InnerShirt']);
     if(!CUTOFF_JERSEYS.has(get('OuterShirt')))add('cutoff-jersey','Cutoff pants require a compatible untucked jersey',['OuterPants','OuterShirt']);
     if(active(get('Towel')))add('cutoff-towel',CUTOFF_TOWEL_CONFLICT,['OuterPants','Towel']);
   }

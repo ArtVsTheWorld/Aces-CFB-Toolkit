@@ -1,6 +1,7 @@
 import { sf } from './openSave.js';
 import { prepareVisualWrite, tryPreparedVisualWrite } from './visualStorage.js';
 import { toolProgressCount } from '../../services/toolProgress.js';
+import { allowRareMidriffs } from './core/lowestJerseyFit.js';
 
 export const isNonePlaceholder = element => typeof element?.itemAssetName === 'string' && /(?:^|_)None$/i.test(element.itemAssetName);
 export function removeNonePlaceholders(parsed) {
@@ -55,6 +56,18 @@ export function finalizeVisualDraft(draft) {
 export function sortVisualAssignments(assignments, accepted) {
   const order = new Map(accepted.map((change, index) => [change.row, index]));
   return assignments.sort((a, b) => order.get(a.row) - order.get(b.row));
+}
+
+export function allowAcceptedLowestMidriffs(assignments, visuals, entries, options) {
+  if (!entries.length) return new Set();
+  const accepted = new Map(assignments.map(assignment => [assignment.row, assignment]));
+  // Dropping an added shirt can only shrink an accepted record. Keep its
+  // accepted write order and do not spend the allowance on capacity skips.
+  return allowRareMidriffs(entries,{
+    ...options,
+    read:row=>accepted.get(row)?.newValue,
+    write:(row,raw)=>{ accepted.get(row).newValue=raw; visuals[row].RawData=raw; }
+  });
 }
 
 export function retainRandomizerResults(result, skippedRows) {

@@ -45,6 +45,11 @@ const loadGenerationSource=async(savePath,schemaPath,visuals=true,fields={})=>{
   return loaded;
 };
 const allPresentationIds=loaded=>new Set(loaded.players.records.filter(record=>record&&!record.isEmpty).map(record=>sf(record,'PresentationId')));
+function generationCatalog(loaded){
+  const model=loadObservedCatalog();
+  if(loaded.kind!=='roster'||loaded.available.has('PLYR_PORTRAIT'))return model;
+  return {...model,catalog:{...model.catalog,uniquePortraits:undefined,stockGenericPortraits:false}};
+}
 const TOOL_ID='roster-generator',TOOL_NAME='Roster Generator';
 export function teamGenerationConfigurations(options,teams){
   const overrides=options.teamConfigurations??{};
@@ -127,7 +132,7 @@ export async function runRosterGenerator(context) {
   const fingerprint=saveFingerprint(context.savePath),loaded=await loadGenerationSource(context.savePath,context.schemaPath),available=teamsWithRosters(loaded);
   const teams=selected.map(name=>{const matches=available.filter(team=>team.name===name);if(matches.length!==1)throw new Error(`Team selection is unavailable or ambiguous: ${name}.`);return matches[0];}).sort((a,b)=>a.teamIndex-b.teamIndex);
   await rosterGeneratorSeason(loaded);
-  const equipmentGenerator=makeRosterEquipmentGenerator(loaded),baseModel=loadObservedCatalog(),owners=visualOwners(loaded),rosters=[],used=new Set(),nameHistory=createNameHistory(),reservedPresentationIds=allPresentationIds(loaded);
+  const equipmentGenerator=makeRosterEquipmentGenerator(loaded),baseModel=generationCatalog(loaded),owners=visualOwners(loaded),rosters=[],used=new Set(),nameHistory=createNameHistory(),reservedPresentationIds=allPresentationIds(loaded);
   const names=loaded.players.records.filter(record=>record&&!record.isEmpty).map(record=>`${sf(record,'FirstName')??''} ${sf(record,'LastName')??''}`);
   const mapFile=context.defaultMapPath??path.resolve(path.dirname(context.schemaPath),'../commentary-data/PlayerCommentaryidMap.txt');
   const matchCommentary=createCommentaryMatcher(loadCommentaryMap(mapFile),{allowPhonetic:false,allowFirstName:true});
@@ -178,7 +183,7 @@ async function applyRosterGenerator(context) {
   if(context.options?.confirmRegeneration!==true)throw new Error('Confirm that the selected rosters and original EA roster players will be replaced before Apply.');
   if(!plan.result.details.canApply)throw new Error('Resolve the appearance/roster blockers before Apply. No save was written.');
   if(saveFingerprint(context.savePath)!==plan.saveFingerprint)throw new Error('The save changed after Preview. Run Preview again.');
-  const loaded=await loadGenerationSource(context.savePath,context.schemaPath),baseModel=loadObservedCatalog(),preset=rosterPreset(plan.presetId),owners=visualOwners(loaded),available=teamsWithRosters(loaded),assignments=[],reservedPresentationIds=allPresentationIds(loaded);
+  const loaded=await loadGenerationSource(context.savePath,context.schemaPath),baseModel=generationCatalog(loaded),preset=rosterPreset(plan.presetId),owners=visualOwners(loaded),available=teamsWithRosters(loaded),assignments=[],reservedPresentationIds=allPresentationIds(loaded);
   const captainCharts=await planRosterDepthCharts(loaded,plan.rosters);
   if(!isDeepStrictEqual(planCaptainTeamCounts(loaded,plan.rosters),plan.captainTeamCounts))throw Error('Team captain settings changed after Preview.');
   await rosterGeneratorSeason(loaded);

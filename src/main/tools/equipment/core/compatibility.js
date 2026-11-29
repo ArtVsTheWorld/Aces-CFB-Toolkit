@@ -1,5 +1,6 @@
 import { equipmentSemantics } from "../catalog.js";
-import { enforceCutoffPantsCompatibility } from "./uniformCompatibility.js";
+import { compatibleSleevelessShirt, enforceCutoffPantsCompatibility, isCutoffPants, removeCutoffKneeBraces, repairStockSleeveless, uniformItem } from "./uniformCompatibility.js";
+import {ACE_ULTRA_TIGHT_SLEEVES} from '../aceInventory.js';
 
 import {LONG_SLEEVE_UNDERSHIRTS,incompatibleArmAccessories,sleeveUndershirtConflict,SHORT_BLACK_TAPE_JAMO} from './armFit.js';
 export {LONG_SLEEVE_UNDERSHIRTS,sleeveUndershirtConflict} from './armFit.js';
@@ -12,16 +13,23 @@ export const RELAXED_TEE_REPLACEMENTS = Object.freeze({
 });
 export const RELAXED_TEE_INCOMPATIBLE_JERSEYS = new Set([
   "Gear_JerseyStyle_LowTuckedBP", "Gear_JerseyStyle_RolledLow", "Gear_JerseyStyle_Rolled",
-  "Gear_Low_TuckedUndershirt", "Gear_JerseyStyle_RolledLowest", "Gear_JerseyStyle_RolledLowest_Untucked"
+  "Gear_Low_TuckedUndershirt", "Gear_JerseyStyle_RolledLowest", "Gear_JerseyStyle_RolledLowest_Untucked",ACE_ULTRA_TIGHT_SLEEVES
 ]);
-export function enforceRelaxedTeeCompatibility(elements) {
-  if (!elements.some(element => element?.slotType === "OuterShirt" && RELAXED_TEE_INCOMPATIBLE_JERSEYS.has(element.itemAssetName))) return [];
+export function relaxedTeeJerseyConflict(undershirt, jersey, {usingAceEquipmentMod = false} = {}) {
+  return !usingAceEquipmentMod && Object.hasOwn(RELAXED_TEE_REPLACEMENTS, undershirt) && RELAXED_TEE_INCOMPATIBLE_JERSEYS.has(jersey);
+}
+export function enforceRelaxedTeeCompatibility(elements, {usingAceEquipmentMod = false} = {}) {
+  if (usingAceEquipmentMod) return [];
+  const jersey=uniformItem(elements,'OuterShirt');
+  if (!RELAXED_TEE_INCOMPATIBLE_JERSEYS.has(jersey)) return [];
+  const cutoffsNeedShirt=isCutoffPants(uniformItem(elements,'OuterPants'));
   const changes = [];
   for (const element of elements) {
     const replacement = element?.slotType === "InnerShirt" && RELAXED_TEE_REPLACEMENTS[element.itemAssetName];
     if (!replacement) continue;
-    changes.push({ kind: "jersey-undershirt", slot: "InnerShirt", oldItem: element.itemAssetName, newItem: replacement });
-    element.itemAssetName = replacement;
+    const newItem=cutoffsNeedShirt?replacement:compatibleSleevelessShirt(replacement,jersey,false);
+    changes.push({ kind: "jersey-undershirt", slot: "InnerShirt", oldItem: element.itemAssetName, newItem });
+    element.itemAssetName = newItem;
   }
   return changes;
 }
@@ -29,8 +37,8 @@ export const isElbowLengthUndershirt = asset => /^GearArmSleeve_Undershirt_sleev
 export const isRolledArmSleeve = asset => /^GearArmSleeve_CompressionRolledUpShirt_/i.test(asset ?? "");
 export const isWristCoach = asset => /^GearWrist_wristBandCoach_/i.test(asset ?? "");
 
-export function relaxedTeeNeckwearConflict(undershirt,asset){
-  if(!Object.hasOwn(RELAXED_TEE_REPLACEMENTS,undershirt??'')||typeof asset!=='string'||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone')return false;
+export function relaxedTeeNeckwearConflict(undershirt,asset,{usingAceEquipmentMod = false} = {}){
+  if(usingAceEquipmentMod||!Object.hasOwn(RELAXED_TEE_REPLACEMENTS,undershirt??'')||typeof asset!=='string'||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone')return false;
   // The tee itself proves the Unlocked outfit context, including the two
   // vanilla neck-roll IDs that Unlocked replaces with balaclavas.
   return /Turtle|Ski|Balaclava/i.test(asset)||['GearNeckpad_VintageNeckRoll','GearNeckpad_VintageSingleNeckRoll','G_CompressionT_Crew_LongSleeve_NikeHQ_B_BLA'].includes(asset);
@@ -66,12 +74,13 @@ function clearArmAccessories(elements, side, source, corrections, blocked) {
   corrections.push({ kind: "arm", side, sleeve: source, oldWrist: wrist ?? "Missing", oldElbow: elbow ?? "Missing" });
 }
 
-export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = false, usingRawAccessoriesMod = false, allowCutoffLegLayers = false } = {}) {
-  const corrections = enforceRelaxedTeeCompatibility(elements);
+export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = false, usingRawAccessoriesMod = false, usingAceEquipmentMod = false } = {}) {
+  const corrections = enforceRelaxedTeeCompatibility(elements, {usingAceEquipmentMod});
+  corrections.push(...repairStockSleeveless(elements,{usingAceEquipmentMod}));
   const undershirt = elements.find(element => slotOf(element) === "InnerShirt")?.itemAssetName;
   for(const element of elements){
     const empty={NeckWear:'NeckWear_None',Neckpad:'GearNeckpad_None',FaceWear:'FaceGear_BalaclavaNone'}[slotOf(element)];
-    if(empty&&relaxedTeeNeckwearConflict(undershirt,element.itemAssetName)){
+    if(empty&&relaxedTeeNeckwearConflict(undershirt,element.itemAssetName,{usingAceEquipmentMod})){
       corrections.push({kind:'relaxed-tee-neckwear',slot:element.slotType,undershirt,oldItem:element.itemAssetName,newItem:empty});
       element.itemAssetName=empty;
     }
@@ -90,7 +99,8 @@ export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = fal
     }
   }
   corrections.push(...enforceMouthpieceCompatibility(elements, { usingUnlockedMod }));
-  corrections.push(...enforceCutoffPantsCompatibility(elements,{allowLegLayers:allowCutoffLegLayers}));
+  if (!usingAceEquipmentMod) corrections.push(...enforceCutoffPantsCompatibility(elements));
+  corrections.push(...removeCutoffKneeBraces(elements));
   return corrections;
 }
 

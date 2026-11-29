@@ -89,7 +89,7 @@ test("seeded team tape rolls remain shared across long/short arms, wrists, spats
     { slotType: "LeftWristWear", itemAssetName: "GearWrist_wristTapedLite_White" },
     { slotType: "LeftSpat", itemAssetName: "GearSpats_spatThin_White" }
   ]), field([{ slotType: "RightArmWear", itemAssetName: tape("Undershirt", "white") }]), { loadoutCategory: "Base", loadoutElements: [{ slotType: "LeftArmTattoo", itemAssetName: "Keep" }] }] }) }));
-  const a = structuredClone(records), b = structuredClone(records), options = { seed: 99, unlockedRecolorFix: true, tapeColorMode: "distribution", unlockedColorTheme: "black", teamNames: new Map([[1, "Team"]]), teamTapeColors: { team: { white: 25, black: 25, primary: 25, secondary: 25 } } };
+  const a = structuredClone(records), b = structuredClone(records), options = { seed: 99, usingRawAccessoriesMod:true, unlockedRecolorFix: true, tapeColorMode: "distribution", unlockedColorTheme: "black", teamNames: new Map([[1, "Team"]]), teamTapeColors: { team: { white: 25, black: 25, primary: 25, secondary: 25 } } };
   applyGlobalEquipmentFixes(players, a, 10, options); applyGlobalEquipmentFixes(players, b, 10, options); assert.deepEqual(a, b);
   const seen = new Set();
   for (const record of a) {
@@ -128,11 +128,11 @@ test("new mod accessories have explicit slot mappings and candidate-only assets 
 test("every RAW turtleneck, necklace, skullcap, and backplate is reachable in its own slot without replacing unrelated gear", () => {
   const original = [field([{ slotType: "HeadWear", itemAssetName: "KeepHelmet" }, { slotType: "LeftShoe", itemAssetName: "KeepCleat" }, { slotType: "FacePaint", itemAssetName: "KeepPaint" }]), field([{ slotType: "Visor", itemAssetName: "KeepVisor" }])];
   const seen = new Set();
-  for (let seed = 0; seed < 100; seed++) {
+  for (const turtlenecks of [false, true]) for (let seed = 0; seed < 100; seed++) {
     const a = structuredClone(original), b = structuredClone(original);
-    const changes = applyRawRandomizerEquipment(a, mulberry32(seed), 1, undefined, "", {facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}});
-    assert.deepEqual(applyRawRandomizerEquipment(b, mulberry32(seed), 1, undefined, "", {facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}}), changes); assert.deepEqual(a, b);
-    assert.equal(changes.length, 3, "neckwear, skullcaps and jacket-free backplates are separate categories"); changes.forEach(change => seen.add(change.newItem));
+    const changes = applyRawRandomizerEquipment(a, mulberry32(seed), 1, undefined, "", {neckwear:{chance:turtlenecks?100:0},necklaces:{chance:turtlenecks?0:100},facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}});
+    assert.deepEqual(applyRawRandomizerEquipment(b, mulberry32(seed), 1, undefined, "", {neckwear:{chance:turtlenecks?100:0},necklaces:{chance:turtlenecks?0:100},facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}}), changes); assert.deepEqual(a, b);
+    assert.equal(changes.length, 3, "neck slots keep their fit safeguards alongside skullcaps and jacket-free backplates"); changes.forEach(change => seen.add(change.newItem));
     const items = changes.map(change => equipmentItem(change.newItem));
     const changedSlots = new Set(items.flatMap(item => item.slots));
     for (const [index, loadout] of a.entries()) {
@@ -150,8 +150,8 @@ test("Unlocked fitted turtlenecks use NeckWear, while legacy neckwear still uses
   const seen = new Set();
   for (let seed = 0; seed < 250; seed++) {
     const loadouts = [field([])],vanilla=[field([])];
-    const stock=applyUnlockedRandomizerEquipment(vanilla,{position:"WR",branding:"Nike"},mulberry32(seed),1,undefined,undefined,true,{},"vanilla").find(item=>item.category==="Neckwear");if(stock)seen.add(stock.newItem);
-    const change = applyUnlockedRandomizerEquipment(loadouts, { position: "WR", branding: "Nike" }, mulberry32(seed), 1).find(item => item.category === "Neckwear");
+    const stock=applyUnlockedRandomizerEquipment(vanilla,{position:"WR",branding:"Nike"},mulberry32(seed),1,undefined,{neckwear:{chance:100}},true,{},"vanilla").find(item=>item.category==="Turtleneck");if(stock)seen.add(stock.newItem);
+    const change = applyUnlockedRandomizerEquipment(loadouts, { position: "WR", branding: "Nike" }, mulberry32(seed), 1, undefined, {neckwear:{chance:100}}).find(item => item.category === "Turtleneck");
     assert.ok(change); seen.add(change.newItem);
     const selected = equipmentItem(change.newItem);
     assert.equal(loadouts[0].loadoutElements.find(element => element.slotType === selected.slots[0]).itemAssetName, selected.itemName);
@@ -192,7 +192,7 @@ test("the separate NeckWear field is donor-copied in full, mixed, cross-position
   const visuals = [visual([{ slotType: "NeckWear", itemAssetName: "NeckWear_None" }]), visual([{ slotType: "NeckWear", itemAssetName: "NeckWear_Raw_Turtleneck_Black" }]), visual([{ slotType: "NeckWear", itemAssetName: "NeckWear_Raw_Turtleneck_White" }])];
   const before = structuredClone(visuals);
   for (const mode of ["full", "mixed", "cross", "selected"]) for (let seed = 0; seed < 15; seed++) {
-    const result = patchFreshmanEquipment(players, visuals, 10, { top: 2, seed, mixedChance: mode === "mixed" ? 1 : 0, crossMixedChance: 0, forceCrossPosition: mode === "cross", ...(mode === "selected" ? { donorRows: [1, 2] } : {}) });
+    const result = patchFreshmanEquipment(players, visuals, 10, { top: 2, seed, usingRawAccessoriesMod:true, unlockedItemChance:0, mixedChance: mode === "mixed" ? 1 : 0, crossMixedChance: 0, forceCrossPosition: mode === "cross", ...(mode === "selected" ? { donorRows: [1, 2] } : {}) });
     const elements = JSON.parse(result.changes[0].newRawData).loadouts[0].loadoutElements;
     assert.ok(["NeckWear_Raw_Turtleneck_Black", "NeckWear_Raw_Turtleneck_White"].includes(elements.find(item => item.slotType === "NeckWear")?.itemAssetName), mode);
     assert.deepEqual(visuals, before);

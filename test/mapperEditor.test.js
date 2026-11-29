@@ -31,5 +31,13 @@ test('background targets use original-outfit intersections, 100-row pages, selec
   assert.equal(queryMapperTargets({...base,selectedRows:[1,255]}).selectedOutsideFilters,1);const selected=queryMapperTargets({...base,selectedRows:[1,255],selectedOnly:true});assert.equal(selected.rows.length,2);assert.equal(selected.rows.find(p=>p.row===255).outsideFilters,true);
   assert.equal(queryMapperTargets({...base,query:'Player 005'}).rows[0].row,5);assert.equal(queryMapperTargets({...base,rule:{...rule,positions:[]},query:'MIKE'}).totalMatches,10);
   const native=buildMapperPreview(players,library,[rule]);assert.equal(a.matchingPlayers,native.allocations[0].matchedPlayers);
-  assert.throws(()=>queryMapperTargets({...base,rule:{...rule,wearingItemId:'missing'}}),/available catalog/);fs.writeFileSync(savePath,'changed contents');assert.throws(()=>queryMapperTargets(base),/equipment list changed/);
+  assert.deepEqual(queryMapperTargets({savePath,fingerprint,sessionId,checkOnly:true}),{current:true});
+  const counts=queryMapperTargets({...base,countsOnly:true,selectedRows:[1,255]});
+  assert.equal(counts.matchingPlayers,240);
+  assert.equal(counts.selectedMatching,1);
+  assert.ok(!('rows' in counts));
+  assert.throws(()=>queryMapperTargets({...base,rule:{...rule,wearingItemId:'missing'}}),/available catalog/);
+  fs.writeFileSync(savePath,'changed contents');
+  assert.deepEqual(queryMapperTargets({savePath,fingerprint,sessionId,checkOnly:true}),{current:false});
+  assert.throws(()=>queryMapperTargets(base),/equipment list changed/);
 });

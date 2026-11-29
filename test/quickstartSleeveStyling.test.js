@@ -8,7 +8,7 @@ const ref=(row,table=10)=>table.toString(2).padStart(15,'0')+row.toString(2).pad
 const player=row=>({isEmpty:false,FirstName:'Test',LastName:String(row),Position:'WR',CharacterVisuals:ref(row)});
 const el=(slotType,itemAssetName)=>({slotType,itemAssetName,keep:'metadata'});
 const tee='G_CompressionT_Crew_ShortSleeve_Basic_WHI',sleeve='GearArmSleeve_Half_sleeveLongUnderarmor_normal_White';
-const loadouts=(shirt=tee,arm=sleeve)=>[{loadoutType:'PlayerOnField',loadoutElements:[el('InnerShirt',shirt),el('LeftArmWear',arm),el('RightArmWear',arm),el('OuterShirt','Gear_JerseyStyle_SleeveStandard')]},{loadoutType:'Base',loadoutElements:[el('InnerShirt',shirt)]}];
+const loadouts=(shirt=tee,arm=sleeve)=>[{loadoutType:'PlayerOnField',loadoutElements:[el('InnerShirt',shirt),el('LeftArmWear',arm),el('RightArmWear',arm),el('OuterShirt','Gear_JerseyStyle_RolledLow')]},{loadoutType:'Base',loadoutElements:[el('InnerShirt',shirt)]}];
 
 test('Quickstart replaces only the tee with its exact sleeveless color, preserving sleeves, other gear and metadata',()=>{
   for(const [source,target]of [['Basic_WHI','_White'],['Basic_BLA','_Black'],['Basic_PRI',''],['Basic_SEC','_Secondary']]){

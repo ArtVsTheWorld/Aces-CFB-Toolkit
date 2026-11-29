@@ -1,0 +1,221 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash, randomUUID} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import {createBackup} from '../../services/files.js';
+import {isOriginalEaPlayer} from '../../services/originalEaPlayers.js';
+import {openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID} from '../../services/save.js';
+import {validatePickedSaveName} from '../../services/savePicker.js';
+import {validateSaveContainer, writeFixedSaveCandidate} from '../../services/saveContainer.js';
+import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
+import {toolProgress} from '../../services/toolProgress.js';
+import {formatHeight, formatWeight} from '../../../shared/playerMeasurements.js';
+import {displayPosition} from '../../../shared/localization.js';
+import {buildRosterTeamNames, ROSTER_TABLE_UID, VALID_POSITIONS} from '../equipment/shared.js';
+import {matchesPlayerScope, normalizePlayerScope, playerScopeCatalog} from '../playerScope.js';
+import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
+import {completePlan, saveFingerprint, storePlan, takePlan} from '../jersey/planStore.js';
+import {GAMEPLAY_TABLE_UID, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
+import {buildLabel, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
+
+const ID = 'player-dna', NAME = 'Player DNA';
+const fields = [...PLAYER_PICKER_FIELDS, 'CharacterGameplay', 'CharacterBodyType', 'Height', 'Weight', 'JerseyNum'];
+const tableIds = {players:PLAYER_TABLE_UID, teams:TEAM_TABLE_UID, rosters:ROSTER_TABLE_UID};
+const tableFields = {players:fields, teams:['TeamIndex','DisplayName','ShortName','LongName','Roster']};
+const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+
+async function load(context, readHead = false) {
+  validatePickedSaveName(context.savePath, ID);
+  const opened = await openCfb27Save(context.savePath, context.schemaPath);
+  const tables = await readTables(opened.franchise, tableIds, readHead ? {...tableFields,players:[...fields,'GenericHeadAssetName']} : tableFields);
+  const rosterNames = buildRosterTeamNames(tables.players, tables.teams, tables.rosters);
+  const teamNames = new Map();
+  for (const [row, name] of rosterNames) {
+    const player = tables.players.records[row];
+    if (!name || !player || player.isEmpty || Number(player.TeamIndex) === 255 ||
+        !player.FirstName || !player.LastName || !VALID_POSITIONS.includes(player.Position) ||
+        player.FirstName === 'Omar' && player.LastName === 'Omar') continue;
+    teamNames.set(row, name);
+  }
+  if (!teamNames.size) throw Error('Player DNA could not identify active players in this dynasty.');
+  return {...opened, ...tables, teamNames};
+}
+
+export async function preparePlayerDna(context) {
+  const loaded = await load(context);
+  const teamNames = new Map([...loaded.teamNames].map(([row, name]) => [Number(loaded.players.records[row].TeamIndex), name]));
+  const catalog = playerScopeCatalog(loaded.players.records, teamNames);
+  const players = catalog.players.filter(player => loaded.teamNames.has(Number(player.value))).map(player => {
+    const team = loaded.teamNames.get(Number(player.value));
+    return {...player, team, label:`${player.name} · ${team} · ${displayPosition(player.position)}`};
+  });
+  return {...catalog, players, teams:[...new Set(loaded.teamNames.values())].sort()};
+}
+
+function flags(options) {
+  const result = {
+    bodyTypes:options.bodyTypes ?? true,
+    animationStyles:options.animationStyles ?? false,
+    replaceExisting:options.replaceExisting ?? false,
+    protectOriginalEaPlayers:options.protectOriginalEaPlayers ?? true
+  };
+  if (Object.values(result).some(value => typeof value !== 'boolean')) throw Error('Choose valid Player DNA options.');
+  if (!result.bodyTypes && !result.animationStyles) throw Error('Choose Body Types, Animation Styles, or both.');
+  return result;
+}
+
+async function preview(context) {
+  const {options = {}} = context;
+  const enabled = flags(options);
+  const scope = normalizePlayerScope(options);
+  const loaded = await load(context, scope.skinToneGroups.length > 0);
+  const fingerprint = hash(loaded.franchise.packedFileContents);
+  if (saveFingerprint(loaded.savePath) !== fingerprint) throw Error('The save changed while Preview was loading. Run Preview again.');
+  if (options.equipmentFingerprint !== undefined &&
+      (!scope.playerRows.length || options.equipmentFingerprint !== fingerprint)) {
+    throw Error('The save changed since the equipment run. Clear the equipment scope and choose players again.');
+  }
+  const names = new Set(loaded.teamNames.values());
+  if (scope.teams.some(team => !names.has(team)) || scope.playerRows.some(row => !loaded.teamNames.has(Number(row)))) {
+    throw Error('Choose teams and players from the active dynasty.');
+  }
+  const gameplay = enabled.animationStyles ? await openGameplay(loaded.franchise, loaded.players) : null;
+  const scopedRows = new Set(scope.playerRows.map(Number)), scopedTeams = new Set(scope.teams);
+  const playerFilters = {...scope, teams:[], playerRows:[]};
+  const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, scope.skinToneGroups);
+  const assignments = [], rows = [];
+  let matched = 0, protectedPlayers = 0, bodyChanges = 0, animationChanges = 0, skipped = 0, animationSlotsSkipped = 0;
+  for (const [row, team] of [...loaded.teamNames].sort(([left], [right]) => left - right)) {
+    const player = loaded.players.records[row];
+    if (scopedRows.size && !scopedRows.has(row)) continue;
+    if (scopedTeams.size && !scopedTeams.has(team)) continue;
+    if (!matchesPlayerScope(player, row, playerFilters, undefined, skinToneOf)) continue;
+    matched++;
+    if (enabled.protectOriginalEaPlayers && isOriginalEaPlayer(player)) {
+      protectedPlayers++;
+      continue;
+    }
+    const before = player.CharacterBodyType, changes = [], notices = [];
+    const proposed = enabled.bodyTypes && knownBuild(before) ? chooseBodyType(player.Height, player.Weight, player.Position) : null;
+    const body = proposed !== before ? proposed : null;
+    if (body) {
+      changes.push({label:'Body Type', before:buildLabel(before), after:buildLabel(body)});
+      bodyChanges++;
+    } else if (enabled.bodyTypes && !proposed) {
+      notices.push('Body type left alone because the measurements or current build are unfamiliar.');
+    }
+    const reference = gameplay ? player.CharacterGameplay : null;
+    const animation = gameplay && planGameplay(gameplay, reference, current => rollAnimations(current, {
+      position:player.Position, height:player.Height, build:body ?? before
+    }, enabled.replaceExisting));
+    if (animation?.capacityExhausted) animationSlotsSkipped++;
+    else if (animation?.notice) notices.push(animation.notice);
+    if (animation?.changes?.length) {
+      changes.push(...animation.changes);
+      animationChanges += animation.changes.length;
+    }
+    if (changes.length) assignments.push({row, before, body, reference, animation:animation?.bytes ? animation : null});
+    if (notices.length || animation?.capacityExhausted) skipped++;
+    if (changes.length || notices.length) rows.push({
+      row, team, player:`${player.FirstName} ${player.LastName}`, position:displayPosition(player.Position),
+      classYear:player.SchoolYear, jersey:player.JerseyNum, height:formatHeight(player.Height),
+      weight:formatWeight(player.Weight), changes, notices
+    });
+  }
+  const summary = [
+    {label:'Players matched', value:matched}, {label:'Players changed', value:assignments.length},
+    {label:'Body type changes', value:bodyChanges}, {label:'Animation changes', value:animationChanges},
+    {label:'Original EA players protected', value:protectedPlayers}, {label:'Players with skipped changes', value:skipped}
+  ];
+  const report = {
+    prefix:'player-dna-report', toolId:ID, toolName:NAME,
+    headings:['Row','Team','Player','Position','Class','Jersey','Height','Weight','Setting','Before','After','Notice'],
+    rows:rows.flatMap(({row,team,player,position,classYear,jersey,height,weight,changes,notices}) => [
+      ...changes.map(change => [row,team,player,position,classYear,jersey,height,weight,change.label,change.before,change.after,'']),
+      ...notices.map(notice => [row,team,player,position,classYear,jersey,height,weight,'','','',notice])
+    ])
+  };
+  const result = {
+    resultKind:ID, mode:'preview', status:'preview', savePath:loaded.savePath, backupPath:null,
+    reportPath:context.reports.create(report), summary, historySummary:summary.slice(1,4),
+    details:{canApply:assignments.length > 0, animationSlotsSkipped,
+      warnings:animationSlotsSkipped ? [`No free animation slots for ${animationSlotsSkipped.toLocaleString()} player${animationSlotsSkipped===1?'':'s'}. Their animations were left alone.`] : [], totalPreviewRows:rows.length, changes:rows.slice(0,100)}
+  };
+  return {...result, planId:storePlan({
+    toolId:ID, savePath:loaded.savePath, saveFingerprint:fingerprint, equipmentScoped:options.equipmentFingerprint!==undefined, assignments, previewRows:rows, report, result
+  })};
+}
+
+async function writeVerifiedCandidate(loaded, context, plan, gameplay) {
+  const temporary = path.join(path.dirname(loaded.savePath), `.ace-player-dna-${randomUUID()}.tmp`);
+  // Both edited Player fields are fixed-width. Their setters update the
+  // record bits directly; let the serializer preserve the existing tables.
+  for (const change of plan.assignments) {
+    const record = loaded.players.records[change.row];
+    if (change.body) record.CharacterBodyType = change.body;
+    if (!change.animation) continue;
+    writeGameplay(gameplay, change.animation);
+    if (change.animation.reference) record.CharacterGameplay = change.animation.reference;
+  }
+  loaded.players.updateBuffer();
+  const expected = new Map(loaded.franchise.tables.map(table => [table.header.tableId, hash(table.data)]));
+  try {
+    toolProgress(70, 'Writing and reopening the candidate…');
+    await writeFixedSaveCandidate(loaded.franchise, temporary);
+    validateSaveContainer(fs.readFileSync(temporary), loaded.franchise.packedFileContents.length);
+    const reopened = await openCfb27Save(temporary, context.schemaPath);
+    if (reopened.franchise.tables.length !== expected.size ||
+        reopened.franchise.tables.some(table => hash(table.data) !== expected.get(table.header.tableId))) {
+      throw Error('The saved tables differ from the reviewed changes. The original save was kept unchanged.');
+    }
+    const tables = await readTables(reopened.franchise,
+      {players:PLAYER_TABLE_UID, ...(gameplay ? {gameplay:GAMEPLAY_TABLE_UID} : {})},
+      {players:['CharacterBodyType','CharacterGameplay']});
+    for (const change of plan.assignments) {
+      const player = tables.players.records[change.row], animation = change.animation;
+      if (change.body && player.CharacterBodyType !== change.body ||
+          animation && (player.CharacterGameplay !== (animation.reference ?? change.reference) ||
+            !isDeepStrictEqual(JSON.parse(tables.gameplay.records[animation.row].RawData), animation.proposal))) {
+        throw Error('A saved body type or animation differs from Preview. The original save was kept unchanged.');
+      }
+    }
+    if (saveFingerprint(loaded.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. The original save was kept unchanged.');
+    toolProgress(96, 'Publishing the verified save…');
+    const fingerprint = plan.equipmentScoped ? hash(reopened.franchise.packedFileContents) : undefined;
+    fs.renameSync(temporary, loaded.savePath);
+    return fingerprint;
+  } finally {
+    if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+  }
+}
+
+async function apply(context) {
+  const plan = takePlan(context.options?.planId);
+  if (plan.toolId !== ID || path.resolve(plan.savePath) !== path.resolve(context.savePath)) {
+    throw Error('This preview does not belong to Player DNA and the active save.');
+  }
+  if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. Run Preview again.');
+  if (!plan.assignments.length) return {...plan.result, mode:'apply', status:'no-changes', planId:context.options.planId};
+  const loaded = await load(context);
+  const gameplay = plan.assignments.some(change => change.animation) ? await openGameplay(loaded.franchise, loaded.players) : null;
+  for (const change of plan.assignments) {
+    const record = loaded.players.records[change.row];
+    if (!loaded.teamNames.has(change.row) || record.CharacterBodyType !== change.before ||
+        change.animation && record.CharacterGameplay !== change.reference) {
+      throw Error('A player changed after Preview. Run Preview again.');
+    }
+  }
+  if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. Run Preview again.');
+  const backupPath = createBackup(loaded.savePath);
+  const equipmentFingerprint = await writeVerifiedCandidate(loaded, context, plan, gameplay);
+  completePlan(context.options.planId);
+  const reportPath = context.reports.create(plan.report);
+  return {...plan.result, ...(equipmentFingerprint ? {equipmentFingerprint} : {}), mode:'apply', status:'completed', backupPath, reportPath, planId:context.options.planId};
+}
+
+export async function runPlayerDna(context) {
+  validatePickedSaveName(context.savePath, ID);
+  if (context.mode === 'preview') return preview(context);
+  if (context.mode === 'apply') return apply(context);
+  throw Error('Run mode must be preview or apply.');
+}

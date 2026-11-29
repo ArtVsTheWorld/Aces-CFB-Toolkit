@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {installVisualStorage,visualOverflowChain} from '../src/main/tools/equipment/visualStorage.js';
 import {createVisualDraft,finalizeVisualDraft,removeNonePlaceholders,retainRandomizerResults} from '../src/main/tools/equipment/visualDraft.js';
 import {enforceRelaxedTeeCompatibility,RELAXED_TEE_REPLACEMENTS,RELAXED_TEE_INCOMPATIBLE_JERSEYS} from '../src/main/tools/equipment/core/compatibility.js';
+import {compatibleSleevelessShirt} from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import {equipmentPreviewChanges} from '../src/main/tools/equipment/preview.js';
 import {mapperLibrary,buildMapperPreview} from '../src/main/tools/equipmentMapper/core.js';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
@@ -41,10 +42,10 @@ test('None cleanup preserves all worn gear, metadata and order, is idempotent, a
   const parsed={body:7,loadouts:[{loadoutType:'Base',loadoutElements:[{slotType:'Tattoo',itemAssetName:'ArmTattoo_None'}]},{loadoutType:'PlayerOnField',flag:3,loadoutElements:[{slotType:'LeftArmWear',itemAssetName:'ArmSleeve_None'},{slotType:'LeftArmWear',itemAssetName:'Keep_This',metadata:6},{slotType:'Spats',itemAssetName:'GearSpats_none'},{slotType:'Other',itemAssetName:'None'},{slotType:'Custom',itemAssetName:'NoneSuch_Custom'}]}]};
   const before=JSON.stringify(parsed);assert.equal(removeNonePlaceholders(parsed),4);assert.equal(parsed.loadouts[1].flag,3);assert.deepEqual(parsed.loadouts[1].loadoutElements,[{slotType:'LeftArmWear',itemAssetName:'Keep_This',metadata:6},{slotType:'Custom',itemAssetName:'NoneSuch_Custom'}]);assert.equal(removeNonePlaceholders(parsed),0);assert.deepEqual(equipmentPreviewChanges(before,JSON.stringify(parsed)),[]);
 });
-test('all 24 relaxed-tee/rolled-jersey combinations preserve the jersey, shirt metadata and exact color',()=>{
+test('relaxed tee repairs preserve the jersey and keep the stock color when its undershirt fits',()=>{
   for(const jersey of RELAXED_TEE_INCOMPATIBLE_JERSEYS)for(const [tee,replacement]of Object.entries(RELAXED_TEE_REPLACEMENTS)){
     const elements=[{slotType:'OuterShirt',itemAssetName:jersey,style:4},{slotType:'InnerShirt',itemAssetName:tee,override:'preserve'},{slotType:'LeftHandWear',itemAssetName:'Keep_Glove'}],before=structuredClone(elements);
-    const changes=enforceRelaxedTeeCompatibility(elements);assert.equal(changes.length,1);assert.deepEqual(elements,[before[0],{...before[1],itemAssetName:replacement},before[2]]);assert.deepEqual(enforceRelaxedTeeCompatibility(elements),[]);
+    const changes=enforceRelaxedTeeCompatibility(elements);assert.equal(changes.length,1);assert.deepEqual(elements,[before[0],{...before[1],itemAssetName:compatibleSleevelessShirt(replacement,jersey,false)},before[2]]);assert.deepEqual(enforceRelaxedTeeCompatibility(elements),[]);
   }
   for(const tee of Object.keys(RELAXED_TEE_REPLACEMENTS)){const elements=[{slotType:'OuterShirt',itemAssetName:'Gear_JerseyStyle_Standard'},{slotType:'InnerShirt',itemAssetName:tee}],before=structuredClone(elements);assert.deepEqual(enforceRelaxedTeeCompatibility(elements),[]);assert.deepEqual(elements,before);}
 });
@@ -68,6 +69,6 @@ test('the Patcher compatibility pass repairs all 24 shirt pairs and respects exc
     const player={FirstName:'Test',LastName:'Player',Position:'CB',SchoolYear:'Junior',RedshirtStatus:'Previous',CharacterBodyType:'Thin',TeamIndex:1,CharacterVisuals:(10).toString(2).padStart(15,'0')+'0'.repeat(17),isEmpty:false};
     const original={loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'OuterShirt',itemAssetName:jersey},{slotType:'InnerShirt',itemAssetName:tee,custom:7},{slotType:'LeftHandWear',itemAssetName:'Custom_Glove'}]}]},visual={isEmpty:false,RawData:JSON.stringify(original)},options={sleeveCompatibilityFix:true,protectOriginalEaPlayers:false};
     const excluded={...visual};applyGlobalEquipmentFixes([player],[excluded],10,{...options,eligiblePlayer:()=>false});assert.equal(excluded.RawData,visual.RawData);
-    const result=applyGlobalEquipmentFixes([player],[visual],10,options),expected=structuredClone(original);expected.loadouts[0].loadoutElements[1].itemAssetName=replacement;assert.deepEqual(JSON.parse(visual.RawData),expected);assert.equal(result.visualsChanged,1);assert.ok(result.sleeveCompatibilityChanges.length);assert.ok(result.sleeveCompatibilityChanges.every(change=>!String(change.oldItem).includes('undefined')));
+    const result=applyGlobalEquipmentFixes([player],[visual],10,options),expected=structuredClone(original);expected.loadouts[0].loadoutElements[1].itemAssetName=compatibleSleevelessShirt(replacement,jersey,false);assert.deepEqual(JSON.parse(visual.RawData),expected);assert.equal(result.visualsChanged,1);assert.ok(result.sleeveCompatibilityChanges.length);assert.ok(result.sleeveCompatibilityChanges.every(change=>!String(change.oldItem).includes('undefined')));
   }
 });

@@ -1,5 +1,6 @@
 import {mulberry32} from '../longSnap/core.js';
 import {observedSurnamePool} from './names.js';
+import {rosterHomeOf} from './playerState.js';
 
 // At most one pair, on eight percent of rosters. Keep each player's complete
 // observed head/body package; pair players who already have the exact same tone.
@@ -9,7 +10,7 @@ export function planBrothers(players,model,seed,unavailable=[]){
   const rows=[...players].sort((a,b)=>a.row-b.row),blocked=new Set(unavailable.map(name=>name.trim().toLowerCase())),pairs=[];
   for(const a of rows)for(const b of rows){
     if(a.row>=b.row||a.provenance.skinTone!==b.provenance.skinTone||a.fields.FirstName===b.fields.FirstName)continue;
-    const origin=a.provenance.familyOriginal??{lastName:a.fields.LastName,surname:a.provenance.surname,home:{town:a.fields.PLYR_HOME_TOWN,state:a.fields.PLYR_HOME_STATE,pipeline:a.fields.HomePipeline}};
+    const origin=a.provenance.familyOriginal??{lastName:a.fields.LastName,surname:a.provenance.surname,home:rosterHomeOf(a.fields)};
     // Keep the school's planned state/pipeline distribution intact: relatives
     // can share a town without moving a player to another recruiting region.
     if(origin.home.state!==b.fields.PLYR_HOME_STATE||origin.home.pipeline!==b.fields.HomePipeline)continue;

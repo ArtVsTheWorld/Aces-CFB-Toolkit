@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const renderer = fs.readFileSync(new URL('../src/renderer/renderer.js', import.meta.url), 'utf8');
-const runTool = renderer.match(/^async function runTool\(toolId, mode\).*$/m)?.[0];
+const runTool = renderer.slice(renderer.indexOf('async function runTool(toolId, mode)'), renderer.indexOf('function summaryMetrics('));
 
 for (const expired of [false, true]) test(`failed equipment Apply ${expired ? 'discards an expired plan' : 'restores its reviewed preview above the error'}`, async () => {
   const preview = {planId: 'reviewed-plan', details: {canApply: true}}, output = {innerHTML: ''}, buttons = {preview: {}, apply: {}}, events = [];

@@ -1,8 +1,8 @@
 # Ace's CFB Toolkit
 
-A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This repository contains the maintained Electron application source, build resources, and regression tests alongside the official release downloads. Current source: **v26.0**. Source updates and installer releases are published separately.
+A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This repository contains the maintained Electron application source, build resources, and regression tests alongside the official release downloads. Current source: **v26.7**. Source updates and installer releases are published separately.
 
-See [v26.0 release notes](docs/RELEASE_NOTES_V26_0.md) for changes since v25.7, including optional BTF-style rating displays, smarter four-captain selection, year-round equipment tools, and clearer Mapper sources and conflict fixes. Long Snap Fixer is temporarily paused.
+See the [v26.7 release notes](docs/RELEASE_NOTES_V26_7.md) for equipment updates, new roster faces, and the shared Skin Tone filter. Long Snap Fixer is temporarily paused.
 
 ## Download the app
 
@@ -34,7 +34,7 @@ npm run build
 npm run build:portable
 ```
 
-Build output is written to `dist/`. App display version **25.7** uses installer/update SemVer **25.7.0**. Tools share the app release version instead of separate tool version numbers. No installer is published by the build commands above.
+Build output is written to `dist/`. App display version **26.7** uses installer/update SemVer **26.7.0**. Tools share the app release version instead of separate tool version numbers. No installer is published by the build commands above.
 
 ## Project layout
 

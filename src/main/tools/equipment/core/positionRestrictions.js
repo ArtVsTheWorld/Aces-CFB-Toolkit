@@ -1,5 +1,8 @@
 import {ACCESSORY_RECOLOR_CONTEXT} from './recolor.js';
 import {equipmentItem} from '../catalog.js';
+import {positionGroup} from '../../../../shared/positionGroups.js';
+
+export const isEquipmentLineman = position => ['OL','DT','EDGE','DL'].includes(positionGroup(position));
 
 export const isWaistPlaycallBand = asset => typeof asset === 'string' && (
   equipmentItem(asset)?.category === 'Waist Playcall Band' || /^(?:Waist_PlaycallSheet_|gear_y27_waistworncallsheet_)/i.test(asset)

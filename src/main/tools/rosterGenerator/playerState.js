@@ -2,17 +2,25 @@ import {OFFENSE,SPECIALISTS} from '../jersey/shared.js';
 import {starterSlots} from './depthDistribution.js';
 import {rankDepthPlayers} from './depthCharts.js';
 import {positionGroup} from '../../../shared/positionGroups.js';
+import {NULL_CITY_REFERENCE} from './homeCities.js';
 export const ROSTER_CAPTAIN_COUNT=4;
 
 export const WEAR_FIELDS=Object.freeze(['Back','LAnkle','LArm','LElbow','LFoot','LHand','LHip','LKnee','LLeg','LShoulder','RAnkle','RArm','RElbow','RFoot','RHand','RHip','RKnee','RLeg','RShoulder','Rib'].map(part=>'WearAndTear_'+part));
 // Schema defaults corroborated by all healthy first-year generated players.
 export const HEALTHY_FIELDS=Object.freeze({InjuryStatus:'Uninjured',InjuryType:'Invalid_',InjurySeverity:'Invalid_',MinInjuryDuration:0,MaxInjuryDuration:0,TotalInjuryDuration:0,IsInjuredReserve:false,WasPreviouslyInjured:false,CurrentYearSeasonEndingInjuryWeek:30,LastYearSeasonEndingInjuryWeek:0,LatestInjuryStage:'PreSeason',LatestInjuryWeek:0,LatestInjuryYear:0,SeasonHealthPool:1000,SeasonHealthPoolMax:1000,Fatigue:0,...Object.fromEntries(WEAR_FIELDS.map(field=>[field,10]))});
-export const BIO_FIELDS=Object.freeze(['PLYR_CONSECYEARSWITHTEAM','PLYR_HANDEDNESS','PLYR_HOME_TOWN','PLYR_HOME_STATE','HomePipeline']);
+export const ROSTER_HOME_FIELDS=Object.freeze(['PLYR_HOME_TOWN','PLYR_HOME_STATE','HomePipeline','NearestCity']);
+export const BIO_FIELDS=Object.freeze(['PLYR_CONSECYEARSWITHTEAM','PLYR_HANDEDNESS',...ROSTER_HOME_FIELDS]);
 export const CAPTAIN_FIELDS=Object.freeze(['PLYR_ISCAPTAIN','CaptainsPatch']);
 export const STATE_FIELDS=Object.freeze([...Object.keys(HEALTHY_FIELDS),...BIO_FIELDS,...CAPTAIN_FIELDS,'IdealRecruitingPitch','PresentationId']);
+export const rosterHomeFields=home=>({
+  PLYR_HOME_TOWN:home.town,PLYR_HOME_STATE:home.state,HomePipeline:home.pipeline,NearestCity:home.nearestCity??NULL_CITY_REFERENCE
+});
+export const rosterHomeOf=fields=>({
+  town:fields.PLYR_HOME_TOWN,state:fields.PLYR_HOME_STATE,pipeline:fields.HomePipeline,nearestCity:fields.NearestCity
+});
 export function observedPlayerState(profile,selectedHome){
   const home=selectedHome??profile.home??{town:'',state:'NonUS',pipeline:'International'};
-  return {...HEALTHY_FIELDS,PLYR_CONSECYEARSWITHTEAM:profile.consecutiveYears??0,PLYR_HANDEDNESS:profile.handedness??'Right',PLYR_HOME_TOWN:home.town,PLYR_HOME_STATE:home.state,HomePipeline:home.pipeline,PLYR_ISCAPTAIN:false,CaptainsPatch:'None',IdealRecruitingPitch:profile.idealPitch??'Invalid'};
+  return {...HEALTHY_FIELDS,PLYR_CONSECYEARSWITHTEAM:profile.consecutiveYears??0,PLYR_HANDEDNESS:profile.handedness??'Right',...rosterHomeFields(home),PLYR_ISCAPTAIN:false,CaptainsPatch:'None',IdealRecruitingPitch:profile.idealPitch??'Invalid'};
 }
 export function naturalCaptainStarters(players,settings={}){
   return [...new Set(players.map(player=>player.position))].flatMap(position=>
