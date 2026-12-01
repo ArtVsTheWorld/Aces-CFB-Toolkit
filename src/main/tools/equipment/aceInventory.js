@@ -6,7 +6,7 @@ export const ACE_ITEMS=Object.freeze(inventory.items.map(Object.freeze));
 export const ACE_QA_ITEMS=Object.freeze(qaInventory.items.map(Object.freeze));
 export const ACE_QA_LEGACY_NECKLACES=Object.freeze(qaInventory.legacyNecklaces);
 export const ACE_QA_NECKLACE='GearNeckpad_Ace_NP_';
-export const usesAceQa=options=>(options?.installedSources?.aceQa ?? options?.usingAceQaCatalog) === true;
+export const usesAceCatalog=options=>(options?.installedSources?.ace ?? options?.usingAceEquipmentMod) === true;
 const byName=new Map([...ACE_ITEMS,...ACE_QA_ITEMS].map(item=>[item.itemName.toLowerCase(),item]));
 export const aceItem=asset=>typeof asset==='string'?byName.get(asset.toLowerCase()):undefined;
 export const isAceLegTattoo=asset=>aceItem(asset)?.tattoo==='leg';

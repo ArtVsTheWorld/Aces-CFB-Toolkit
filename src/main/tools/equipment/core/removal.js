@@ -1,5 +1,5 @@
 import {EQUIPMENT_ITEMS,RAW_314,equipmentDisplayName,equipmentItem,equipmentModContext,equipmentMenuLabel,equipmentForSelectedMods} from '../catalog.js';
-import {ACE_PRIMARY_HOODIE,usesAceQa} from '../aceInventory.js';
+import {ACE_PRIMARY_HOODIE,usesAceCatalog} from '../aceInventory.js';
 import {UNLOCKED_TATTOO_POOL} from './tattoos.js';
 import {isTattooElement} from '../realTattooProtection.js';
 import {requiresAxiomVisor} from './helmets.js';
@@ -17,7 +17,7 @@ const catalog=new Map(allItems.filter(item=>!isEmptyItem(item)&&item.slots?.leng
 const labels=new Map();
 for(const item of allItems){const names=labels.get(item.itemName)??new Set();names.add(item.displayName||equipmentDisplayName(item.itemName));names.add(equipmentDisplayName(item.itemName,{usingUnlockedMod:false}));labels.set(item.itemName,names);}
 labels.get(ACE_PRIMARY_HOODIE.itemName).add(ACE_PRIMARY_HOODIE.displayName);
-export const removalCatalog = options => [...catalog.values()].filter(item=>!item.requiresAceQa||usesAceQa(options)).map(item => {
+export const removalCatalog = options => [...catalog.values()].filter(item=>!item.requiresAceQa||usesAceCatalog(options)).map(item => {
   const current = options ? equipmentForSelectedMods(item, options) : item;
   const label = equipmentMenuLabel(item.itemName, current.displayName, options, current.origin);
   const aliases = [...new Set([item.displayName, ...labels.get(item.itemName), ...(REMOVAL_DISPLAY_ALIASES[item.itemName] ?? [])])];

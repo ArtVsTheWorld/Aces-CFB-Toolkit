@@ -27,7 +27,7 @@ function useSettings(callback) {
 }
 
 test('installed sources keep supported setup choices in the intended order', () => {
-  assert.deepEqual(sources.sources.map(item => item.key), ['unlocked', 'ace', 'aceQa', 'specter', 'realTattoos']);
+  assert.deepEqual(sources.sources.map(item => item.key), ['unlocked', 'ace', 'specter', 'realTattoos']);
   assert.throws(() => sources.normalize({ ace: true }), /Unlocked 0.99/);
   assert.throws(() => sources.normalize({ raw: 'yes' }), /checkboxes/);
   assert.throws(() => sources.confirmSetup({ bears: true }), /currently supported/);
@@ -49,9 +49,9 @@ test('first use and retired installations require confirmation while valid and b
   const status = sources.setupStatus(store.get().installedEquipmentSources);
   assert.equal(status.confirmed, false);
   assert.deepEqual(status.removed, ['raw', 'bears']);
-  assert.deepEqual(status.active, { unlocked: true, ace: true, aceQa: false, specter: false, realTattoos: false });
+  assert.deepEqual(status.active, { unlocked: true, ace: true, specter: false, realTattoos: false });
   assert.throws(() => sources.confirmedSetup(legacy), /Confirm Installed/);
-  const base = { unlocked: false, ace: false, aceQa: false, specter: false, realTattoos: false };
+  const base = { unlocked: false, ace: false, specter: false, realTattoos: false };
   preferences.setInstalled(base);
   preferences.setInstalled(base);
   const reopened = new SettingsStore(store.filePath);

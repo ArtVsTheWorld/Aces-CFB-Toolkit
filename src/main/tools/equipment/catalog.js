@@ -4,7 +4,7 @@ import equipmentCollisions from "../../../shared/equipmentCollisions.cjs";
 import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
-import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceQa} from './aceInventory.js';
+import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 
@@ -209,7 +209,7 @@ export const equipmentItem = (itemName, options) => {
 };
 export const equipmentModContext = mods => ({
   usingUnlockedMod:mods?.unlocked===true, usingRawAccessoriesMod:mods?.raw===true,
-  usingEquipmentTruckMod:mods?.eljax===true || mods?.gameday===true,usingAceEquipmentMod:mods?.ace===true,usingAceQaCatalog:mods?.aceQa===true,usingSpecterMod:mods?.specter===true
+  usingEquipmentTruckMod:mods?.eljax===true || mods?.gameday===true,usingAceEquipmentMod:mods?.ace===true,usingSpecterMod:mods?.specter===true
 });
 export const equipmentAssetIdentity = (asset,slot) => {
   const shared=equipmentCollisions.records.find(record=>record.slot===slot&&typeof asset==='string'&&record.asset.toLowerCase()===asset.toLowerCase());
@@ -255,7 +255,7 @@ const FACEPAINT_DISPLAY_NAMES = new Map([
 // information must use the matching label and requirement, not filename origin.
 export function equipmentForSelectedMods(item, options) {
   if (options?.installedSources) options=equipmentModContext(options.installedSources);
-  if (usesAceQa(options)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,item.itemName)) return {...item,legacyAceNecklace:true};
+  if (usesAceCatalog(options)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,item.itemName)) return {...item,legacyAceNecklace:true};
   if(options?.usingAceEquipmentMod&&item.itemName===UNLOCKED_ROLLED_HOODIE)return acePrimaryHoodie;
   if(options?.usingRawAccessoriesMod&&RAW_JAMO_BY_NAME.has(item.itemName))return RAW_JAMO_BY_NAME.get(item.itemName);
   const collision=equipmentCollisions.records.find(entry=>item.slots?.includes(entry.slot)&&entry.asset.toLowerCase()===item.itemName.toLowerCase());

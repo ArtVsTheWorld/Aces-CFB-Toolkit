@@ -58,6 +58,13 @@ function openInstalledEquipmentSettings({ tool, confirmDirectory = false } = {})
     message.textContent = `Reconfirm your setup. Your previous selection included ${setup.removed.map(key => ToolkitInstalledEquipmentSources.retired[key]).join(', ')}. Review any saved choices that require those sources before Preview.`;
     body.prepend(message);
   }
+  if (setup.needsAceConfirmation) {
+    const message = document.createElement('p');
+    message.className = 'notice warning section';
+    message.setAttribute('role', 'status');
+    message.textContent = 'Confirm that Ace’s Equipment Additions v1.55 or later is installed. If you use an earlier version, clear its checkbox.';
+    body.prepend(message);
+  }
   const rows = body.querySelector('[data-installed-rows]');
   dialog.querySelector('[data-config-dirty]').textContent = '';
   const controls = new Map();
@@ -76,12 +83,9 @@ function openInstalledEquipmentSettings({ tool, confirmDirectory = false } = {})
   function refresh() {
     const draft = read();
     const ace = controls.get('ace');
-    const aceQa = controls.get('aceQa');
     ace.disabled = !draft.unlocked && !draft.ace;
-    aceQa.disabled = (!draft.ace || !draft.unlocked) && !draft.aceQa;
     showAceModDependency(ace);
-    const dependency = draft.ace && !draft.unlocked ? EquipmentCollisions.dependencyMessage :
-      draft.aceQa && (!draft.ace || !draft.unlocked) ? ToolkitInstalledEquipmentSources.qaDependency : '';
+    const dependency = draft.ace && !draft.unlocked ? EquipmentCollisions.dependencyMessage : '';
     error.textContent = dependency;
     error.hidden = !dependency;
     save.disabled = Boolean(dependency);

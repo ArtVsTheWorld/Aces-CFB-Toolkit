@@ -8,10 +8,9 @@
       {key:'eljax', name:'GameDay Gear', label:'Handwarmer Standard Logo'}
     ]
   }]);
-  const aceVersion='1.55', aceMinimumVersion='1.45';
+  const aceVersion='1.55';
   const dependencyMessage="Ace’s Equipment Additions requires CFB27 Unlocked 0.99+. Give Equipment Additions higher priority than Unlocked (and Real CFB Player Tattoos if you use it) in MMC.";
-  const aceHelp=`Supports Ace’s Equipment Additions v${aceMinimumVersion} and later. Enable the v${aceVersion} catalog below if you have that version. ${dependencyMessage}`;
-  const aceQaHelp=`For AEA v${aceVersion} and later. Adds Neck Pad necklaces, Castellanos Eye Black, team-logo elbow bands and Low Profile Pads to the Toolkit’s choices.`;
+  const aceHelp=`Includes the full v${aceVersion} catalog. ${dependencyMessage}`;
   const aceQaAsset=value=>typeof value==='string'&&/(?:^|:)\b(?:ace_low_profile_pads|facemarks_ace_castellanos|elbowgear_ace_fulllogo_[a-z]+|gearneckpad_ace_np_[a-z0-9_]+)$/i.test(value);
   const specterVersion='1.13.4';
   const specterHelp=`Verified with Specter’s Helmets & Visors v${specterVersion}. Some styles are still being checked in-game.`;
@@ -30,5 +29,5 @@
     ...(mods.unlocked?['Specter and Unlocked share the helmet loader and Oakley Clear Mirror resource. MMC priority or merging can change which options appear in-game.']:[]),
     ...(mods.ace?['Specter and Ace share equipment catalog and shader resources. Check which choices appear in-game with your MMC setup.']:[])
   ]:[])];
-  return {records,warnings,aceVersion,aceMinimumVersion,aceHelp,aceQaHelp,aceQaAsset,dependencyMessage,validateAce,specterVersion,specterHelp};
+  return {records,warnings,aceVersion,aceHelp,aceQaAsset,dependencyMessage,validateAce,specterVersion,specterHelp};
 });

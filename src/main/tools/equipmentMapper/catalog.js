@@ -12,8 +12,8 @@ export function normalizeMapperMods(value){
  for(const key of ['unlocked','raw','eljax','gameday','specter','aceQa'])if(value[key]!==undefined&&typeof value[key]!=='boolean')throw Error('Choose equipment mods using the checkboxes.');
  if(value.eljax!==undefined&&value.gameday!==undefined&&value.eljax!==value.gameday)throw Error('GameDay Gear selections do not agree.');
  const ace=EquipmentCollisions.validateAce(value.ace,value.unlocked);
- if(value.aceQa&&!ace)throw Error(`Enable Ace’s Equipment Additions before using the v${EquipmentCollisions.aceVersion} equipment catalog.`);
- return {confirmed:true,unlocked:value.unlocked===true,raw:value.raw===true,eljax:(value.eljax??value.gameday)===true,...(ace?{ace}: {}),...(value.aceQa?{aceQa:true}:{}),...(value.specter===true?{specter:true}:{})};
+ if(value.aceQa&&!ace)throw Error('Enable Ace’s Equipment Additions to use its catalog.');
+ return {confirmed:true,unlocked:value.unlocked===true,raw:value.raw===true,eljax:(value.eljax??value.gameday)===true,...(ace?{ace}: {}),...(value.specter===true?{specter:true}:{})};
 }
 const namedOrigin=item=>{
  const found=Object.entries(MOD_FACE_PAINT_ITEMS).find(([,items])=>items.includes(item.itemName));if(found)return found[0];
@@ -62,7 +62,6 @@ function buildCatalog(mods){
  for(const original of catalog.values()){
   const known=equipmentForSelectedMods(original,context);
   if(known.origin==='unverified'||known.specterPending||!known.slots?.length)continue;
-  if(known.requiresAceQa&&!mods.aceQa)continue;
   const required=['unlocked','raw','eljax','ace','specter'].includes(known.origin)?known.origin:null;if(required&&!mods[required])continue;
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);

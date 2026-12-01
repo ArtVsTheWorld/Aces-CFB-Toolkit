@@ -34,7 +34,7 @@ export function auditRemovalCatalog(){
   const html=fs.readFileSync(path.join(root,htmlReference),'utf8');
   for(const match of html.matchAll(/<tr id="gear-([^"]+)"[^>]*><td><strong>(.*?)<\/strong>/g))add(match[1],match[2].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"'),htmlReference);
   for(const item of UNLOCKED_TATTOO_POOL)add(item.value,item.label,'tattoos.js');
-  const offered=new Map([...removalCatalog(),...removalCatalog({usingAceQaCatalog:true})].map(item=>[item.value,item]));
+  const offered=new Map([...removalCatalog(),...removalCatalog({usingAceEquipmentMod:true})].map(item=>[item.value,item]));
   const definitions=new Map([...EQUIPMENT_ITEMS,...REMOVAL_NAMED_ITEMS,...RAW_314.jamoItems].map(item=>[item.itemName.toLowerCase(),item]));
   const blocked=new Set(MapperEditor.protectedRemovalSlots);
   const nonOptional=new Set(['InnerSocks','OuterShirt','OuterPants','Shoulderpads','HeadBand']);

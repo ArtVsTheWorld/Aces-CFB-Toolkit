@@ -11,16 +11,16 @@ import {removalCatalog} from '../src/main/tools/equipment/core/removal.js';
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 import sources from '../src/shared/installedEquipmentSources.cjs';
 
-const mod={unlocked:true,ace:true,aceQa:true};
+const mod={unlocked:true,ace:true};
 const context={installedSources:mod,usingAceEquipmentMod:true,usingUnlockedMod:true};
 const newChain='GearNeckpad_Ace_NP_diamondtennis',oldChain='GearNeckpad_OriginalDiamondTennis';
 const pads='Ace_Low_Profile_Pads',paint='FaceMarks_Ace_castellanos',elbow='ElbowGear_Ace_FullLogo_Black';
 const sourceId=slot=>`catalog:${slot}:${newChain}`;
 const e=(slotType,itemAssetName)=>({slotType,itemAssetName});
 
-test('the verified QA catalog is gated, retains legacy Mapper IDs, and exposes exact saved slots and labels',()=>{
+test('one AEA v1.55+ source enables the full catalog and keeps Mapper IDs and menu names',()=>{
   assert.equal(ACE_QA_ITEMS.length,17);
-  const old=mapperCatalog({confirmed:true,unlocked:true,ace:true});
+  const old=mapperCatalog({confirmed:true,unlocked:true});
   const current=mapperCatalog({confirmed:true,...mod});
   for(const gear of ACE_QA_ITEMS)for(const slot of gear.slots){
     assert.equal(old.items.some(item=>item.asset===gear.itemName),false);
@@ -31,9 +31,23 @@ test('the verified QA catalog is gated, retains legacy Mapper IDs, and exposes e
   assert.equal(current.groups.some(group=>group.asset===oldChain),false);
   assert.equal(equipmentColorVariant(elbow,'primary',context),'ElbowGear_Ace_FullLogo_TeamColor');
   assert.ok(removalCatalog(context).some(item=>item.value===newChain));
-  assert.equal(removalCatalog({installedSources:{ace:true}}).some(item=>item.value===newChain),false);
+  assert.equal(removalCatalog({installedSources:{ace:false}}).some(item=>item.value===newChain),false);
   assert.throws(()=>sources.confirmSetup({unlocked:true,aceQa:true}),/Enable Ace/);
-  assert.throws(()=>sources.previewOptions('equipment-mapper',{rules:[{replacementId:sourceId('Neckpad')}]},{ace:true,unlocked:true}),/Ace Equipment Catalog v1\.55/);
+  assert.throws(()=>sources.previewOptions('equipment-mapper',{rules:[{replacementId:sourceId('Neckpad')}]},{ace:false,unlocked:true}),/Equipment Additions v1\.55/);
+  assert.deepEqual(mapperCatalog({confirmed:true,...mod,aceQa:false}),current);
+});
+
+test('split AEA installations and preset requirements migrate to the unified source',()=>{
+  const current=sources.confirmSetup(mod);
+  assert.equal(Object.hasOwn(current,'aceQa'),false);
+  assert.equal(sources.sources.find(source=>source.key==='ace').version,'v1.55+');
+  assert.equal(sources.setupStatus({...mod,aceQa:true}).confirmed,true);
+  assert.equal(sources.setupStatus({...mod,aceQa:false}).confirmed,false);
+  assert.equal(sources.setupStatus({...mod,aceQa:false}).needsAceConfirmation,true);
+  const values={'mapper-rules':JSON.stringify([{replacementId:sourceId('Neckpad')}])};
+  assert.deepEqual(sources.presetRequirements('equipment-mapper',{values,sourceRequirements:{...mod,aceQa:true}}),mod);
+  assert.deepEqual(sources.presetRequirements('equipment-mapper',{values:{},sourceRequirements:{...mod,aceQa:false}}),mod);
+  assert.deepEqual(sources.previewOptions('equipment-mapper',{rules:[{replacementId:sourceId('Neckpad')}]},current).mods.ace,true);
 });
 
 test('QA pools preserve necklace chances and set the approved face paint, elbow band and shoulder pad defaults',()=>{

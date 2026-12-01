@@ -3,7 +3,7 @@ import fs from "node:fs";
 import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
-import {ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceQa} from '../aceInventory.js';
+import {ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -20,7 +20,7 @@ let cachedDefinitions;
 let qaDefinitions;
 const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 export function modPoolDefinitions(options) {
-  if (usesAceQa(options)) {
+  if (usesAceCatalog(options)) {
     if (qaDefinitions) return qaDefinitions;
     const base=modPoolDefinitions();
     const qaItems=group=>ACE_QA_ITEMS.filter(item=>item.category===group).map(item=>equipmentItem(item.itemName));

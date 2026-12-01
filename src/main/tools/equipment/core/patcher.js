@@ -14,7 +14,7 @@ import { configuredCrossPositions, normalizeCrossDonorGroups } from './donorGrou
 import { enforceRandomizerPositionRestrictions,isEquipmentLineman } from './positionRestrictions.js';
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
-import {aceItem,ACE_PANTS_STRINGS,usesAceQa} from '../aceInventory.js';
+import {aceItem,ACE_PANTS_STRINGS,usesAceCatalog} from '../aceInventory.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
 import {LOWEST_JERSEYS,LOWEST_UNTUCKED,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt,isSleevelessHoodie,fitLowestLoadouts} from './lowestJerseyFit.js';
 import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from './lowestHoodies.js';
@@ -535,7 +535,7 @@ for(const [origin,items] of Object.entries(MOD_FACE_PAINT_ITEMS))for(const asset
   keys.push(donorModOptions[origin]);modFacePaint.set(asset,keys);
 }
 function canCopyDonorAsset(asset,options){
-  if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceQa(options)))return false;
+  if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceCatalog(options)))return false;
   if(specterItem(asset)?.specterPending)return false;
   const paint=modFacePaint.get(asset);
   if(paint)return paint.some(key=>options[key]===true);

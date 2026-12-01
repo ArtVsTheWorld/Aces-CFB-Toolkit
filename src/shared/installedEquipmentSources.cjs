@@ -4,16 +4,14 @@
 })(globalThis, EquipmentCollisions => {
   const sources = Object.freeze([
     { key: 'unlocked', name: 'Unlocked', version: 'v0.99+', help: 'CFB27 Unlocked v0.99 or later by Orckestra.' },
-    { key: 'ace', name: 'Ace’s Equipment Additions', version: 'v' + EquipmentCollisions.aceMinimumVersion + '+', help: EquipmentCollisions.aceHelp },
-    { key: 'aceQa', name: 'Ace Equipment Catalog', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceQaHelp },
+    { key: 'ace', name: 'Ace’s Equipment Additions', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceHelp },
     { key: 'specter', name: 'Specter’s Helmets & Visors', version: 'v' + EquipmentCollisions.specterVersion + '+', help: EquipmentCollisions.specterHelp },
     { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v23', help: 'Protects the player identities verified from v23. It does not add an equipment pool.' },
   ].map(Object.freeze));
   const retired = Object.freeze({ raw: 'RAW Accessories', eljax: 'GameDay Gear', bears: 'Bear’s Pads' });
   const catalogSources = Object.freeze(sources.filter(source => source.key !== 'realTattoos'));
-  const sourceNames = new Map([...sources.map(source => [source.key, source.key === 'aceQa' ? `${source.name} ${source.version}` : source.name]), ...Object.entries(retired)]);
+  const sourceNames = new Map([...sources.map(source => [source.key, source.key === 'ace' ? `${source.name} ${source.version}` : source.name]), ...Object.entries(retired)]);
   const legacyCatalogKeys = ['unlocked', 'ace', 'raw', 'eljax', 'specter'];
-  const qaDependency = `Enable Ace’s Equipment Additions and Unlocked to use the v${EquipmentCollisions.aceVersion} equipment catalog.`;
   function containsQaItem(value) {
     if (typeof value === 'string') {
       if (EquipmentCollisions.aceQaAsset(value)) return true;
@@ -36,16 +34,15 @@
   function normalize(value = {}, { partial = false } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose installed equipment mods using the checkboxes.');
     for (const [key, enabled] of Object.entries(value)) {
-      if (!sourceNames.has(key) || typeof enabled !== 'boolean') throw new Error('Choose installed equipment mods using the checkboxes.');
+      if ((key !== 'aceQa' && !sourceNames.has(key)) || typeof enabled !== 'boolean') throw new Error('Choose installed equipment mods using the checkboxes.');
     }
     EquipmentCollisions.validateAce(value.ace, value.unlocked);
-    if (value.aceQa && (!value.ace || !value.unlocked)) throw new Error(qaDependency);
+    if (value.aceQa && value.ace !== true) throw new Error('Enable Ace’s Equipment Additions to use its catalog.');
     return Object.fromEntries([...sourceNames.keys()].filter(key => !partial || Object.hasOwn(value, key)).map(key => [key, value[key] === true]));
   }
   function setupStatus(value) {
     const active = Object.fromEntries(sources.map(({ key }) => [key, value?.[key] === true]));
     if (!active.unlocked) active.ace = false;
-    if (!active.ace) active.aceQa = false;
     const removed = Object.keys(retired).filter(key => value?.[key] === true || (key === 'eljax' && value?.gameday === true));
     if (value == null) return { active, removed, confirmed: false };
     try {
@@ -55,7 +52,8 @@
         previous.eljax = gameday;
       }
       normalize(previous);
-      return { active, removed, confirmed: !removed.length && Object.keys(previous).length > 0 };
+      const needsAceConfirmation = previous.ace === true && previous.aceQa === false;
+      return { active, removed, needsAceConfirmation, confirmed: !needsAceConfirmation && !removed.length && Object.keys(previous).length > 0 };
     } catch { return { active, removed, confirmed: false }; }
   }
   function confirmSetup(value) {
@@ -85,6 +83,7 @@
         if (enabled !== undefined && typeof enabled !== 'boolean') throw new Error('This preset has invalid Mapper equipment sources.');
         requirements[key] = enabled === true;
       }
+      if (mods.aceQa === true) { requirements.ace = true; requirements.unlocked = true; }
     }
     for (const [key, id] of Object.entries(formControls[toolId] ?? {})) {
       const value = values[id];
@@ -98,11 +97,11 @@
     if (toolId === 'equipment-quickstart' && values['quickstart-specter-pool'] === true) requirements.specter = true;
     if (['equipment-mapper','equipment-quickstart','freshman-equipment','equipment-patcher'].includes(toolId) &&
         Object.values(values).some(containsQaItem)) {
-      requirements.aceQa = true;
       requirements.ace = true;
       requirements.unlocked = true;
     }
-    const declared = normalize(configuration.sourceRequirements ?? {}, { partial: true });
+    const legacy = configuration.sourceRequirements ?? {};
+    const declared = normalize(legacy.aceQa === true ? { ...legacy, ace: legacy.ace ?? true, unlocked: legacy.unlocked ?? true } : legacy, { partial: true });
     for (const [key, value] of Object.entries(declared)) {
       if (Object.hasOwn(requirements, key) && requirements[key] !== value) throw new Error('This preset contains conflicting equipment source requirements.');
       requirements[key] = value;
@@ -152,7 +151,7 @@
     return options;
   }
   function previewOptions(toolId, options, installed) {
-    if (equipmentTools.includes(toolId) && containsQaItem(options)) requireInstalled(installed,'aceQa');
+    if (equipmentTools.includes(toolId) && containsQaItem(options)) requireInstalled(installed,'ace');
     if (toolId === 'equipment-mapper') {
       const canonical = mapperMods(installed);
       const requested = options.mods;
@@ -190,5 +189,5 @@
     if (toolId === 'equipment-reset') return { ...options, installedSources: confirmSetup(installed) };
     return options;
   }
-  return Object.freeze({ sources, catalogSources, retired, equipmentTools, formControls, unlockedPasses, qaDependency, normalize, setupStatus, confirmSetup, confirmedSetup, mapperMods, presetRequirements, presetCompatibleValues, omitRetiredPresetSources, requirementMessages, unavailableMessage, prepareOptions, previewOptions });
+  return Object.freeze({ sources, catalogSources, retired, equipmentTools, formControls, unlockedPasses, normalize, setupStatus, confirmSetup, confirmedSetup, mapperMods, presetRequirements, presetCompatibleValues, omitRetiredPresetSources, requirementMessages, unavailableMessage, prepareOptions, previewOptions });
 });
