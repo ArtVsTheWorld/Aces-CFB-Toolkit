@@ -36,6 +36,10 @@ export function createAccessoryThemeRecolorer(options = {}) {
     if (isWristTape(stock, slot) || isArmTape(stock, slot) && !isRawJamoItem(asset)) return null;
     if (slot === 'InnerShirt') return 'undershirt';
     if (slot === 'InnerPants') return 'legs';
+    if (/^(Left|Right)HandWear$/.test(slot)) {
+      const item = equipmentItem(asset, options);
+      return item?.category === 'Gloves' || !item && /glove/i.test(asset) ? 'gloves' : null;
+    }
     if (/^(Left|Right)WristWear$/.test(slot)) return 'wrist';
     if (/^(Left|Right)(Elbow|Bicep)Wear$/.test(slot)) return 'elbow';
     if (/^(Left|Right)ArmWear$/.test(slot)) {

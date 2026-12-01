@@ -9,6 +9,7 @@
     elbow: 'Elbow accessories',
     sleeves: 'Arm sleeves',
     legs: 'Leg base layer',
+    gloves: 'Gloves',
   });
   const defaultChance = 10;
   const colors = { white: 'White', black: 'Black', primary: 'Team primary', secondary: 'Team secondary' };

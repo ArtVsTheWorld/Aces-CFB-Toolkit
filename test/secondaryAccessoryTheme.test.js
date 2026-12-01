@@ -16,7 +16,7 @@ import { groupPatcherPreviewRows } from '../src/main/tools/equipment/preview.js'
 import { normalizeEquipmentOptions, runEquipmentPatcher } from '../src/main/tools/equipment/runner.js';
 import { quickstartSettings, runEquipmentQuickstart } from '../src/main/tools/equipmentQuickstart/runner.js';
 
-const allGroups = ['undershirt', 'wrist', 'elbow', 'sleeves', 'legs'];
+const allGroups = ['undershirt', 'wrist', 'elbow', 'sleeves', 'legs', 'gloves'];
 const assets = {
   shirt: 'Gear_Undershirt_CompressionTCrewSleeveless_White',
   neck: 'NeckWear_Turtleneck_Tight_White',
@@ -51,7 +51,7 @@ test('Quickstart starts enabled at 10% and Patcher starts disabled with the same
     assert.deepEqual(read({ enabled: true, chance: 0, groups: ['legs'] }), { enabled: true, chance: 0, groups: ['legs'] });
     assert.equal(read({ enabled: true }).chance, 10);
     assert.throws(() => read({ chance: -1 }), /chance/);
-    assert.throws(() => read({ groups: ['gloves'] }), /groups/);
+    assert.throws(() => read({ groups: ['cleats'] }), /groups/);
   }
 });
 
@@ -68,7 +68,7 @@ test('one accent roll per player honors 0%, the chance boundary, and 100%', () =
   assert.equal(run({ enabled: true, chance: 100 }, sequence(.99999, .9, 0, 0)).accentColor, 'secondary');
 });
 
-test('the accent palette excludes Black and the main color and preserves gloves and the tape setting', () => {
+test('the accent palette excludes Black and the main color and preserves opted-out gloves and the tape setting', () => {
   for (const [main, palette] of [
     ['white', ['primary', 'secondary']], ['black', ['primary', 'secondary']],
     ['primary', ['white', 'secondary']], ['secondary', ['white', 'primary']],
@@ -77,7 +77,7 @@ test('the accent palette excludes Black and the main color and preserves gloves 
       outfit({ LeftWristWear: assets.wrist, RightWristWear: assets.wrist, LeftHandWear: assets.gloves }),
       outfit({ LeftWristWear: assets.tape }),
     ];
-    const theme = recolor({ enabled: true, chance: 100 }, loadouts, main, sequence(0, index / 2, 0, 0), 'black');
+    const theme = recolor({ enabled: true, chance: 100, groups: ['wrist'] }, loadouts, main, sequence(0, index / 2, 0, 0), 'black');
     assert.equal(theme.accentColor, accent);
     assert.equal(get(loadouts[0], 'LeftWristWear'), color(assets.wrist, accent));
     assert.equal(get(loadouts[0], 'RightWristWear'), color(assets.wrist, accent));
@@ -86,11 +86,12 @@ test('the accent palette excludes Black and the main color and preserves gloves 
   }
 });
 
-test('all five compatible groups can be selected independently, but one player gets at most three', () => {
+test('all six compatible groups can be selected independently, but one player gets at most three', () => {
   const create = () => [
     outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: assets.neck, LeftWristWear: assets.wrist, RightWristWear: assets.wrist,
       LeftElbowWear: assets.elbow, RightElbowWear: assets.elbow, InnerPants: assets.legs }),
-    outfit({ LeftArmWear: assets.sleeve, RightArmWear: assets.sleeve, RightHandWear: 'GearHand_None' }),
+    outfit({ LeftArmWear: assets.sleeve, RightArmWear: assets.sleeve, LeftHandWear: assets.gloves, RightHandWear: assets.gloves }),
+    outfit({ RightHandWear: 'GearHand_None' }),
   ];
   for (const group of allGroups) {
     const loadouts = create();
@@ -109,8 +110,23 @@ test('all five compatible groups can be selected independently, but one player g
       loadout.loadoutElements.map(({ itemAssetName, ...other }) => other),
       original[index].loadoutElements.map(({ itemAssetName, ...other }) => other),
     );
-    assert.equal(get(loadouts[1], 'RightHandWear'), 'GearHand_None');
+    assert.equal(get(loadouts[2], 'RightHandWear'), 'GearHand_None');
   }
+});
+
+test('glove accents recolor both gloves and preserve hand tape and empty slots', () => {
+  const loadouts = [
+    outfit({ LeftHandWear: assets.gloves, RightHandWear: assets.gloves }),
+    outfit({ LeftHandWear: assets.gloves, RightHandWear: 'GearHand_taped_White' }),
+    outfit({ LeftHandWear: 'GearHand_None', RightHandWear: assets.gloves }),
+  ];
+  const theme = recolor({ enabled: true, chance: 100, groups: ['gloves'] }, loadouts, 'white', sequence(0, 0, 0, 0));
+  assert.deepEqual(preview(theme, loadouts).groups, ['Gloves']);
+  for (const [index, slot] of [[0, 'LeftHandWear'], [0, 'RightHandWear'], [1, 'LeftHandWear'], [2, 'RightHandWear']]) {
+    assert.equal(get(loadouts[index], slot), color(assets.gloves, 'primary'));
+  }
+  assert.equal(get(loadouts[1], 'RightHandWear'), 'GearHand_taped_White');
+  assert.equal(get(loadouts[2], 'LeftHandWear'), 'GearHand_None');
 });
 
 test('an unsupported variant leaves a paired group on the main color and leaves a lone turtleneck on the main color', () => {
