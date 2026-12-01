@@ -16,14 +16,19 @@ export async function planRosterDepthCharts(loaded,rosters){
     if(loaded.teams.records.filter(t=>!t.isEmpty&&t.DepthChart===team.DepthChart).length!==1){plan.reason='The depth chart is shared; it was kept unchanged. Reorder in-game.';continue;}
     const locks=await referenced(loaded,parseRef(chart.record.LockedEntries));if(locks&&Number(locks.record.arraySize)>0){plan.reason='Existing manual depth-chart locks were preserved. Reorder in-game if needed.';continue;}
     const pending=[],slots=[];let reason='';
+    const protectedPlayers=new Map((roster.team.protectedPlayers??[]).map(player=>[player.row,player]));
+    const generatedPlayers=new Map(roster.players.map(player=>[player.row,player]));
     for(const column of chart.table.offsetTable){
       const slot=column.name;if(slot==='LockedEntries')continue;
       if(!GROUPS[slot]){reason=`Unsupported depth-chart slot ${slot}; chart kept unchanged.`;break;}
       const ref=parseRef(chart.record[slot]),list=await referenced(loaded,ref),size=Number(list?.record.arraySize);
       if(!list||list.table.name!=='Player[]'||!Number.isInteger(size)||size<0||size>100||owners.get(refKey(ref))!==1){reason='Shared or unsupported depth-chart storage was kept unchanged. Reorder in-game.';break;}
-      const existing=[];for(let i=0;i<size;i++){const p=parseRef(list.record['Player'+i]);if(!p||p.tableId!==loaded.players.header.tableId||!roster.players.some(player=>player.row===p.row)){reason='A depth-chart entry is not on the generated roster. Chart kept unchanged.';break;}existing.push(p.row);}if(reason)break;
-      const ranked=rankDepthPlayers(roster.players,slot),chosen=[...ranked];for(const row of existing)if(!chosen.some(p=>p.row===row))chosen.push(roster.players.find(p=>p.row===row));if(chosen.length<size){reason='Not enough valid players to fill this depth chart. Chart kept unchanged.';break;}
-      const selected=chosen.slice(0,size);slots.push({slot,players:selected.map(p=>({row:p.row,name:`${p.fields.FirstName} ${p.fields.LastName}`,overall:p.fields.OverallRating,score:depthScore(p,slot)}))});
+      const existing=[];for(let i=0;i<size;i++){const p=parseRef(list.record['Player'+i]);if(!p||p.tableId!==loaded.players.header.tableId||!generatedPlayers.has(p.row)&&!protectedPlayers.has(p.row)){reason='A depth-chart entry is not on the generated roster. Chart kept unchanged.';break;}existing.push(p.row);}if(reason)break;
+      const ranked=rankDepthPlayers(roster.players,slot),chosen=[...ranked];
+      for(const row of existing)if(generatedPlayers.has(row)&&!chosen.some(p=>p.row===row))chosen.push(generatedPlayers.get(row));
+      const selected=existing.map(row=>protectedPlayers.get(row)??chosen.shift());
+      if(selected.some(player=>!player)){reason='Not enough valid players to fill this depth chart. Chart kept unchanged.';break;}
+      slots.push({slot,players:selected.map(p=>({row:p.row,name:`${p.fields.FirstName} ${p.fields.LastName}`,overall:p.fields.OverallRating,score:depthScore(p,slot)}))});
       for(let i=0;i<size;i++){const field='Player'+i,oldValue=list.record[field],newValue=loaded.players.header.tableId.toString(2).padStart(15,'0')+selected[i].row.toString(2).padStart(17,'0');if(oldValue!==newValue)pending.push({tableId:list.table.header.tableId,row:ref.row,field,oldValue,newValue,slot});}
     }
     if(reason){plan.reason=reason;continue;}plan.status='reordered';plan.reason='Ranked by natural position, overall and specialist skills; roster links, list sizes and locks unchanged.';plan.changes=pending;plan.slots=slots;

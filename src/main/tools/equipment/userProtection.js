@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {parseRef,sf} from './openSave.js';
 
 export const EQUIPMENT_USER_TABLE_UID=3429237668;
@@ -28,6 +29,16 @@ export function buildEquipmentUserProtection({players,visuals,franchiseUsers,fra
     if(playerRows.has(row)||ref&&(!visuals||ref.tableId===visualTableId)&&visualRows.has(ref.row))blockedPlayerRows.add(row);
   });
   return {playerRows,visualRows,blockedPlayerRows};
+}
+
+export const RTG_PLAYER_NOTICE = 'Your Road to Glory player is protected.';
+
+export function verifiedRtgPlayerRows(loaded, toolName) {
+  const rows = loaded.userProtection?.playerRows ?? new Set();
+  if (/^RTG-/i.test(path.basename(loaded.savePath)) && !rows.size) {
+    throw Error(toolName + ' could not verify your Road to Glory player. Choose a supported Road to Glory save.');
+  }
+  return rows;
 }
 
 export function assertEquipmentUserProtection(loaded,assignments){

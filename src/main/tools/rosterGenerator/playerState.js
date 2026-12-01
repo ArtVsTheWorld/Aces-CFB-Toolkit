@@ -44,9 +44,12 @@ export function assignRosterCaptains(players,team={},settings={}){
       selected.push(available.find(player=>!groups.has(positionGroup(player.position)))??available[0]);
     }
   }
-  choose(eligible.filter(player=>OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)),2);
-  choose(eligible.filter(player=>!OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)),2);
-  const desired=Math.min(ROSTER_CAPTAIN_COUNT,players.length);
+  const retained=(team.protectedPlayers??[]).filter(player=>player.fields.PLYR_ISCAPTAIN);
+  const retainedOffense=retained.filter(player=>OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)).length;
+  const retainedDefense=retained.filter(player=>!OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)).length;
+  const desired=Math.min(Math.max(0,ROSTER_CAPTAIN_COUNT-retained.length),players.length);
+  choose(eligible.filter(player=>OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)),Math.min(desired,2-retainedOffense));
+  choose(eligible.filter(player=>!OFFENSE.has(player.position)&&!SPECIALISTS.has(player.position)),Math.min(desired-selected.length,2-retainedDefense));
   // Other starting units fill shortages before any backup. Backups are only a
   // last resort for tiny/degenerate rosters with fewer than four starting roles.
   choose(eligible.filter(player=>!SPECIALISTS.has(player.position)),desired-selected.length);

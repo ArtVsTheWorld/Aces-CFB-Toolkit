@@ -25,6 +25,7 @@ async function rosterGeneratorPage(tool) {
     content.innerHTML = `<div class="standard-config-workspace roster-generator-workspace">
         <div class="roster-setup">
           <header class="toolkit-task-heading"><h2>Create Fictional Rosters</h2><p>Choose teams, set their strength, then review the new players.</p></header>
+          ${prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : ''}
           <div class="roster-setup-controls">
           ${teamPicker('roster-teams', 'Teams to Regenerate', prepared.teams, 'Choose the teams whose players you want to replace.')}
           <fieldset id="roster-options">
@@ -49,7 +50,7 @@ async function rosterGeneratorPage(tool) {
           </fieldset>
           <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
           </div>
-          <div class="notice warning roster-consequence"><p>${playNow ? 'This replaces the selected teams’ players, including original EA players. Reorder depth charts in-game afterward.' : 'This replaces the selected teams’ players, including original EA players, and resets their season and career stats.'} ${modelHelpButton('Roster Generator Changes', playNow ? 'Uses supported ratings, appearance, class, development and equipment fields. Roster links stay intact. Play Now roster files have no season restriction.' : 'New players start healthy, with fictional backstories and broadcast identities. Hometowns favor local areas and recruiting pipelines. The tool assigns captains and jersey numbers and fixes dealbreakers. Long Snap stays at zero while that adjustment is paused. Review the results and reports for full details.')}</p></div>
+          <div class="notice warning roster-consequence"><p>${playNow ? 'This replaces the selected teams’ players, including original EA players. Reorder depth charts in-game afterward.' : 'This replaces eligible players on the selected teams, including original EA players, and resets their season and career stats.'} ${modelHelpButton('Roster Generator Changes', playNow ? 'Uses supported ratings, appearance, class, development and equipment fields. Roster links stay intact. Play Now roster files have no season restriction.' : 'New players start healthy, with fictional backstories and broadcast identities. Hometowns favor local areas and recruiting pipelines. The tool assigns captains and jersey numbers and fixes dealbreakers. Long Snap stays at zero while that adjustment is paused. Review the results and reports for full details.')}</p></div>
           <footer class="roster-preview-actions actions"><span id="roster-team-required" role="status">Select at least one team to preview a roster.</span><button class="button" id="preview" disabled data-roster-team-gate="true">Preview Rosters</button></footer>
         </div>
       </div>${standardPreviewWorkspace('New Roster Review', 'Review the generated players. Apply writes this exact roster and creates a backup first.', 'apply', 'Back Up & Regenerate Rosters')}`;

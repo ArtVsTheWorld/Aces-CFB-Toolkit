@@ -14,6 +14,7 @@ import {normalizeGenerationSettings,positionTalentTargets,OFFENSIVE_SCHEMES,DEFE
 import {POSITION_GROUPS,positionGroup} from '../../../shared/positionGroups.js';
 import {isDeepStrictEqual} from 'node:util';
 import {loadEquipmentTables,snapshotVisualRawData,VALID_POSITIONS} from '../equipment/shared.js';
+import {verifiedRtgPlayerRows,assertEquipmentUserProtection,RTG_PLAYER_NOTICE} from '../equipment/userProtection.js';
 import {sf,parseRef} from '../equipment/openSave.js';
 import {isDirectionalFcsTeam,readTables,PLAYER_TABLE_UID,TEAM_TABLE_UID} from '../../services/save.js';
 import {snapshotVisualsForVerification,saveEquipmentCandidate} from '../equipment/visualsSafety.js';
@@ -42,6 +43,8 @@ import {rosterFile,loadRosterGenerationSource,saveRosterGeneration,buildRosterGe
 const loadGenerationSource=async(savePath,schemaPath,visuals=true,fields={})=>{
   if(rosterFile(savePath))return loadRosterGenerationSource(savePath,schemaPath);
   const loaded=await loadEquipmentTables(savePath,schemaPath,visuals,false,{players:ROSTER_GENERATION_PLAYER_FIELDS,...fields});
+  const rtgPlayers=verifiedRtgPlayerRows(loaded,TOOL_NAME);
+  if(rtgPlayers.size)loaded.kind="road-to-glory";
   if(visuals)await readGenerationPlayerStrings(loaded.players);
   return loaded;
 };
@@ -67,6 +70,17 @@ function teamsWithRosters(loaded) {
     .map(team=>({record:team,name:String(sf(team,'DisplayName')??''),teamIndex:Number(sf(team,'TeamIndex')),branding:String(sf(team,'TeamApparel')??'').trim().toLowerCase(),captainCount:ROSTER_CAPTAIN_COUNT}))
     .filter(team=>team.name&&Number.isSafeInteger(team.teamIndex)).sort((a,b)=>a.name.localeCompare(b.name));
 }
+function protectedTeamPlayers(loaded,roster) {
+  const blocked=loaded.userProtection?.blockedPlayerRows;
+  if(!blocked?.size||!roster||roster.isEmpty)return [];
+  return Array.from({length:Number(roster.arraySize)},(_,index)=>parseRef(sf(roster,'Player'+index)))
+    .filter(ref=>ref?.tableId===loaded.players.header.tableId&&blocked.has(ref.row))
+    .map(({row})=>{
+      const record=loaded.players.records[row];
+      const fields=Object.fromEntries(['FirstName','LastName','OverallRating','SchoolYear','RedshirtStatus','JerseyNum','PLYR_ISCAPTAIN'].map(field=>[field,sf(record,field)]));
+      return {row,position:sf(record,'Position'),fields};
+    });
+}
 function extractTargets(loaded,team,owners) {
   const missing=WRITE_FIELDS.filter(field=>!loaded.players.offsetTable.some(column=>column.name===field));
   if(missing.length)throw new Error(`Player schema is missing generation fields: ${missing.join(', ')}. No save was written.`);
@@ -76,18 +90,19 @@ function extractTargets(loaded,team,owners) {
     const ref=parseRef(sf(roster,`Player${i}`));if(!ref)continue;
     const record=loaded.players.records[ref.row];
     if(ref.tableId!==loaded.players.header.tableId||!record||record.isEmpty||Number(sf(record,'TeamIndex'))!==team.teamIndex)throw new Error(`${team.name} has an invalid or mismatched player reference.`);
+    if(loaded.userProtection?.blockedPlayerRows.has(ref.row))continue;
     const position=String(sf(record,'Position')),visual=parseRef(sf(record,'CharacterVisuals'));
     if(!VALID_POSITIONS.includes(position)||visual?.tableId!==loaded.visuals.header.tableId||!loaded.visuals.records[visual.row]||loaded.visuals.records[visual.row].isEmpty)throw new Error(`${team.name} has an unsupported position or appearance reference.`);
     const original=Object.fromEntries(WRITE_FIELDS.map(field=>[field,sf(record,field)]));
     if(Object.values(original).some(value=>value===undefined))throw new Error(`Player row ${ref.row} is missing a required generation field.`);
     targets.push({row:ref.row,position,visualRow:visual.row,visualOwners:owners.get(visual.row)??[],rawData:sf(loaded.visuals.records[visual.row],'RawData'),original});
   }
-  if(!targets.length)throw new Error(`${team.name} has no rostered players.`);
+  if(!targets.length)throw new Error(`${team.name} has no eligible rostered players.`);
   return targets;
 }
 function rosterPositionCounts(loaded,team){
   const ref=parseRef(sf(team.record,'Roster')),roster=loaded.rosters.records[ref.row],counts={};
-  if(roster&&!roster.isEmpty)for(let i=0;i<Number(roster.arraySize);i++){const playerRef=parseRef(sf(roster,`Player${i}`)),player=playerRef?.tableId===loaded.players.header.tableId?loaded.players.records[playerRef.row]:null;if(player&&!player.isEmpty){const position=positionGroup(sf(player,'Position'));counts[position]=(counts[position]??0)+1;}}
+  if(roster&&!roster.isEmpty)for(let i=0;i<Number(roster.arraySize);i++){const playerRef=parseRef(sf(roster,`Player${i}`)),player=playerRef?.tableId===loaded.players.header.tableId?loaded.players.records[playerRef.row]:null;if(player&&!player.isEmpty&&!loaded.userProtection?.blockedPlayerRows.has(playerRef.row)){const position=positionGroup(sf(player,'Position'));counts[position]=(counts[position]??0)+1;}}
   return counts;
 }
 function visualOwners(loaded) {
@@ -99,10 +114,10 @@ export async function prepareRosterGenerator({savePath,schemaPath}) {
   const teams=[];
   for(const team of teamsWithRosters(loaded)){
     const ref=parseRef(sf(team.record,'Roster')),roster=loaded.rosters.records[ref.row],ratings=[];
-    for(let i=0;i<Number(roster.arraySize);i++){const player=parseRef(sf(roster,`Player${i}`));if(player?.tableId===loaded.players.header.tableId){const value=Number(sf(loaded.players.records[player.row],'OverallRating'));if(Number.isFinite(value))ratings.push(value);}}
-    teams.push({name:team.name,teamIndex:team.teamIndex,positionCounts:rosterPositionCounts(loaded,team),rosterSize:ratings.length,averageOverall:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,schemes:await inspectTeamSchemes(loaded,team,schemaPath)});
+    for(let i=0;i<Number(roster.arraySize);i++){const player=parseRef(sf(roster,`Player${i}`));if(player?.tableId===loaded.players.header.tableId&&!loaded.userProtection?.blockedPlayerRows.has(player.row)){const value=Number(sf(loaded.players.records[player.row],'OverallRating'));if(Number.isFinite(value))ratings.push(value);}}
+    teams.push({name:team.name,teamIndex:team.teamIndex,protectedRtgPlayers: protectedTeamPlayers(loaded,roster).length,positionCounts:rosterPositionCounts(loaded,team),rosterSize:ratings.length,averageOverall:ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:null,schemes:await inspectTeamSchemes(loaded,team,schemaPath)});
   }
-  return {season,fileKind:loaded.kind??'dynasty',warnings:loaded.kind==='roster'?ROSTER_WARNINGS:[],agePresets:ROSTER_AGES,potentialPresets:ROSTER_POTENTIALS,positionGroups:POSITION_GROUPS,nativeSchemes:NATIVE_SCHEMES,offensiveSchemes:OFFENSIVE_SCHEMES.filter(item=>loaded.kind!=='roster'||item.id!=='auto'),defensiveSchemes:DEFENSIVE_SCHEMES.filter(item=>loaded.kind!=='roster'||item.id!=='auto'),tonePresets:TONE_PRESETS,teams,presets:ROSTER_CALIBER_OPTIONS,catalogVersion:loadObservedCatalog().catalog.version};
+  return {season,fileKind:loaded.kind??'dynasty',warnings:loaded.kind==='roster'?ROSTER_WARNINGS:loaded.kind==='road-to-glory'?[RTG_PLAYER_NOTICE]:[],protectedRtgPlayers:loaded.userProtection?.playerRows.size??0,agePresets:ROSTER_AGES,potentialPresets:ROSTER_POTENTIALS,positionGroups:POSITION_GROUPS,nativeSchemes:NATIVE_SCHEMES,offensiveSchemes:OFFENSIVE_SCHEMES.filter(item=>loaded.kind!=='roster'||item.id!=='auto'),defensiveSchemes:DEFENSIVE_SCHEMES.filter(item=>loaded.kind!=='roster'||item.id!=='auto'),tonePresets:TONE_PRESETS,teams,presets:ROSTER_CALIBER_OPTIONS,catalogVersion:loadObservedCatalog().catalog.version};
 }
 function previewRow(player,preview) {
   const fields=player.fields;
@@ -147,7 +162,8 @@ export async function runRosterGenerator(context) {
     configuration.settings.schemeContext=resolveSchemeContext(configuration.settings,await inspectTeamSchemes(loaded,team,context.schemaPath),schemeSchema(context.schemaPath),mulberry32(teamSeed^0x534348));
     const targets=composeRosterTargets(originals,configuration.settings),teamPreset=resolveRosterPreset(rosterPreset(configuration.preset),originals),model=teamModelFactory(baseModel,teamPreset,configuration.settings)(targets);
     const geography=await readTeamGeography(loaded,team,baseModel.catalog);
-    const roster=progressRange(25 + teamProgressIndex / teams.length * 55,25 + (teamProgressIndex + 1) / teams.length * 55,()=>generateRosterPreview({team:{name:team.name,teamIndex:team.teamIndex,branding:team.branding,captainCount:team.captainCount,geography},targets,model,seed:teamSeed,preset:teamPreset,unavailableNames:names,matchCommentary,equipmentGenerator,reservedPresentationIds,nameHistory}));
+    const protectedPlayers=protectedTeamPlayers(loaded,loaded.rosters.records[parseRef(sf(team.record,'Roster')).row]);
+    const roster=progressRange(25 + teamProgressIndex / teams.length * 55,25 + (teamProgressIndex + 1) / teams.length * 55,()=>generateRosterPreview({team:{name:team.name,teamIndex:team.teamIndex,branding:team.branding,captainCount:team.captainCount,geography,protectedPlayers},targets,model,seed:teamSeed,preset:teamPreset,unavailableNames:names,matchCommentary,equipmentGenerator,reservedPresentationIds,nameHistory}));
     for(const player of roster.players)reservedPresentationIds.add(player.fields.PresentationId);
     roster.summary.caliber=teamPreset.name;
     if(teamPreset.targetMode==='existing'){roster.summary.targetAverage=teamPreset.targetAverage;roster.summary.caliber+=` · ${teamPreset.targetAverage.toFixed(1)} average OVR`;}
@@ -175,8 +191,9 @@ export async function runRosterGenerator(context) {
   if(rosterCandidate){report.headings.push('FileKind','PersistedFieldsJSON','RosterBeforeJSON','RosterAfterJSON','RosterVisualBeforeJSON','RosterVisualAfterJSON');const generated=rosters.flatMap(roster=>roster.players);report.rows=mapReportRows(report.rows,(row,index)=>{const player=generated[index],wire=rosterCandidate.changes.find(change=>change.playerId===player.rosterPlayerId);return [...row,'roster',JSON.stringify(player.persistedFields),JSON.stringify(wire.before),JSON.stringify(wire.after),JSON.stringify(wire.beforeVisual),JSON.stringify(wire.afterVisual)];});}
   const originalEaReplacements=rosters.reduce((sum,roster)=>sum+roster.summary.originalEaReplacements,0);
   const warnings=[...new Set(rosters.flatMap(roster=>roster.warnings.map(note=>note.startsWith(roster.team.name+':')?note:`${roster.team.name}: ${note}`)))];
+  if(loaded.kind==='road-to-glory')warnings.unshift(RTG_PLAYER_NOTICE);
   if(originalEaReplacements)warnings.unshift(`${originalEaReplacements} original EA roster players will be replaced in total.`);
-  const result={resultKind:TOOL_ID,mode:'preview',status:'preview',savePath:loaded.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:TOOL_ID,toolName:TOOL_NAME}),summary:[{label:'Teams to regenerate',value:rosters.length},{label:'Players to replace',value:rows.length},{label:'Original EA roster players',value:originalEaReplacements},{label:'Apply blockers',value:blocking.length}],historySummary:[{label:'Players regenerated',value:rows.length}],details:{fileKind:loaded.kind??'dynasty',statisticsReset:statisticsReset?.summary??null,canApply:!blocking.length,preset,seed,blocking,warnings,teams:rosters.map(roster=>({team:roster.team.name,...roster.summary})),totalPreviewRows:rows.length,changes:rows.slice(0,1000)}};
+  const result={resultKind:TOOL_ID,mode:'preview',status:'preview',savePath:loaded.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:TOOL_ID,toolName:TOOL_NAME}),summary:[{label:'Teams to regenerate',value:rosters.length},{label:'Players to replace',value:rows.length},{label:'Original EA roster players',value:originalEaReplacements},{label:'Apply blockers',value:blocking.length}],historySummary:[{label:'Players regenerated',value:rows.length}],details:{fileKind:loaded.kind??'dynasty',protectedRtgPlayers:loaded.userProtection?.playerRows.size??0,statisticsReset:statisticsReset?.summary??null,canApply:!blocking.length,preset,seed,blocking,warnings,teams:rosters.map(roster=>({team:roster.team.name,...roster.summary})),totalPreviewRows:rows.length,changes:rows.slice(0,1000)}};
   const planId=storePlan({toolId:TOOL_ID,toolName:TOOL_NAME,savePath:loaded.savePath,saveFingerprint:fingerprint,previewRows:rows,report,result,rosters,presetId:preset.id,settings,configurations,depthCharts,statisticsReset,captainTeamCounts});
   return {...result,planId};
 }
@@ -195,6 +212,8 @@ async function applyRosterGenerator(context) {
   for(const [teamProgressIndex,roster] of plan.rosters.entries()) {
     const team=available.find(team=>team.teamIndex===roster.team.teamIndex&&team.name===roster.team.name);if(!team)throw new Error('A selected team changed after Preview.');
     if(!isDeepStrictEqual(roster.team.geography,await readTeamGeography(loaded,team,baseModel.catalog)))throw new Error('School location or pipeline evidence changed after Preview. Run Preview again.');
+    const protectedPlayers=protectedTeamPlayers(loaded,loaded.rosters.records[parseRef(sf(team.record,'Roster')).row]);
+    if(!isDeepStrictEqual(roster.team.protectedPlayers??[],protectedPlayers))throw Error('Road to Glory roster protection changed after Preview. Run Preview again.');
     const configuration=plan.configurations[team.name],originals=extractTargets(loaded,team,owners),teamPreset=resolveRosterPreset(rosterPreset(configuration.preset),originals);
     const currentContext=resolveSchemeContext(configuration.settings,await inspectTeamSchemes(loaded,team,context.schemaPath),schemeSchema(context.schemaPath),mulberry32(roster.seed^0x534348));
     if(!isDeepStrictEqual(currentContext,configuration.settings.schemeContext))throw new Error('Native scheme or roster requirements changed after Preview.');
@@ -203,6 +222,7 @@ async function applyRosterGenerator(context) {
     progressRange(25+teamProgressIndex/plan.rosters.length*35,25+(teamProgressIndex+1)/plan.rosters.length*35,()=>validateRosterPreview(roster,targets,model,equipmentGenerator,reservedPresentationIds));
     for(const player of roster.players)reservedPresentationIds.add(player.fields.PresentationId);
     for(const player of roster.players) {
+      assertEquipmentUserProtection(loaded,[{table:'players',row:player.row},{table:'visuals',row:player.visualRow}]);
       assignments.push({table:'visuals',row:player.visualRow,field:'RawData',oldValue:player.beforeRawData,newValue:player.rawData});
     }
     await new Promise(resolve=>setImmediate(resolve));

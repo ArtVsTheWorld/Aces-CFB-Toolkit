@@ -27,7 +27,7 @@ export async function rosterCaptainStarterRows(loaded,roster,chart){
   const rows=new Set(),bySlot=new Map(slots.map(slot=>[slot.slot,slot]));
   for(const position of new Set(roster.players.map(player=>player.position))){
     const slot=bySlot.get(position);
-    if(slot)for(const player of slot.players.slice(0,starterSlots(position,slot.players.length,settings)))rows.add(player.row);
+    if(slot)for(const player of slot.players.slice(0,starterSlots(position,slot.players.length,settings))){if(roster.players.some(generated=>generated.row===player.row))rows.add(player.row);}
     else for(const player of natural.filter(player=>player.position===position))rows.add(player.row);
   }
   return [...rows].sort((a,b)=>a-b);

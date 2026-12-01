@@ -9,10 +9,10 @@ test('every tool picker follows its declared accepted types; donors allow all th
  const kinds={'DYNASTY-TEST':'dynasty','RTG-TEST':'road-to-glory','ROSTER-TEST':'roster'};
  for(const tool of tools)for(const [file,kind]of Object.entries(kinds)){if(tool.input.accepted.includes(kind))assert.equal(validatePickedSaveName(file,tool.id),file);else assert.throws(()=>validatePickedSaveName(file,tool.id),/accepts/);}
  for(const file of Object.keys(kinds))assert.equal(validatePickedSaveName(file,'equipment-donor'),file);
- assert.deepEqual(acceptedSaveKinds('roster-generator'),['dynasty','roster']);
+ assert.deepEqual(acceptedSaveKinds('roster-generator'),['dynasty','road-to-glory','roster']);
 });
 test('invalid selections warn once and return no candidate; cancel does nothing and valid choices pass through',async()=>{
- for(const [file,purpose,invalid]of [['D:/Downloads/Raw.fbmod',undefined,true],['ROSTER-TEST','equipment-patcher',true],['RTG-PLAYER','roster-generator',true],['DYNASTY-TEST','roster-generator',false],['ROSTER-TEST','equipment-donor',false]]){
+ for(const [file,purpose,invalid]of [['D:/Downloads/Raw.fbmod',undefined,true],['ROSTER-TEST','equipment-patcher',true],['RTG-PLAYER','roster-generator',false],['DYNASTY-TEST','roster-generator',false],['ROSTER-TEST','equipment-donor',false]]){
  const notices=[],dialogs=[],dialog={showOpenDialog:async options=>(dialogs.push(options),{filePaths:[file]}),showMessageBox:async options=>notices.push(options)};assert.equal(await chooseGameSave(dialog,purpose),invalid?null:file);assert.equal(notices.length,invalid?1:0);if(invalid){assert.equal(notices[0].type,'warning');assert.match(notices[0].detail,/save|accepts/);}assert.deepEqual(dialogs[0].properties,['openFile']);}
  let notices=0;assert.equal(await chooseGameSave({showOpenDialog:async()=>({canceled:true}),showMessageBox:async()=>notices++}),null);assert.equal(notices,0);
 });
