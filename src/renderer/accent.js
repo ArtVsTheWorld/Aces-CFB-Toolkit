@@ -9,22 +9,45 @@ function mainPalette(color,dark=false){
   const surface=mix(dark?[20,20,23]:[255,255,255],color&&dark ? .16 : 0),second=mix(dark?[27,27,31]:[245,245,248],color&&dark ? .17 : 0),third=mix(dark?[34,34,39]:[234,234,239],color&&dark ? .20 : 0),sidebar=mix([14,14,19],color ? .20 : 0),sidebar2=mix([23,23,29],color ? .22 : 0);
   return {'--surface':css(surface),'--surface-2':css(second),'--surface-3':css(third),'--ink':dark?'#f4f4f7':'#17171d','--subtle-ink':dark?'#c5c5cf':'#494954','--line':css(mix(dark?[65,65,73]:[206,206,215],color&&dark ? .12 : 0)),'--sidebar':css(sidebar),'--sidebar-2':css(sidebar2),'--sidebar-border':css(mix([58,58,67],color ? .20 : 0))};
 }
-function accentPalette(color, dark = false, baseColor=null) {
+function accentPalette(color, dark = false, baseColor=null, preserveSaturation=false) {
   if (!/^#[0-9a-f]{6}$/i.test(color ?? "")) return null;
   const base=mainPalette(baseColor,dark),rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16)), background = base['--surface-3'].match(/\d+/g).map(Number);
   const accessible = (source, backdrop, brighten) => { let value = [...source]; for (let step = 0; step < 100 && accentContrast(value, backdrop) < 4.5; step++) value = value.map(channel => brighten ? channel + (255 - channel) * .05 : channel * .95); return value.map(Math.round); };
-  const action = accessible(rgb, background, dark), shell = accessible(rgb, base['--sidebar-2'].match(/\d+/g).map(Number), true);
+  const fit = preserveSaturation ? contrastTeamAccent : accessible;
+  const action = fit(rgb, background, dark), shell = fit(rgb, base['--sidebar-2'].match(/\d+/g).map(Number), true);
+  const whiteInk = accentContrast(action, [255, 255, 255]) >= 4.5;
+  const ink = whiteInk ? "#ffffff" : preserveSaturation && accentContrast(action, [16, 23, 29]) < 4.5 ? "#000000" : "#10171d";
+  const hover = preserveSaturation
+    ? teamAccentVariant(action, accentLightness(action) + (whiteInk ? -10 : 10))
+    : action.map(channel => dark ? channel + (255 - channel) * .08 : channel * .90);
   const css = channels => `rgb(${channels.map(Math.round).join(" ")})`;
-  return { "--action": css(action), "--action-2": css(action.map(channel => dark ? channel + (255 - channel) * .08 : channel * .90)), "--action-soft": `color-mix(in srgb, ${css(action)} 14%, var(--surface))`, "--action-ink": accentContrast(action, [255, 255, 255]) >= 4.5 ? "#ffffff" : "#10171d", "--shell-accent": css(shell), "--shell-active": css(shell.map(channel => channel * .32)), "--green": css(action), "--green2": css(action) };
+  return { "--action": css(action), "--action-2": css(hover), "--action-soft": `color-mix(in srgb, ${css(action)} 14%, var(--surface))`, "--action-ink": ink, "--shell-accent": css(shell), "--shell-active": css(shell.map(channel => channel * .32)), "--green": css(action), "--green2": css(action) };
+}
+const accentLightness = rgb => (Math.max(...rgb) + Math.min(...rgb)) / 2;
+
+// Scale HSL chroma at the new lightness while keeping the hue fixed.
+function teamAccentVariant(rgb, lightness, boost = 1) {
+  lightness = Math.max(0, Math.min(255, lightness));
+  const high = Math.max(...rgb), low = Math.min(...rgb), span = high - low;
+  if (!span) return rgb.map(() => Math.round(lightness));
+  const saturation = span / (255 - Math.abs(high + low - 255));
+  const chroma = Math.min(1, saturation * boost) * (255 - Math.abs(2 * lightness - 255));
+  return rgb.map(channel => Math.round(lightness + ((channel - low) / span - .5) * chroma));
+}
+
+function contrastTeamAccent(rgb, backdrop, brighten) {
+  const start = accentLightness(rgb), direction = brighten ? 1 : -1;
+  for (let step = 0; step <= 255; step++) {
+    const variant = teamAccentVariant(rgb, start + step * direction);
+    if (accentContrast(variant, backdrop) >= 4.5) return variant;
+  }
+  return rgb;
 }
 function saturatedTeamColor(color) {
   if (!/^#[0-9a-f]{6}$/i.test(color ?? '')) return null;
-  const rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16) / 255);
-  const high = Math.max(...rgb), low = Math.min(...rgb), chroma = high - low;
-  if (chroma === 0) return color;
-  const lightness = (high + low) / 2;
-  const boosted = Math.min(chroma * 1.25, 1 - Math.abs(2 * lightness - 1)) / chroma;
-  return '#' + rgb.map(channel => Math.round((lightness + (channel - lightness) * boosted) * 255).toString(16).padStart(2, '0')).join('');
+  const rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16));
+  return '#' + teamAccentVariant(rgb, accentLightness(rgb), 1.5)
+    .map(channel => channel.toString(16).padStart(2, '0')).join('');
 }
 function teamAccentColor(settings) {
   return settings?.useTeamAccent === false ? null : saturatedTeamColor(activeArtworkTeam()?.primaryColor);
@@ -33,7 +56,7 @@ function applyAccentColor(settings) {
   const root = document.documentElement, dark=root.dataset.theme==='dark';
   for(const [name,value]of Object.entries(mainPalette(settings?.baseColor,dark)))root.style.setProperty(name,value);
   const team = teamAccentColor(settings);
-  const palette = accentPalette(team ?? settings?.accentColor ?? (dark?'#31c878':'#087a45'),dark,settings?.baseColor);
+  const palette = accentPalette(team ?? settings?.accentColor ?? (dark?'#31c878':'#087a45'),dark,settings?.baseColor,Boolean(team));
   if (palette) root.dataset.customAccent = "true"; else delete root.dataset.customAccent;
   for (const name of ACCENT_VARIABLES) if (palette) root.style.setProperty(name, palette[name]); else root.style.removeProperty(name);
   const manual = document.getElementById('accent-manual');
