@@ -45,7 +45,8 @@ Roster Generator
 - Reworked the Bulk Team Editor. Apply shared changes to selected teams, preserve individual exceptions, or change individual fields in the team list
 - Roster Generator supports eligible Road to Glory saves and preserves the user player
 - Standard names now use the frequency of names from 15,824 players across 138 FBS teams, with variation by hometown region
-- Standard names now respect the generated player’s light, medium, or dark skin-tone group while keeping 2026 FBS frequencies and hometown weighting. Broad or uncertain names remain eligible for any tone. Common names can repeat, and duplicate full names remain blocked
+- Standard names now respect the generated player’s light, medium, or dark skin-tone group while keeping 2026 FBS frequencies and hometown weighting. Common names can repeat, and duplicate full names remain blocked
+- Added No Light eligibility for selected first names and their spelling variants. Eligible names can still appear on Medium or Dark faces, and the rule also applies to fallback draws
 - In batches of 85-player rosters, the median was six repeated first-name slots, four repeated surname slots, 24 U.S. top-100 first names, and 19 U.S. top-100 surnames
 
 History
