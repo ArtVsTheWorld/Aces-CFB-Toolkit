@@ -15,6 +15,7 @@ function quickstartFormOptions() {
   return {
     includedTeams: quickstartRecipientTeams(),
     visorFrequencies: visorFrequencyOptions(),
+    secondaryAccessoryTheme: secondaryAccessoryThemeOptions(document, 'quickstart'),
     ...quickstartPoolOptions(document),
     ...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),
     ...(document.getElementById('quickstart-ace')?.checked ? { ace: true } : {}),
@@ -98,6 +99,7 @@ function quickstartPoolOptions(root) {
 }
 
 function syncQuickstartPoolDraft(root) {
+  syncSecondaryAccessoryTheme(root);
   const specter = configurationRead(root, 'quickstart-specter-pool');
   const specterInstalled = installedEquipmentSources().specter;
   specter.disabled = !specterInstalled && !specter.checked;
@@ -188,6 +190,10 @@ function quickstartCustomizeMarkup(prepared) {
       ${quickstartPoolCategoryMarkup(prepared, 'facepaint', category => category.id === 'facepaint')}</div>
     </details>
     ${qaExtra ? `<details class="ui-config-review" name="quickstart-customize"><summary>Elbow Bands & Shoulder Pads</summary><div>${qaExtra}</div></details>` : ''}
+    <details class="ui-config-review" name="quickstart-customize"><summary>Accessory Colors</summary><div>
+      <p class="muted">These settings apply when Unlocked is enabled in Quickstart.</p>
+      ${secondaryAccessoryThemeMarkup('quickstart', true)}
+    </div></details>
     <details class="ui-config-review" name="quickstart-customize"><summary>Visor Frequency</summary><div>
       ${quickstartVisorMarkup(prepared)}</div>
     </details>

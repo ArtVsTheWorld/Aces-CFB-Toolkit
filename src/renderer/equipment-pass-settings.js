@@ -52,7 +52,39 @@ function equipmentGlobalPanel(root, fields, groups=equipmentPassGroups) {
   };
   (root.equipmentGlobalPanels??=[]).push(panel);panel.sync();return panel;
 }
-function syncEquipmentPassSettings(root){for(const panel of root.equipmentGlobalPanels??[])panel.sync();}
+function syncEquipmentPassSettings(root){
+  for(const panel of root.equipmentGlobalPanels??[])panel.sync();
+  syncSecondaryAccessoryTheme(root);
+}
+
+function secondaryAccessoryThemeMarkup(prefix, enabled = false) {
+  const id = prefix + '-secondary-accessory';
+  return `<div class="configuration-stack" data-secondary-accessory-theme>
+    <label class="check-row"><input type="checkbox" id="${id}-enabled" data-secondary-accessory-enabled ${enabled ? 'checked' : ''}><strong>Secondary Accessory Theme</strong></label>
+    <div class="configuration-stack" data-secondary-accessory-settings ${enabled ? '' : 'hidden'}>
+      <label>Chance per player <span class="input-suffix"><input class="input" id="${id}-chance" type="number" min="0" max="100" step="1" value="${SecondaryAccessoryTheme.defaultChance}"><span>%</span></span></label>
+      <div class="compact-grid" role="group" aria-label="Eligible accessory groups">
+        ${Object.entries(SecondaryAccessoryTheme.groups).map(([group, label]) => `<label class="check-row"><input type="checkbox" id="${id}-${group}" checked>${escapeHtml(label)}</label>`).join('')}
+      </div>
+      <p class="muted">Up to three compatible groups of worn gear share one accent color.</p>
+    </div>
+  </div>`;
+}
+
+function syncSecondaryAccessoryTheme(root) {
+  for (const section of root.querySelectorAll('[data-secondary-accessory-theme]')) {
+    section.querySelector('[data-secondary-accessory-settings]').hidden = !section.querySelector('[data-secondary-accessory-enabled]').checked;
+  }
+}
+
+function secondaryAccessoryThemeOptions(root, prefix) {
+  const read = name => configurationRead(root, prefix + '-secondary-accessory-' + name);
+  const enabled = read('enabled').checked, rate = read('chance'), chance = rate.valueAsNumber;
+  return {
+    enabled, chance: !enabled && (!Number.isFinite(chance) || !rate.checkValidity()) ? SecondaryAccessoryTheme.defaultChance : chance,
+    groups: Object.keys(SecondaryAccessoryTheme.groups).filter(group => read(group).checked),
+  };
+}
 function equipmentSettingsCard(title, help, nodes) {
   const section=document.createElement('section');section.className='equipment-settings-card';
   section.innerHTML=`<h3>${escapeHtml(title)}${help?' '+modelHelpButton(title,help):''}</h3><div class="equipment-settings-card-body"></div>`;

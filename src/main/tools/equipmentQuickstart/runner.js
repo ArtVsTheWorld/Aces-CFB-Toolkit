@@ -16,7 +16,8 @@ import {sf} from '../equipment/openSave.js';
 import {displayPosition} from '../../../shared/localization.js';
 import {equipmentDisplayValue,equipmentModContext} from '../equipment/catalog.js';
 import {applyQuickstartSpecialistCutoff} from './specialistCutoff.js';
-import {applyQuickstartColorAccents} from './colorAccents.js';
+import SecondaryAccessoryTheme from '../../../shared/secondaryAccessoryTheme.cjs';
+import {accessoryThemePreview} from '../equipment/core/secondaryAccessoryTheme.js';
 import {applyQuickstartSleeveStyling} from './sleeveStyling.js';
 import {quickstartVisorFits,simplifyQuickstartAccessories} from './accessoryStyling.js';
 import {applyQuickstartQbGloves,capQuickstartQbGloves} from './qbGloves.js';
@@ -71,7 +72,7 @@ function quickstartPoolOverrides(overrides, mods) {
 export function quickstartSettings(input){
   const mods=quickstartOptions(input);
   const randomizer={...normalizeEquipmentOptions({installedSources:input?.installedSources,top:30,classes:[],redshirtGroup:'all',protectOriginalEaPlayers:mods.protectOriginalEaPlayers,noDripProfile:true,usingUnlockedMod:mods.unlocked,usingAceEquipmentMod:mods.ace,usingRawAccessoriesMod:mods.raw,usingEquipmentTruckMod:mods.gameday,usingSpecterMod:mods.specter,modPools:quickstartPoolOverrides(input?.poolOverrides,mods)},true),quickstartFinishesGear:true,donorOnlyPositions:['K','P'],allowDonorOnlyNoDrip:true,donorOnlyGlovesPositions:['QB']};
-  const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,unlockedTattooCap:30,fillFrequencies:{tattoos:true,cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
+  const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,unlockedTattooCap:30,fillFrequencies:{tattoos:true,cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,secondaryAccessoryTheme:SecondaryAccessoryTheme.normalize(input?.secondaryAccessoryTheme,true),unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
   return {mods,randomizer,patcher};
 }
 export function sampleQuickstartDonors(donors,limit=30){
@@ -129,7 +130,6 @@ export function finishQuickstartEquipment({players,visuals,visualsTableId,settin
   const {finalizeAccessoryRecolor} = fixes;
   delete fixes.finalizeAccessoryRecolor;
   Object.assign(fixes,finalizeAccessoryRecolor());
-  applyQuickstartColorAccents({unlocked:settings.mods.unlocked,raw:settings.mods.raw,ace:settings.mods.ace,changes,players,visuals,visualsTableId,seed,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers});
   finishAccessoryColors({players,visuals,visualsTableId,settings,changes,donorRows,processedRows});
   return {fixes,qbGlovePopulation};
 }
@@ -177,15 +177,18 @@ async function preview(context){
   const acceptedPlayers=new Set(randomized.changes.map(change=>change.target.row));
   for(const row of [...processed])if(!acceptedPlayers.has(row))processed.delete(row);
   const assignments=[],rows=[],donorAudits=new Map();
+  const accessoryThemes = new Map(fixes.accessoryThemeChanges.map(change => [change.row, change.theme]));
   const displayContext=equipmentModContext(settings.randomizer.installedSources??settings.mods);
   const displayBrands=items=>(items??[]).map(item=>({...item,oldItem:equipmentDisplayValue(item.oldItem,displayContext),newItem:equipmentDisplayValue(item.newItem,displayContext)}));
   for(const change of randomized.changes){
     const newRaw=sf(loaded.visuals.records[change.visualsRow],'RawData'),oldRaw=before.get(change.visualsRow);
     const finalLoadouts=JSON.parse(newRaw).loadouts.filter(l=>l.loadoutType==='PlayerOnField');
     for(const key of ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'])change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext);
-    const {newRawData,noDrip,noDripChanges,...audit}=change;donorAudits.set(change.target.row,audit);
+    const accessoryTheme = accessoryThemePreview(accessoryThemes.get(change.target.row), newRaw);
+    const {newRawData,noDrip,noDripChanges,...audit}=change;
+    donorAudits.set(change.target.row, accessoryTheme ? { ...audit, accessoryTheme } : audit);
     if(newRaw!==oldRaw)assignments.push({table:'visuals',row:change.visualsRow,field:'RawData',oldValue:oldRaw,newValue:newRaw});
-    rows.push({row:change.target.row,team:change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:equipmentPreviewChanges(oldRaw,newRaw,displayContext),visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
+    rows.push({row:change.target.row,team:change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,...(accessoryTheme ? {accessoryTheme} : {}),currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:equipmentPreviewChanges(oldRaw,newRaw,displayContext),visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
   }
   rows.sort((a,b)=>a.team.localeCompare(b.team)||a.player.localeCompare(b.player)||a.row-b.row);
   sortVisualAssignments(assignments,storage.assignments);

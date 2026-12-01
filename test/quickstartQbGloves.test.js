@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {applyQuickstartQbGloves,capQuickstartQbGloves} from '../src/main/tools/equipmentQuickstart/qbGloves.js';
-import {applyQuickstartColorAccents} from '../src/main/tools/equipmentQuickstart/colorAccents.js';
+import {createAccessoryThemeRecolorer} from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 import {applyModdedRandomizerEquipment,mulberry32} from '../src/main/tools/equipment/core/patcher.js';
 import {createGeneratedEquipmentState} from '../src/main/tools/equipment/core/generatedCompatibility.js';
@@ -36,8 +36,11 @@ test('Quickstart leaves at most one glove on left- and right-handed QBs after ev
     const generated=JSON.parse(options.visuals[0].RawData);
     applyModdedRandomizerEquipment(generated.loadouts.filter(loadout=>loadout.loadoutType==='PlayerOnField'),{position:'QB',branding:'adidas'},mulberry32(701),1,createGeneratedEquipmentState(generated.loadouts),settings.randomizer);
     options.visuals[0].RawData=JSON.stringify(generated);
+    if (settings.mods.unlocked) {
+      createAccessoryThemeRecolorer({...settings.patcher,secondaryAccessoryTheme:{enabled:true,chance:100}})(generated.loadouts.filter(loadout=>loadout.loadoutType==='PlayerOnField'),'white','white',{},()=>0);
+      options.visuals[0].RawData=JSON.stringify(generated);
+    }
     const beforeCorrection=JSON.parse(options.visuals[0].RawData);
-    applyQuickstartColorAccents({...options,unlocked:settings.mods.unlocked,seed:1,random:()=>0});
     assert.equal(applyQuickstartQbGloves(options).length,1);
     const after=JSON.parse(options.visuals[0].RawData),removed=hand+'HandWear';
     for(const loadout of after.loadouts.filter(loadout=>loadout.loadoutType==='PlayerOnField')){
@@ -72,9 +75,8 @@ test('Quickstart finishes QB glove styling before recoloring and recording exact
   const gloves=source.indexOf('  applyQuickstartQbGloves(');
   const population=source.indexOf('  const qbGlovePopulation=capQuickstartQbGloves(');
   const recolor=source.indexOf('  Object.assign(fixes,finalizeAccessoryRecolor())');
-  const accents=source.indexOf('  applyQuickstartColorAccents(');
   const assignments=source.indexOf('  const assignments=');
-  assert.ok(gloves>=0&&gloves<population&&population<recolor&&recolor<accents&&accents<assignments);
+  assert.ok(gloves>=0&&gloves<population&&population<recolor&&recolor<assignments);
 });
 
 const cohort=(count=565)=>({players:Array.from({length:count},(_,row)=>player(row,row%2?'Left':'Right')),visuals:Array.from({length:count},()=>visual(asset,'GearHand_None')),changes:Array.from({length:count},(_,row)=>({target:{row},visualsRow:row})),visualsTableId:10,seed:701,activePlayerRows:new Set(Array.from({length:count},(_,row)=>row))});

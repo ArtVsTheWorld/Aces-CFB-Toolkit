@@ -48,16 +48,22 @@ export function limitEquipmentPreview(rows) {
   return rows.slice(0, MAX_EQUIPMENT_PREVIEW_ROWS);
 }
 
-export function groupPatcherPreviewRows(rows) {
+export function groupPatcherPreviewRows(rows, themeRows = []) {
   const players = new Map();
-  for (const change of rows) {
-    const key = change.row;
-    let player = players.get(key);
+  function playerFor(change) {
+    let player = players.get(change.row);
     if (!player) {
       player = { row: change.row, team: change.team, player: change.player, position: change.position, classYear: change.classYear, redshirtStatus: change.redshirtStatus, overall: change.overall, changes: [] };
-      players.set(key, player);
+      players.set(change.row, player);
     }
+    return player;
+  }
+  for (const change of rows) {
+    const player = playerFor(change);
     player.changes.push({ type: change.type, currentValue: change.currentValue, proposedValue: change.proposedValue });
+  }
+  for (const change of themeRows) {
+    if (players.has(change.row) || change.accessoryTheme.note) playerFor(change).accessoryTheme = change.accessoryTheme;
   }
   return [...players.values()];
 }

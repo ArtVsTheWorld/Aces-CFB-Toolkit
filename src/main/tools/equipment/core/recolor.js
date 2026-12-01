@@ -20,7 +20,6 @@ export function defaultTeamTapeWeights(name) { return { ...(TAPE_DEFAULTS.get(ke
 const WHITE_ACCESSORY_TEAMS = new Set(["Alabama", "Alabama Crimson Tide", "Bama", "Georgia", "Georgia Bulldogs", "UGA", "Nebraska", "Nebraska Cornhuskers", "Penn State", "Penn St", "Penn State Nittany Lions", "USC", "Southern California", "USC Trojans"].map(key));
 const NORTH_CAROLINA_TEAMS=new Set(['North Carolina','North Carolina Tar Heels','UNC','UNC Tar Heels','N. Carolina'].map(key));
 export function defaultTeamAccessoryWeights(name) { return NORTH_CAROLINA_TEAMS.has(key(name)) ? {white:90,black:0,primary:10,secondary:0} : WHITE_ACCESSORY_TEAMS.has(key(name)) ? { ...DEFAULT_TAPE_COLOR_WEIGHTS } : defaultTeamTapeWeights(name); }
-export function teamAccessoryAccentColors(name){return NORTH_CAROLINA_TEAMS.has(key(name))?['primary']:['primary','secondary'];}
 export function defaultTeamTapeSlotColors(name) { return WHITE_ACCESSORY_TEAMS.has(key(name)) ? { LeftWristWear:"white", RightWristWear:"white", LeftSpat:"black", RightSpat:"black" } : {}; }
 // Legacy callers may still request a single color; use the most likely default.
 export function defaultTeamTapeColor(name) { return Object.entries(defaultTeamTapeWeights(name)).sort((a, b) => b[1] - a[1])[0][0]; }
@@ -74,12 +73,12 @@ export function recolorTapeItem(itemName, color, slot, options) {
   if (/^G_WristTaped_Max_/i.test(stock)) return recolorEquipmentItem("GearWrist_wristTapedMax_TeamColor", color, options);
   return recolorEquipmentItem(item, color, options);
 }
-export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}) {
+export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}, protectedElements) {
   const options = {usingRawAccessoriesMod:context.usingRawAccessoriesMod===true,usingAceEquipmentMod:context.usingAceEquipmentMod===true};
   const replacements = new Map();
   for (const loadout of loadouts) for (const element of loadout.loadoutElements) {
     const slot = element.slotType ?? element.slot, oldItem = element.itemAssetName;
-    if (slot === "MouthWear") continue;
+    if (slot === "MouthWear" || protectedElements?.has(element)) continue;
     const stock = options.usingRawAccessoriesMod ? rawStockOriginal(oldItem) : oldItem;
     const jamo = options.usingRawAccessoriesMod && isRawJamoItem(oldItem);
     const newItem = slot === "Towel" ? recolorEquipmentItem(oldItem, theme, context)

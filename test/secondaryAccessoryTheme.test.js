@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { sf } from '../src/main/tools/equipment/openSave.js';
+import { loadEquipmentTables, snapshotVisualRawData } from '../src/main/tools/equipment/shared.js';
+import { QuickstartMemory } from '../src/main/services/quickstartMemory.js';
+import { ReportService } from '../src/main/services/reports.js';
+import { takePlan } from '../src/main/tools/jersey/planStore.js';
+import { equipmentColorVariant } from '../src/main/tools/equipment/catalog.js';
+import { ACCESSORY_RECOLOR_CONTEXT } from '../src/main/tools/equipment/core/recolor.js';
+import { accessoryThemePreview, createAccessoryThemeRecolorer } from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
+import { groupPatcherPreviewRows } from '../src/main/tools/equipment/preview.js';
+import { normalizeEquipmentOptions, runEquipmentPatcher } from '../src/main/tools/equipment/runner.js';
+import { quickstartSettings, runEquipmentQuickstart } from '../src/main/tools/equipmentQuickstart/runner.js';
+
+const allGroups = ['undershirt', 'wrist', 'elbow', 'sleeves', 'legs'];
+const assets = {
+  shirt: 'Gear_Undershirt_CompressionTCrewSleeveless_White',
+  neck: 'NeckWear_Turtleneck_Tight_White',
+  sleeve: 'GearArmSleeve_Quarter_sleeveLongUnderarmor_normal_White',
+  wrist: 'GearWrist_wristBandNormal_White',
+  elbow: 'ElbowGear_elbowSweatbandFull_White',
+  legs: 'GearLegBase_Socks_Under_Both_White',
+  gloves: 'GearHand_glove_AdidasAdizero11_white',
+  tape: 'GearWrist_wristTapedLite_White',
+};
+const outfit = entries => ({ loadoutType: 'PlayerOnField', loadoutElements: Object.entries(entries)
+  .map(([slotType, itemAssetName]) => ({ slotType, itemAssetName, keep: 'metadata' })) });
+const get = (loadout, slot) => loadout.loadoutElements.find(item => item.slotType === slot)?.itemAssetName;
+const color = (asset, theme) => equipmentColorVariant(asset, theme, ACCESSORY_RECOLOR_CONTEXT);
+const sequence = (...rolls) => () => {
+  assert.ok(rolls.length, 'Unexpected extra roll');
+  return rolls.shift();
+};
+const recolor = (settings, loadouts, main, random, tape = main) => {
+  const apply = createAccessoryThemeRecolorer({ usingUnlockedMod: true, secondaryAccessoryTheme: settings });
+  return apply(loadouts, main, tape, {}, random).theme;
+};
+const preview = (theme, loadouts) => accessoryThemePreview(theme, JSON.stringify({ loadouts }));
+
+test('Quickstart starts enabled at 10% and Patcher starts disabled with the same chance', () => {
+  const quickstart = settings => quickstartSettings({ unlocked: true, secondaryAccessoryTheme: settings }).patcher.secondaryAccessoryTheme;
+  const patcher = settings => normalizeEquipmentOptions({ unlockedRecolorFix: true, secondaryAccessoryTheme: settings }, false).secondaryAccessoryTheme;
+  assert.deepEqual(quickstart(), { enabled: true, chance: 10, groups: allGroups });
+  assert.deepEqual(patcher(), { enabled: false, chance: 10, groups: allGroups });
+  for (const read of [quickstart, patcher]) {
+    assert.deepEqual(read({ enabled: false, chance: 0, groups: [] }), { enabled: false, chance: 0, groups: [] });
+    assert.deepEqual(read({ enabled: true, chance: 0, groups: ['legs'] }), { enabled: true, chance: 0, groups: ['legs'] });
+    assert.equal(read({ enabled: true }).chance, 10);
+    assert.throws(() => read({ chance: -1 }), /chance/);
+    assert.throws(() => read({ groups: ['gloves'] }), /groups/);
+  }
+});
+
+test('one accent roll per player honors 0%, the chance boundary, and 100%', () => {
+  const run = (settings, random) => {
+    const loadouts = [outfit({ LeftWristWear: assets.wrist }), outfit({ RightWristWear: assets.wrist })];
+    return preview(recolor(settings, loadouts, 'white', random), loadouts);
+  };
+  assert.equal(run({ enabled: false, chance: 100 }, sequence()).accentColor, null);
+  assert.equal(run({ enabled: true, chance: 0 }, sequence()).accentColor, null);
+  assert.equal(run({ enabled: true, chance: 10 }, sequence(.1)).accentColor, null);
+  assert.deepEqual(run({ enabled: true, chance: 10 }, sequence(.09999, 0, 0, 0)),
+    { mainColor: 'white', accentColor: 'primary', groups: ['Wrist accessories'] });
+  assert.equal(run({ enabled: true, chance: 100 }, sequence(.99999, .9, 0, 0)).accentColor, 'secondary');
+});
+
+test('the accent palette excludes Black and the main color and preserves gloves and the tape setting', () => {
+  for (const [main, palette] of [
+    ['white', ['primary', 'secondary']], ['black', ['primary', 'secondary']],
+    ['primary', ['white', 'secondary']], ['secondary', ['white', 'primary']],
+  ]) for (const [index, accent] of palette.entries()) {
+    const loadouts = [
+      outfit({ LeftWristWear: assets.wrist, RightWristWear: assets.wrist, LeftHandWear: assets.gloves }),
+      outfit({ LeftWristWear: assets.tape }),
+    ];
+    const theme = recolor({ enabled: true, chance: 100 }, loadouts, main, sequence(0, index / 2, 0, 0), 'black');
+    assert.equal(theme.accentColor, accent);
+    assert.equal(get(loadouts[0], 'LeftWristWear'), color(assets.wrist, accent));
+    assert.equal(get(loadouts[0], 'RightWristWear'), color(assets.wrist, accent));
+    assert.equal(get(loadouts[0], 'LeftHandWear'), color(assets.gloves, main));
+    assert.equal(get(loadouts[1], 'LeftWristWear'), color(assets.tape, 'black'));
+  }
+});
+
+test('all five compatible groups can be selected independently, but one player gets at most three', () => {
+  const create = () => [
+    outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: assets.neck, LeftWristWear: assets.wrist, RightWristWear: assets.wrist,
+      LeftElbowWear: assets.elbow, RightElbowWear: assets.elbow, InnerPants: assets.legs }),
+    outfit({ LeftArmWear: assets.sleeve, RightArmWear: assets.sleeve, RightHandWear: 'GearHand_None' }),
+  ];
+  for (const group of allGroups) {
+    const loadouts = create();
+    const theme = recolor({ enabled: true, chance: 100, groups: [group] }, loadouts, 'white', sequence(0, 0, 0, 0));
+    assert.deepEqual(Object.keys(theme.groups), [group]);
+    assert.equal(theme.groups[group].length, group === 'legs' ? 1 : 2);
+  }
+  for (const [roll, count] of [[.01, 1], [.5, 2], [.99, 3]]) {
+    const loadouts = create();
+    const original = structuredClone(loadouts);
+    const theme = recolor({ enabled: true, chance: 100 }, loadouts, 'white', sequence(0, .99, roll, ...Array(count).fill(0)));
+    assert.equal(Object.keys(theme.groups).length, count);
+    assert.equal(theme.accentColor, 'secondary');
+    assert.ok(Object.values(theme.groups).flat().every(piece => /Secondary/i.test(piece.asset)));
+    for (const [index, loadout] of loadouts.entries()) assert.deepEqual(
+      loadout.loadoutElements.map(({ itemAssetName, ...other }) => other),
+      original[index].loadoutElements.map(({ itemAssetName, ...other }) => other),
+    );
+    assert.equal(get(loadouts[1], 'RightHandWear'), 'GearHand_None');
+  }
+});
+
+test('an unsupported variant leaves a paired group on the main color and leaves a lone turtleneck on the main color', () => {
+  const stock = outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: 'NeckWear_Turtleneck_Tight3' });
+  const lone = outfit({ NeckWear: assets.neck });
+  const arms = outfit({ LeftWristWear: assets.wrist, RightWristWear: 'Unverified_Wrist' });
+  const loadouts = [stock, lone, arms];
+  const theme = recolor({ enabled: true, chance: 100 }, loadouts, 'primary', sequence(0, .99));
+  assert.equal(theme.accentColor, null);
+  assert.equal(get(stock, 'InnerShirt'), color(assets.shirt, 'primary'));
+  assert.equal(get(stock, 'NeckWear'), 'NeckWear_Turtleneck_Tight3');
+  assert.equal(get(lone, 'NeckWear'), color(assets.neck, 'primary'));
+  assert.equal(get(arms, 'LeftWristWear'), color(assets.wrist, 'primary'));
+  assert.equal(get(arms, 'RightWristWear'), 'Unverified_Wrist');
+});
+
+test('the turtleneck follows the final shirt even when Off, when the accent misses, and when the main has no shared variant', () => {
+  for (const [settings, random, expected] of [
+    [{ enabled: false }, sequence(), 'black'],
+    [{ enabled: true, chance: 10 }, sequence(.2), 'black'],
+    [{ enabled: true, chance: 100, groups: ['undershirt'] }, sequence(0, .99, 0, 0), 'secondary'],
+  ]) {
+    const loadouts = [outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: assets.neck })];
+    recolor(settings, loadouts, 'black', random);
+    assert.equal(get(loadouts[0], 'InnerShirt'), color(assets.shirt, expected));
+    assert.equal(get(loadouts[0], 'NeckWear'), color(assets.neck, expected));
+  }
+  const loadouts = [outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: color(assets.shirt, 'primary'), NeckWear: 'NeckWear_Turtleneck_Tight3' })];
+  const theme = recolor({ enabled: false }, loadouts, 'black', sequence());
+  assert.equal(get(loadouts[0], 'InnerShirt'), color(assets.shirt, 'primary'));
+  assert.equal(get(loadouts[0], 'NeckWear'), 'NeckWear_Turtleneck_Tight3');
+  assert.equal(preview(theme, loadouts).note, undefined);
+});
+
+test('unchangeable pairs have a Preview reason and an accent removed later is omitted', () => {
+  const loadouts = [outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: 'GearNeckpad_TurtleSmooth2', InnerPants: assets.legs })];
+  const theme = recolor({ enabled: true, chance: 100 }, loadouts, 'black', sequence(0, 0, 0, 0));
+  assert.equal(get(loadouts[0], 'InnerShirt'), assets.shirt);
+  assert.equal(get(loadouts[0], 'NeckWear'), 'GearNeckpad_TurtleSmooth2');
+  assert.deepEqual(preview(theme, loadouts).groups, ['Leg base layer']);
+  loadouts[0].loadoutElements.pop();
+  const reviewed = preview(theme, loadouts);
+  assert.equal(reviewed.accentColor, null);
+  assert.deepEqual(reviewed.groups, []);
+  assert.match(reviewed.note, /verified shared cloth color/);
+  const [player] = groupPatcherPreviewRows([], [{ row: 11, player: 'Example Receiver', accessoryTheme: reviewed }]);
+  assert.equal(player.row, 11);
+  assert.deepEqual(player.changes, []);
+  assert.equal(player.accessoryTheme.note, reviewed.note);
+});
+
+const fixture = path.resolve('../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEPRESZN');
+const schemaPath = path.resolve('resources/engine-data/C27_486_6.gz');
+const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+test('native Patcher and Quickstart accent previews survive backed-up Apply and reopen', {
+  skip: !fs.existsSync(fixture) || !fs.existsSync(schemaPath), timeout: 180000,
+}, async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cfb-secondary-theme-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const sourceHash = hash(fixture);
+  const scope = { includedTeams: ['LSU'], protectOriginalEaPlayers: false,
+    secondaryAccessoryTheme: { enabled: true, chance: 100 } };
+  const tools = [
+    ['PATCHER', runEquipmentPatcher, { ...scope, usingUnlockedMod: true, unlockedRecolorFix: true, unlockedColorTheme: 'white' }],
+    ['QUICKSTART', runEquipmentQuickstart, { ...scope, unlocked: true }],
+  ];
+  for (const [name, run, options] of tools) {
+    const savePath = path.join(directory, 'DYNASTY-' + name);
+    fs.copyFileSync(fixture, savePath);
+    const context = {
+      savePath, schemaPath, reports: new ReportService(path.join(directory, name + '-reports')),
+      quickstartMemory: new QuickstartMemory(path.join(directory, name + '-memory.json')),
+    };
+    const original = await loadEquipmentTables(savePath, schemaPath);
+    const before = snapshotVisualRawData(original.visuals.records);
+    const review = await run({ ...context, mode: 'preview', options });
+    assert.equal(hash(savePath), sourceHash, name + ' Preview must be read-only');
+    const plan = takePlan(review.planId);
+    const themes = plan.previewRows.filter(row => row.accessoryTheme?.accentColor);
+    assert.ok(themes.length > 0, name + ' must show accents in Preview');
+    assert.ok(themes.every(row => row.accessoryTheme.groups.length >= 1 && row.accessoryTheme.groups.length <= 3));
+    const reviewed = new Map(plan.assignments.map(change => [change.row, change.newValue]));
+    assert.ok(reviewed.size > 0);
+    const result = await run({ ...context, mode: 'apply', options: { planId: review.planId } });
+    assert.equal(result.status, 'completed');
+    assert.equal(hash(result.backupPath), sourceHash);
+    const reopened = await loadEquipmentTables(savePath, schemaPath);
+    for (const [row, raw] of before) {
+      const actual = sf(reopened.visuals.records[row], 'RawData');
+      if (reviewed.has(row)) assert.deepEqual(JSON.parse(actual), JSON.parse(reviewed.get(row)));
+      else if (typeof raw === 'string') assert.equal(actual, raw, name + ' must preserve unreviewed row ' + row);
+      else assert.equal(typeof actual === 'string', false, name + ' must preserve empty row ' + row);
+    }
+    const csv = fs.readFileSync(result.reportPath, 'utf8');
+    assert.ok(themes.some(row => row.accessoryTheme.groups.some(group => csv.includes(group))), name + ' report must include reviewed groups');
+    t.diagnostic(name + ': ' + themes.length + ' reviewed accents across ' + reviewed.size + ' verified visual writes');
+    assert.equal(hash(fixture), sourceHash);
+  }
+});
