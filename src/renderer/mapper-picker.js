@@ -39,12 +39,13 @@ function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,st
 
 function mountMapperPicker(dialog,host,prepared,{title,description,slot,filter,state,includeHistorical,onChoose,onCancel}){
   const heading=dialog.querySelector('h2'),intro=dialog.querySelector('.configuration-description'),actions=dialog.querySelector('.configuration-footer-actions'),dirty=dialog.querySelector('[data-config-dirty]'),close=dialog.querySelector('.configuration-header [data-config-cancel]');
-  const old={title:heading.textContent,description:intro.textContent,dirty:dirty.textContent,close:close.textContent,label:close.getAttribute('aria-label')},saved=document.createDocumentFragment();
+  const old={title:heading.textContent,description:intro.textContent,dirty:dirty.textContent,close:close.textContent,label:close.getAttribute('aria-label'),back:close.hasAttribute('data-config-header-back')},saved=document.createDocumentFragment();
   while(actions.firstChild)saved.append(actions.firstChild);
-  heading.textContent=title;intro.textContent=description;dirty.textContent='Select an item to return to your rule.';close.textContent='Back';close.setAttribute('aria-label','Cancel item selection');
+  heading.textContent=title;intro.textContent=description;dirty.textContent='Select an item to return to your rule.';close.textContent='Back';close.setAttribute('aria-label','Back to equipment rule');
+  close.setAttribute('data-config-header-back','');
   actions.innerHTML='<button type="button" class="button secondary" data-map-back>Cancel Selection</button>';
   const cancel=event=>{event?.preventDefault();event?.stopImmediatePropagation();finish();onCancel();};
-  const finish=()=>{dialog.removeEventListener('cancel',cancel,true);close.removeEventListener('click',cancel,true);heading.textContent=old.title;intro.textContent=old.description;dirty.textContent=old.dirty;close.textContent=old.close;close.setAttribute('aria-label',old.label);actions.replaceChildren(saved);};
+  const finish=()=>{dialog.removeEventListener('cancel',cancel,true);close.removeEventListener('click',cancel,true);heading.textContent=old.title;intro.textContent=old.description;dirty.textContent=old.dirty;close.textContent=old.close;close.setAttribute('aria-label',old.label);close.toggleAttribute('data-config-header-back',old.back);actions.replaceChildren(saved);};
   dialog.addEventListener('cancel',cancel,true);close.addEventListener('click',cancel,true);actions.querySelector('[data-map-back]').onclick=cancel;
   mapperLibraryPanel(host,prepared,item=>{finish();onChoose(item);},{slot,filter,state,includeHistorical});host.querySelector('[data-map-search]').focus({preventScroll:true});
 }

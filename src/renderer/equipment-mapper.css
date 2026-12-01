@@ -194,7 +194,7 @@
 .mapper-frequency-field > div { display: grid; grid-template-columns: minmax(0,1fr) 78px; gap: 8px; align-items: center; }
 .mapper-frequency-field input { width: 100%; min-width: 0; accent-color: var(--action); }
 .mapper-options-section .mapper-distribution { min-height: var(--focused-control); }
-.mapper-rule-dialog .configuration-header [data-config-cancel] { width: 44px; font-size: 22px; padding-inline: 0; }
+.mapper-rule-dialog .configuration-header [data-config-cancel]:not([data-config-header-back]) { width: 44px; font-size: 22px; padding-inline: 0; }
 .mapper-rule-dialog [data-config-dirty]:empty, .mapper-rule-dialog .configuration-footer > div:has([data-config-error][hidden]):first-child { display: none; }
 @media(max-width:620px) {
   .mapper-rule-form .mapper-flow, .mapper-rule-form .mapper-options-section { grid-template-columns: minmax(0,1fr); }

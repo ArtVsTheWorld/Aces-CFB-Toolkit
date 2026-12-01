@@ -792,6 +792,12 @@
   flex-shrink: 1;
 }
 .experimental-ui .configuration-dialog .configuration-header>[data-config-cancel] { color:var(--focused-info); }
+.configuration-dialog .configuration-header > [data-config-header-back] {
+  flex: none;
+  min-inline-size: var(--focused-control);
+  padding-inline: 12px;
+  font-size: var(--reading-size, .85rem);
+}
 #focused-workspace :is(.button,select:not([multiple]),input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=hidden])),
 .focused-tutorial .button, .focused-help-actions :is(input,.button), .focused-tutorial-invite .button {
   min-height: var(--focused-control);
