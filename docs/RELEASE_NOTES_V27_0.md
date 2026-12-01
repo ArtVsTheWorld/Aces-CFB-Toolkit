@@ -3,7 +3,7 @@
 General
 - Redesigned the Toolkit around focused tool windows, compact settings, and clearer Preview and Apply actions
 - Tools is now the landing page. It shows the controlled team’s logo and Dynasty Hub background, with a default backdrop for teams without bundled art. Custom dynasty artwork still takes priority
-- Settings can use the active team’s primary color for buttons and highlights, with 25% more saturation. It starts on and falls back to your manual accent when the save has no team color
+- Settings can use the active team’s primary color for buttons and highlights, with up to 50% more saturation. The team hue stays vivid in light and dark mode. The option starts on and falls back to your manual accent when the save has no team color
 - Tools remember your last-used settings. Config Presets now groups Load and Save Preset with an overflow menu for import, export, and other actions
 - Reduced repeat save reads when switching tools. Preview and Apply still verify the current save
 - Help now opens a short interactive walkthrough that can be replayed at any time
