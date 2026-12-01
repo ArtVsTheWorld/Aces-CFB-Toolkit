@@ -12,7 +12,7 @@ import { configuredModItems, modCategoryChance, UNLOCKED_SPATS, defaultUnlockedE
 import {rollCompatibleItem,rollConfiguredItem} from './poolRoll.js';
 import {resolveModPoolRolls} from './modPoolArbitration.js';
 import { configuredCrossPositions, normalizeCrossDonorGroups } from './donorGroups.js';
-import { enforceRandomizerPositionRestrictions,isEquipmentLineman } from './positionRestrictions.js';
+import { enforceRandomizerPositionRestrictions,isEquipmentLineman,isWaistPlaycallBand } from './positionRestrictions.js';
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
 import {aceItem,ACE_PANTS_STRINGS,usesAceCatalog} from '../aceInventory.js';
@@ -570,7 +570,9 @@ function copySlots(targetElements, donorElements, allowedSlots = null, { preserv
   const donorHasWaistPlaycall = separateWaistPlaycalls && donorElements.some(stockPlaycall);
   const retiredSlots = new Set(donorElements.filter(element=>{
     const item=aceItem(element.itemAssetName);
+    const archivedHeadband = slotOf(element)==='HeadBand' && isWaistPlaycallBand(element.itemAssetName);
     return RETIRED_EQUIPMENT_ITEMS.has(element.itemAssetName)
+      || (archivedHeadband && !mods.usingEquipmentTruckMod)
       || (!separateWaistPlaycalls && !mods.usingEquipmentTruckMod && stockPlaycall(element))
       || !canCopyDonorAsset(element.itemAssetName,mods)
       || (element.itemAssetName===ACE_MID_LENGTH_CUTOFF&&!isMidLengthCutoffPosition(position))
