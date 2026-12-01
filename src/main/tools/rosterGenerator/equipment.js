@@ -14,7 +14,7 @@ export function makeRosterEquipmentGenerator(loaded){
   const rosterRows=buildRosterPlayerRows(loaded.players,loaded.teams,loaded.rosters),fcs=buildFcsTeamIndexes(loaded.teams.records),teamNames=buildTeamNames(loaded.teams.records),teamApparel=buildTeamApparel(loaded.teams.records),playerApparel=buildRosterPlayerApparel(loaded.players,loaded.teams,loaded.rosters);
   const preparedDonors=collectEquipmentDonors(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{rosterRows,fcsTeamIndexes:fcs,teamNames,teamApparel,playerApparel});
   return (players,seed,team)=>{
-    const gearSeed=(seed^0x47454152)>>>0,policy={...settings,patcher:{...settings.patcher,seed:gearSeed}};
+    const gearSeed=(seed^0x47454152)>>>0,policy={...settings,patcher:{...settings.patcher,clearCutoffTowels:false,seed:gearSeed}};
     const receivers=players.map((player,index)=>({...player.fields,index,isEmpty:false,Position:player.position,TeamIndex:team.teamIndex,CharacterVisuals:(0x20000+index).toString(2).padStart(32,'0')}));
     const visuals=players.map(player=>({isEmpty:false,RawData:player.rawData}));
     const result=patchFreshmanEquipment(receivers,visuals,1,{...settings.randomizer,...ROSTER_EQUIPMENT_OPTIONS,automaticWaistPlaycalls:false,deferAccessoryColors:true,teamNames,teamApparel:new Map([[team.teamIndex,team.branding]]),donorPlayerRecords:loaded.players.records,donorVisualRecords:loaded.visuals.records,donorVisualsTableId:loaded.visuals.header.tableId,donorTeamNames:teamNames,donorTeamApparel:teamApparel,preparedDonors,eligiblePlayer:()=>true,seed:gearSeed,apply:true});

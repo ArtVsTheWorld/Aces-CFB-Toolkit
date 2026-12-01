@@ -20,7 +20,7 @@ import { correctBearsPadsSleeves, removeHandwarmers } from "./targetedCorrection
 import { replaceUnlockedSocks } from "./unlockedSocks.js";
 import { buildUniformStylePlan, applyUniformStylePlan, LOWEST_JERSEYS } from "./unlockedUniforms.js";
 import { allowRareMidriffs, hasNoUndershirt, lowestJerseyFit } from "./lowestJerseyFit.js";
-import { isCutoffPants, uniformItem } from "./uniformCompatibility.js";
+import { deleteCutoffTowelEntries, isCutoffPants, uniformItem } from "./uniformCompatibility.js";
 import { mouthpieceProfile, normalizeMouthpiecePositions } from './mouthpieceSettings.js';
 
 export const APPROVED_SKILL_HELMETS = ["GearHelmet_Axiom", "GearHelmet_SchuttF7", "GearHelmet_SchuttF7Pro", "GearHelmet_Speed_Flex"];
@@ -576,7 +576,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const corrections = loadouts.flatMap(loadout => enforceArmSleeveCompatibility(loadout.loadoutElements, {
         usingUnlockedMod: options.usingUnlockedMod || unlockedMouthpieceFix || unlockedTattooFix || options.cutoffPantsFix || options.unlockedSocksFix,
         usingRawAccessoriesMod: options.usingRawAccessoriesMod === true,
-        usingAceEquipmentMod: options.usingAceEquipmentMod === true
+        usingAceEquipmentMod: options.usingAceEquipmentMod === true,
+        deferCutoffTowels: options.cutoffPantsFix || options.clearCutoffTowels
       }));
       if (corrections.length) {
         for (const player of players) sleeveCompatibilityPlayersChanged.add(player.row);
@@ -924,6 +925,15 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
         if (!correction) continue;
         changed=true;
         for(const player of players)helmetAccessoryChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
+      }
+    }
+    if (options.cutoffPantsFix || options.clearCutoffTowels) {
+      for (const [loadout, {loadoutElements}] of loadouts.entries()) {
+        const removals = deleteCutoffTowelEntries(loadoutElements);
+        if (removals.length) changed = true;
+        for (const player of players) for (const removal of removals) {
+          cutoffPantsChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {...removal,loadout}));
+        }
       }
     }
     helmetAfter.set(visualsRow, loadouts[0]?.loadoutElements.find(element => slotOf(element) === 'HeadWear')?.itemAssetName);

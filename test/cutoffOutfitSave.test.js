@@ -62,7 +62,7 @@ for (const ace of [false, true]) test('cutoff pants remove both knee braces thro
     for (const field of JSON.parse(actual).loadouts.filter(l => l.loadoutType === 'PlayerOnField')) {
       assert.equal(field.loadoutElements.find(e => e.slotType === 'OuterPants')?.itemAssetName, CUTOFF_PANTS);
       assert.equal(field.loadoutElements.find(e => e.slotType === 'InnerPants')?.itemAssetName ?? 'BottomBase_None', index === 2 ? 'GearLegsBase_LeftSleeve_White' : 'BottomBase_None');
-      assert.equal(field.loadoutElements.find(e => e.slotType === 'Towel')?.itemAssetName ?? 'Towel_None', ace?'Towel_South':'Towel_None');
+      assert.equal(field.loadoutElements.some(e => e.slotType === 'Towel'),false);
       for (const slot of KNEE_BRACE_SLOTS) assert.equal(field.loadoutElements.find(e => e.slotType === slot)?.itemAssetName ?? NO_KNEE_BRACE, NO_KNEE_BRACE);
     }
     const expectedChangedSlots = new Set(['OuterPants',...KNEE_BRACE_SLOTS,...(!ace?['OuterShirt','InnerShirt','Towel']:[])]);

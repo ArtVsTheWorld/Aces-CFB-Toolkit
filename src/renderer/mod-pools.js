@@ -47,6 +47,7 @@ function openModPoolEditor(origin, prepared) {
   const render = () => {
     categoryControl.value = active; chance.value = draft[active].chance;
     body.querySelector("[data-pool-help]").dataset.modelHelp = active === "facepaint" ? (origin==='ace' ? "Adds a chance to use an Ace design. Starts at 0%." : "CFB 27, Unlocked and RAW use the same roll for face paint. On a hit, the tool picks from the enabled designs that passed the roll. A miss keeps the donor’s face paint.")
+      : active === "neckwear" && origin === 'ace' ? "Diamond chains and Cuban links require 85 overall or higher."
       : active === "neckwear" && origin !== 'ace' ? "CFB 27, Unlocked and RAW use the same roll for turtlenecks. On a hit, the tool picks a compatible turtleneck from the pools that passed. Necklaces use a separate roll."
       : active === 'undershirts' && origin === 'vanilla' ? 'Sleeveless Compression Undershirts only fit Rolled Jersey and Rolled Jersey Low.'
       : active === 'undershirts' && origin === 'ace' ? 'Ace Base Layers fit any jersey, including Ultra Tight Sleeves and both Rolled Lowest styles.'
@@ -56,6 +57,7 @@ function openModPoolEditor(origin, prepared) {
         : "Adds only to quarterbacks. This mod’s bands use a separate slot from handwarmers.")
       : active === "handwarmers" ? "Disabled by default. Select the logo handwarmer and set a chance above 0% to allow it. This does not replace a waist playcall band."
       : active === "gloves" ? "QBs use donor gloves only and keep at most one. OL, DT, K and P do not receive pool gloves. Taped hands can roll for OL and DT. Other positions use selected styles that match their team’s brand."
+      : active === "wristGear" && origin === 'ace' ? "Gold and iced-out watches require 85 overall or higher. Wrist gear also needs room alongside the player’s sleeves."
       : active === "wristGear" ? "Adds selected wrist gear only when the sleeves leave room. Large glove tape is used only for DL, OL, LB, TE and FB. Existing donor gear can still be copied."
       : active === "towels" ? (origin==='ace' ? "Black towels start at 0%. Players can still get compatible towels from donors." : origin==='unlocked' ? "String Towels roll only for WR, CB and safeties. The default chance is 1%. Existing donor towels follow the normal donor rules." : "Adds one of the selected towel positions. The default chance is 1%. Existing donor towels follow your normal donor settings.")
       : active === "tattoos" ? "Share of each team’s eligible players to have tattoos. Existing tattoos count toward that share. Choose which Ace arm and leg designs can be added alongside the standard arm designs."

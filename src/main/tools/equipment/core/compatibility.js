@@ -74,7 +74,7 @@ function clearArmAccessories(elements, side, source, corrections, blocked) {
   corrections.push({ kind: "arm", side, sleeve: source, oldWrist: wrist ?? "Missing", oldElbow: elbow ?? "Missing" });
 }
 
-export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = false, usingRawAccessoriesMod = false, usingAceEquipmentMod = false } = {}) {
+export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = false, usingRawAccessoriesMod = false, usingAceEquipmentMod = false, deferCutoffTowels = false } = {}) {
   const corrections = enforceRelaxedTeeCompatibility(elements, {usingAceEquipmentMod});
   corrections.push(...repairStockSleeveless(elements,{usingAceEquipmentMod}));
   const undershirt = elements.find(element => slotOf(element) === "InnerShirt")?.itemAssetName;
@@ -99,7 +99,7 @@ export function enforceEquipmentCompatibility(elements, { usingUnlockedMod = fal
     }
   }
   corrections.push(...enforceMouthpieceCompatibility(elements, { usingUnlockedMod }));
-  if (!usingAceEquipmentMod) corrections.push(...enforceCutoffPantsCompatibility(elements));
+  if (!usingAceEquipmentMod) corrections.push(...enforceCutoffPantsCompatibility(elements, deferCutoffTowels));
   corrections.push(...removeCutoffKneeBraces(elements));
   return corrections;
 }

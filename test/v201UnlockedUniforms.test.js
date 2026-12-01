@@ -172,7 +172,7 @@ test("cutoff-only keeps an existing bare outfit with Ace and requires a covered 
     assert.equal(get(visuals[0],'OuterPants'),CUTOFF_PANTS);
     assert.equal(get(visuals[0],'OuterShirt'),ace?plain:'Gear_JerseyStyle_RolledLow');
     assert.equal(hasNoUndershirt(get(visuals[0],'InnerShirt')),ace);
-    assert.equal(get(visuals[0],'Towel'),ace?'Towel2_South':'Towel_None');
+    assert.equal(get(visuals[0],'Towel'),undefined);
     for(const slot of ['LeftKneeBrace','RightKneeBrace'])assert.equal(get(visuals[0],slot),'GearKneeBrace_None');
   }
 });

@@ -8,6 +8,8 @@ import {isOriginalEaPlayer,originalEaProtectionAudit} from '../../services/origi
 import {quickstartPlayerKey,equipmentDynastyId} from '../../services/quickstartMemory.js';
 import {saveFingerprint,takePlan} from '../jersey/planStore.js';
 import {normalizeEquipmentOptions} from '../equipment/runner.js';
+import {DEFAULT_CUTOFF_PANTS_CAPS} from '../equipment/core/unlockedUniforms.js';
+import {quickstartCutoffAudit} from './cutoffAudit.js';
 import {collectEquipmentDonors,patchFreshmanEquipment,randomizerLowestEntries,mulberry32} from '../equipment/core/patcher.js';
 import {applyGlobalEquipmentFixes,omitUnwornLowestCoverage} from '../equipment/core/globalFixes.js';
 import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan} from '../equipment/shared.js';
@@ -48,6 +50,9 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads']
 });
 const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
+const AEA_CUTOFF_CAPS = Object.freeze({
+  ...DEFAULT_CUTOFF_PANTS_CAPS, CB:60, FS:60, SS:60, WR:60, HB:35, LB:35, QB:25, TE:25, FB:25
+});
 let quickstartCatalog;
 function quickstartPoolCatalog(options) {
   if (!options && quickstartCatalog) return quickstartCatalog;
@@ -74,6 +79,12 @@ export function quickstartSettings(input){
   const mods=quickstartOptions(input);
   const randomizer={...normalizeEquipmentOptions({installedSources:input?.installedSources,top:30,classes:[],redshirtGroup:'all',protectOriginalEaPlayers:mods.protectOriginalEaPlayers,noDripProfile:true,usingUnlockedMod:mods.unlocked,usingAceEquipmentMod:mods.ace,usingRawAccessoriesMod:mods.raw,usingEquipmentTruckMod:mods.gameday,usingSpecterMod:mods.specter,modPools:quickstartPoolOverrides(input?.poolOverrides,mods)},true),quickstartFinishesGear:true,donorOnlyPositions:['K','P'],allowDonorOnlyNoDrip:true,donorOnlyGlovesPositions:['QB']};
   const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,unlockedTattooCap:30,fillFrequencies:{tattoos:true,cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,secondaryAccessoryTheme:SecondaryAccessoryTheme.normalize(input?.secondaryAccessoryTheme,true),unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
+  if (mods.ace) {
+    patcher.cutoffPantsCaps = {...AEA_CUTOFF_CAPS};
+    patcher.cutoffMidLengthPercent = 90;
+  }
+  patcher.clearCutoffTowels = true;
+  patcher.pairArmSleeves = true;
   const explicitRecolorItems = new Set();
   if (input?.poolOverrides) {
     const defaults = modPoolDefinitions(randomizer);
@@ -174,7 +185,7 @@ async function preview(context){
   const {teamNames,teamApparel,playerApparel,fcs,preparedDonors}=s,before=snapshotVisualRawData(loaded.visuals.records);
   // Donor outfits stay frozen and selected donors never become recipients.
   const recordRows=new Map(loaded.players.records.map((record,row)=>[record,row]));
-  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
+  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
   const processed=new Set(randomized.changes.map(change=>change.target.row));
   let {fixes,qbGlovePopulation}=finishQuickstartEquipment({players:loaded.players.records,visuals:loaded.visuals.records,visualsTableId:loaded.visuals.header.tableId,settings:{...settings,patcher:{...settings.patcher,deferLowestMidriff:true}},changes:randomized.changes,seed,rosterRows:s.roster,processedRows:processed,teamNames,recolorTeamNames:buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters),fcsTeamIndexes:fcs,donorRows:s.donorRows,dynastyId:s.snapshot.dynastyId,originalVisuals:before,runCorrections:action=>progressRange(55,82,action)});
   const limitHanging=()=>limitQuickstartHangingMouthpieces({players:loaded.players.records,visuals:loaded.visuals.records,
@@ -200,6 +211,12 @@ async function preview(context){
   for(const row of [...processed])if(!acceptedPlayers.has(row))processed.delete(row);
   const assignments=[],rows=[],donorAudits=new Map();
   const accessoryThemes = new Map(fixes.accessoryThemeChanges.map(change => [change.row, change.theme]));
+  const cutoffTowels = new Map();
+  for (const removal of fixes.cutoffPantsChanges) {
+    if (removal.kind !== 'cutoff-towel' || /(?:^|_)None$/i.test(removal.oldItem) || removal.oldItem === 'Not Equipped') continue;
+    if (!cutoffTowels.has(removal.row)) cutoffTowels.set(removal.row, []);
+    cutoffTowels.get(removal.row).push(removal);
+  }
   const displayContext=equipmentModContext(settings.randomizer.installedSources??settings.mods);
   const displayBrands=items=>(items??[]).map(item=>({...item,oldItem:equipmentDisplayValue(item.oldItem,displayContext),newItem:equipmentDisplayValue(item.newItem,displayContext)}));
   for(const change of randomized.changes){
@@ -209,9 +226,21 @@ async function preview(context){
     for(const key of QUICKSTART_POOL_CHANGE_KEYS)change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext,theme?.edits);
     const accessoryTheme = accessoryThemePreview(theme, newRaw);
     const {newRawData,noDrip,noDripChanges,...audit}=change;
-    donorAudits.set(change.target.row, accessoryTheme ? { ...audit, accessoryTheme } : audit);
+    const towelRemovals = cutoffTowels.get(change.target.row) ?? [];
+    donorAudits.set(change.target.row, {...audit, ...(accessoryTheme ? {accessoryTheme} : {}),
+      ...(towelRemovals.length ? {cutoffTowelRemovals:towelRemovals} : {})});
+    const previewChanges = equipmentPreviewChanges(oldRaw,newRaw,displayContext);
+    for (const removal of towelRemovals) {
+      const name = equipmentDisplayValue(removal.oldItem,displayContext);
+      if (!previewChanges.some(edit => edit.type === 'Towel' && edit.currentValue === name && edit.proposedValue === 'Not Equipped')) {
+        const type = 'Towel left off cutoff outfit';
+        if (!previewChanges.some(edit => edit.type === type && edit.currentValue === name)) {
+          previewChanges.push({type,currentValue:name,proposedValue:'Not Equipped'});
+        }
+      }
+    }
     if(newRaw!==oldRaw)assignments.push({table:'visuals',row:change.visualsRow,field:'RawData',oldValue:oldRaw,newValue:newRaw});
-    rows.push({row:change.target.row,team:change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,...(accessoryTheme ? {accessoryTheme} : {}),currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:equipmentPreviewChanges(oldRaw,newRaw,displayContext),visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
+    rows.push({row:change.target.row,team:change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,...(accessoryTheme ? {accessoryTheme} : {}),currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:previewChanges,visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
   }
   rows.sort((a,b)=>a.team.localeCompare(b.team)||a.player.localeCompare(b.player)||a.row-b.row);
   sortVisualAssignments(assignments,storage.assignments);
@@ -229,9 +258,11 @@ async function preview(context){
   details.changedPlayers=changedPlayers;
   details.unchangedPlayers=rows.length-changedPlayers;
   details.hangingMouthpiecePopulation=hangingMouthpiecePopulation;
+  details.cutoffPopulation=quickstartCutoffAudit(loaded.players.records,loaded.visuals.records,
+    loaded.visuals.header.tableId,s.recipients,before,settings.patcher);
   if(loaded.userProtection.playerRows.size){details.rtgProtection=equipmentUserProtectionAudit(loaded);warnings.push("Your RTG player is protected and will not be changed.");}
   const {noDripProfile,noDripPercentages,allowDonorOnlyNoDrip,...reportedRandomizerSettings}=settings.randomizer;
-  const report={prefix:'equipment-quickstart-report',headings:['Team','Player','Position','ClassYear','RedshirtStatus','Overall','PlayerRow','CharacterVisualsRow','ChangedSlotsAndMetadata','BeforeRawData','AfterRawData','DonorAuditJSON','Seed','QuickstartOptionsJSON','RandomizerOptionsJSON','PatcherOptionsJSON','PopulationCapsAuditJSON','TrackingAuditJSON','SkippedPlayers'],rows:rows.map((row,i)=>[row.team,row.player,row.position,row.classYear,row.redshirtStatus,row.overall,row.row,row.visualRow,summarizeVisualChanges(row.oldRaw,row.newRaw),row.oldRaw,row.newRaw,JSON.stringify(donorAudits.get(row.row)),seed,i===0?JSON.stringify(settings.mods):'',i===0?JSON.stringify(reportedRandomizerSettings):'',i===0?JSON.stringify(settings.patcher):'',i===0?JSON.stringify({equipment:fixes.populationSafeguards,tattoos:fixes.unlockedTattooPopulation,qbGloves:qbGlovePopulation,hangingMouthpieces:hangingMouthpiecePopulation}):'',i===0?JSON.stringify({scope:'dynasty',leagueId:s.snapshot.dynastyId,playerIdentityVersion:2,alreadyRemembered:s.remembered,newPlayers:s.pending.size,playersToRemember:keys.length}):'',i===0?skippedCount:''])};
+  const report={prefix:'equipment-quickstart-report',headings:['Team','Player','Position','ClassYear','RedshirtStatus','Overall','PlayerRow','CharacterVisualsRow','ChangedSlotsAndMetadata','BeforeRawData','AfterRawData','DonorAuditJSON','Seed','QuickstartOptionsJSON','RandomizerOptionsJSON','PatcherOptionsJSON','PopulationCapsAuditJSON','TrackingAuditJSON','SkippedPlayers'],rows:rows.map((row,i)=>[row.team,row.player,row.position,row.classYear,row.redshirtStatus,row.overall,row.row,row.visualRow,summarizeVisualChanges(row.oldRaw,row.newRaw),row.oldRaw,row.newRaw,JSON.stringify(donorAudits.get(row.row)),seed,i===0?JSON.stringify(settings.mods):'',i===0?JSON.stringify(reportedRandomizerSettings):'',i===0?JSON.stringify(settings.patcher):'',i===0?JSON.stringify({equipment:fixes.populationSafeguards,tattoos:fixes.unlockedTattooPopulation,qbGloves:qbGlovePopulation,hangingMouthpieces:hangingMouthpiecePopulation,cutoffPants:details.cutoffPopulation}):'',i===0?JSON.stringify({scope:'dynasty',leagueId:s.snapshot.dynastyId,playerIdentityVersion:2,alreadyRemembered:s.remembered,newPlayers:s.pending.size,playersToRemember:keys.length}):'',i===0?skippedCount:''])};
   const result={status:'preview',mode:'preview',resultKind:QUICKSTART_ID,savePath:loaded.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:QUICKSTART_ID,toolName:QUICKSTART_NAME}),summary:[{label:'Players with changes',value:changedPlayers},{label:'Matches in selected scope',value:s.recipients.size},{label:'Eligible new players',value:s.pending.size},{label:'Processed with no change',value:details.unchangedPlayers},{label:'Already equipped',value:s.remembered},{label:'Original EA players protected',value:s.protectedPlayers},{label:'Players skipped',value:skippedCount}],historySummary:[{label:'Players equipped',value:rows.length}],details};
   const planId=cacheEquipmentPlan({dnaRecipients:[...processed].map(String),toolId:QUICKSTART_ID,toolName:QUICKSTART_NAME,savePath:loaded.savePath,assignments,previewRows,report,result,needsVisuals:true,quickstartTracking:{...s.snapshot,keys}});
   return {...result,planId};

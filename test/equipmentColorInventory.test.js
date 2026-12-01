@@ -82,9 +82,11 @@ test("Raw and Unlocked pool membership stays separate and unclassified masks are
 
 test("every added arm and leg style is reachable, baggy sleeves remain paired, and Raw caps use only GuardianCap", () => {
   const arms = new Set(), legs = new Set(), caps = new Set();
+  const armSleeveChoices = modPoolDefinitions().unlocked.find(category => category.id === 'armSleeves').items.map(item => item.itemName);
   for (let seed = 0; seed < 500; seed++) {
     const unlocked = [field([])];
-    applyUnlockedRandomizerEquipment(unlocked, { position: "WR", branding: "Nike" }, mulberry32(seed), 1);
+    applyUnlockedRandomizerEquipment(unlocked, { position: "WR", branding: "Nike" }, mulberry32(seed), 1, undefined,
+      {armSleeves:{chance:100,items:armSleeveChoices}});
     const vanilla=[field([])];applyUnlockedRandomizerEquipment(vanilla,{position:'WR',branding:'Nike'},mulberry32(seed),1,undefined,undefined,true,{},'vanilla');
     for(const e of vanilla[0].loadoutElements.filter(e=>/ArmWear/.test(e.slotType)))arms.add(e.itemAssetName);
     const elements = unlocked[0].loadoutElements, left = elements.find(item => item.slotType === "LeftArmWear"), right = elements.find(item => item.slotType === "RightArmWear");

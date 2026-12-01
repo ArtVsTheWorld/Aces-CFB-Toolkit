@@ -18,6 +18,7 @@ export const defaultUnlockedElbowItem=item=>!/^GearBicepBand_|^ElbowGear_(?:elbo
 // manifest alone is never permission to generate an unknown asset or slot.
 let cachedDefinitions;
 let qaDefinitions;
+const elbowSleeve = /^GearArmSleeve_Elbow_armTape_normal_/i;
 const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
 export function modPoolDefinitions(options) {
   if (usesAceCatalog(options)) {
@@ -44,7 +45,9 @@ export function modPoolDefinitions(options) {
     unlocked: [
       category("undershirts", "Irish Jamo Sleeves", UNLOCKED_POOLS.undershirts, { defaultChance: 0 }),
       category("wristTape", "Taped Wrist with Cross", UNLOCKED_POOLS.wristTape, {defaultChance:3}),
-      category("armSleeves", "Arm Sleeves", UNLOCKED_POOLS.armSleeves),
+      category("armSleeves", "Arm Sleeves", UNLOCKED_POOLS.armSleeves, {
+        defaultItems: UNLOCKED_POOLS.armSleeves.filter(item => !elbowSleeve.test(item.itemName)).map(item => item.itemName)
+      }),
       category("elbowGear", "Elbow Gear & Bands", [...UNLOCKED_POOLS.elbowSweatbands, ...UNLOCKED_POOLS.bicepBands, ...UNLOCKED_POOLS.elbowPadsAndBraces, ...UNLOCKED_POOLS.shoulderStabilizers], {defaultItems:[...UNLOCKED_POOLS.elbowSweatbands, ...UNLOCKED_POOLS.elbowPadsAndBraces, ...UNLOCKED_POOLS.shoulderStabilizers].filter(item=>canGenerateItem(item)&&defaultUnlockedElbowItem(item)).map(item=>item.itemName)}),
       category("cleats", "Additional Cleats", EQUIPMENT_ITEMS.filter(item => item.category === "Cleats" && item.itemName.startsWith("Gear"))),
       category("gloves", "Additional Gloves", gloves, { defaultItems: gloves.filter(item => !teamGloveBrands.has(itemBrand(item)) || /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName)).map(item => item.itemName) }),
@@ -86,7 +89,7 @@ export function modPoolDefinitions(options) {
       return {...item, displayName:name, replacedByUnlocked:Boolean(POOL_OWNERSHIP.replacements[item.itemName])};
     });
     if(stockItems.length) vanilla.push({...entry, label: ({cleats:'Cleats',gloves:'Gloves',mouthpieces:'Colored Hanging Mouthpieces',undershirts:'Undershirts'})[entry.id] ?? entry.label, items:stockItems, defaultItems:legacyDefaultItems.filter(id=>isVanillaPoolItem(id))});
-    return {...entry, items:entry.items.filter(item=>POOL_OWNERSHIP.unlockedItems[item.itemName]).map(item=>({...item,displayName:POOL_OWNERSHIP.unlockedItems[item.itemName].displayName})), defaultItems:(entry.defaultItems??entry.items.map(item=>item.itemName)).filter(id=>POOL_OWNERSHIP.unlockedItems[id]), legacyDefaultItems, previousVanillaDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.vanilla??[], previousUnlockedDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.unlocked??[]};
+    return {...entry, items:entry.items.filter(item=>POOL_OWNERSHIP.unlockedItems[item.itemName]).map(item=>({...item,displayName:POOL_OWNERSHIP.unlockedItems[item.itemName].displayName})), defaultItems:(entry.defaultItems??entry.items.map(item=>item.itemName)).filter(id=>POOL_OWNERSHIP.unlockedItems[id]), legacyDefaultItems, previousVanillaDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.vanilla??[], previousUnlockedDefaultItems:(POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.unlocked??[]).filter(id=>entry.id!=='armSleeves'||!elbowSleeve.test(id))};
   });
   definitions.unlocked.push(category("lowestJerseys", "Lowest Rolled Jerseys",
     STANDARD_LOWEST_JERSEYS.map(asset=>equipmentItem(asset,{usingUnlockedMod:true})), {defaultChance:32}));

@@ -1,6 +1,6 @@
 import { POSITION_GROUPS, positionGroup } from "../../../../shared/positionGroups.js";
 import { selectFrequencyCandidates, shuffledFrequencyCandidates } from './frequency.js';
-import { ABOVE_KNEE_PANTS, CUTOFF_PANTS, ACE_MID_LENGTH_CUTOFF, isCutoffPants, isMidLengthCutoffPosition, STANDARD_PANTS, LOWER_JERSEY_REPLACEMENTS, CUTOFF_JERSEYS, cutoffPantsConflict, uniformItem, removeCutoffTowels, removeCutoffKneeBraces, stockSleevelessConflict } from "./uniformCompatibility.js";
+import { ABOVE_KNEE_PANTS, CUTOFF_PANTS, ACE_MID_LENGTH_CUTOFF, isCutoffPants, isMidLengthCutoffPosition, STANDARD_PANTS, LOWER_JERSEY_REPLACEMENTS, CUTOFF_JERSEYS, cutoffPantsConflict, uniformItem, removeCutoffKneeBraces, stockSleevelessConflict } from "./uniformCompatibility.js";
 import { relaxedTeeJerseyConflict, RELAXED_TEE_REPLACEMENTS } from "./compatibility.js";
 import {LOWEST_JERSEYS, LOWEST_UNTUCKED, hasNoUndershirt, isSleevelessHoodie, lowestJerseyFit, putLowestUndershirt} from './lowestJerseyFit.js';
 export { LOWEST_JERSEYS } from './lowestJerseyFit.js';
@@ -146,7 +146,6 @@ export function applyUniformStylePlan(loadouts, originalPantsStyles, visualsRow,
   const changes = [];
   const restrictFit = !options.usingAceEquipmentMod;
   loadouts.forEach((outfit, index) => {
-    if (restrictFit && options.cutoffPantsFix) changes.push(...removeCutoffTowels(outfit.loadoutElements).map(change => ({...change,type:'cutoff-outfit'})));
     const elements = outfit.loadoutElements;
     const outer = elements.find(element => element.slotType === 'OuterShirt');
     const oldJersey = outer?.itemAssetName;
@@ -180,7 +179,6 @@ export function applyUniformStylePlan(loadouts, originalPantsStyles, visualsRow,
     element.itemAssetName = newItem;
     changes.push({ type: "cutoff", slot: "OuterPants", oldItem, newItem, originalItem: original });
     changes.push(...removeCutoffKneeBraces(outfit.loadoutElements).map(change => ({...change,type:'cutoff-outfit'})));
-    if (restrictFit) changes.push(...removeCutoffTowels(outfit.loadoutElements).map(change => ({...change,type:'cutoff-outfit'})));
   });
   return changes;
 }

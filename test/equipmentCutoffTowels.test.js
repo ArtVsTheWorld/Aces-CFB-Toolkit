@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {equipmentItemsFor,equipmentItem} from '../src/main/tools/equipment/catalog.js';
 import {enforceEquipmentCompatibility} from '../src/main/tools/equipment/core/compatibility.js';
-import {CUTOFF_PANTS} from '../src/main/tools/equipment/core/uniformCompatibility.js';
+import {ACE_MID_LENGTH_CUTOFF,CUTOFF_PANTS} from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import {canGenerateEquipment,createGeneratedEquipmentState} from '../src/main/tools/equipment/core/generatedCompatibility.js';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 import {normalizeEquipmentOptions} from '../src/main/tools/equipment/runner.js';
@@ -32,15 +32,18 @@ function patch(pants,towel,extra={}){
  const options=normalizeEquipmentOptions({...ace,protectOriginalEaPlayers:false,cutoffPantsFix:true,cutoffPantsCaps:{WR:100},cutoffMidLengthPercent:0,fillFrequencies:{cutoffPants:true},sleeveCompatibilityFix:false,...extra},false);
  const result=applyGlobalEquipmentFixes(players,visuals,10,{...options,...(extra.eligiblePlayer?{eligiblePlayer:extra.eligiblePlayer}:{})});return {before:raw,after:JSON.parse(visuals[0].RawData),result};
 }
-test('cutoff conversion keeps towels and their metadata in every field outfit',()=>{
+test('cutoff conversion deletes the towel entry from every field outfit',()=>{
  for(const towel of activeTowels){const p=patch('GearPants_AboveKnee',towel.itemName);assert.equal(p.result.uniformPopulation[0].cutoffSelected,1);
-  for(const [index,outfit] of p.after.loadouts.entries())if(outfit.loadoutType==='PlayerOnField'){assert.equal(at(outfit.loadoutElements,'OuterPants'),CUTOFF_PANTS);assert.deepEqual(outfit.loadoutElements.find(e=>e.slotType==='Towel'),p.before.loadouts[index].loadoutElements.find(e=>e.slotType==='Towel'));}
+  for(const outfit of p.after.loadouts)if(outfit.loadoutType==='PlayerOnField'){assert.equal(at(outfit.loadoutElements,'OuterPants'),CUTOFF_PANTS);assert.equal(at(outfit.loadoutElements,'Towel'),undefined);}
   assert.equal(p.after.unknown,'keep');assert.deepEqual(p.after.loadouts[0],p.before.loadouts[0]);
-  assert.ok(p.result.cutoffPantsChanges.every(c=>c.slot==='OuterPants'));
+  assert.equal(p.result.cutoffPantsChanges.filter(c=>c.kind==='cutoff-towel'&&c.oldItem===towel.itemName).length,2);
  }
 });
-test('existing cutoff outfits and skipped conversions keep their towels',()=>{
- const existing=patch(CUTOFF_PANTS,'Towel2_South');assert.equal(existing.result.cutoffPantsChanges.length,0);assert.deepEqual(existing.after,existing.before);
+test('both existing cuts lose towels and skipped conversions keep them',()=>{
+ for(const style of [CUTOFF_PANTS,ACE_MID_LENGTH_CUTOFF]){
+  const existing=patch(style,'Towel2_South');assert.equal(existing.result.cutoffPantsChanges.filter(c=>c.kind==='cutoff-towel').length,2);
+  for(const outfit of existing.after.loadouts.slice(1)){assert.equal(at(outfit.loadoutElements,'OuterPants'),style);assert.equal(at(outfit.loadoutElements,'Towel'),undefined);}
+ }
  const skipped=patch('GearPants_AboveKnee','Towel_South',{eligiblePlayer:()=>false});assert.deepEqual(skipped.after,skipped.before);
  const zero=patch('GearPants_AboveKnee','Towel_South',{cutoffPantsCaps:{WR:0}});assert.equal(at(zero.after.loadouts[1].loadoutElements,'Towel'),'Towel_South');
  const standard=patch('GearPants_Standard','Towel_South');assert.equal(at(standard.after.loadouts[1].loadoutElements,'Towel'),'Towel_South');
@@ -83,5 +86,5 @@ test('Mapper can assign cutoff pants and a towel in either order without conflic
  assert.equal(at(reviewedGear,'OuterPants'),CUTOFF_PANTS);
  assert.equal(at(reviewedGear,'Towel'),'Towel_None');
  const cleaned=patch(CUTOFF_PANTS,'Towel_South',{usingAceEquipmentMod:false});
- assert.equal(at(cleaned.after.loadouts[1].loadoutElements,'Towel'),'Towel_None');
+ assert.equal(at(cleaned.after.loadouts[1].loadoutElements,'Towel'),undefined);
 });

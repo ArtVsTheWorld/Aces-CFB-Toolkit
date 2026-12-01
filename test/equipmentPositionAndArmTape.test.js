@@ -130,8 +130,9 @@ test("every RAW turtleneck, necklace, skullcap, and backplate is reachable in it
   const seen = new Set();
   for (const turtlenecks of [false, true]) for (let seed = 0; seed < 100; seed++) {
     const a = structuredClone(original), b = structuredClone(original);
-    const changes = applyRawRandomizerEquipment(a, mulberry32(seed), 1, undefined, "", {neckwear:{chance:turtlenecks?100:0},necklaces:{chance:turtlenecks?0:100},facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}});
-    assert.deepEqual(applyRawRandomizerEquipment(b, mulberry32(seed), 1, undefined, "", {neckwear:{chance:turtlenecks?100:0},necklaces:{chance:turtlenecks?0:100},facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}}), changes); assert.deepEqual(a, b);
+    const options = {neckwear:{chance:turtlenecks?100:0},necklaces:{chance:turtlenecks?0:100},facepaint:{chance:0,items:[]},towels:{chance:0,items:[]}};
+    const changes = applyRawRandomizerEquipment(a, mulberry32(seed), 1, undefined, "", options, {recipientOverall:85});
+    assert.deepEqual(applyRawRandomizerEquipment(b, mulberry32(seed), 1, undefined, "", options, {recipientOverall:85}), changes); assert.deepEqual(a, b);
     assert.equal(changes.length, 3, "neck slots keep their fit safeguards alongside skullcaps and jacket-free backplates"); changes.forEach(change => seen.add(change.newItem));
     const items = changes.map(change => equipmentItem(change.newItem));
     const changedSlots = new Set(items.flatMap(item => item.slots));

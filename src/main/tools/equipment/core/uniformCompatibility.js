@@ -69,6 +69,17 @@ export function removeCutoffTowels(elements) {
     return {kind:'cutoff-towel',slot:'Towel',oldItem,newItem:'Towel_None',reason:CUTOFF_TOWEL_CONFLICT};
   });
 }
+export function deleteCutoffTowelEntries(elements) {
+  if (!isCutoffPants(uniformItem(elements, 'OuterPants'))) return [];
+  const changes = [];
+  for (let index = elements.length - 1; index >= 0; index--) {
+    const element = elements[index];
+    if (element.slotType !== 'Towel') continue;
+    elements.splice(index, 1);
+    changes.push({kind:'cutoff-towel',type:'cutoff-outfit',slot:'Towel',oldItem:element.itemAssetName ?? 'Not Equipped',newItem:'Not Equipped',reason:CUTOFF_TOWEL_CONFLICT});
+  }
+  return changes;
+}
 export function cutoffPantsConflict(elements, {allowTowels=false}={}) {
   const shirt = uniformItem(elements, "InnerShirt");
   if (hasNoUndershirt(shirt)) return "Cutoff pants require an undershirt";
@@ -77,11 +88,11 @@ export function cutoffPantsConflict(elements, {allowTowels=false}={}) {
   if(!allowTowels && elements.some(activeTowel)) return CUTOFF_TOWEL_CONFLICT;
   return null;
 }
-export function enforceCutoffPantsCompatibility(elements) {
+export function enforceCutoffPantsCompatibility(elements, deferTowels = false) {
   const pants = elements.find(element => element.slotType === "OuterPants");
   if(!isCutoffPants(pants?.itemAssetName))return [];
   const reason = cutoffPantsConflict(elements, {allowTowels:true});
-  if (!reason) return removeCutoffTowels(elements);
+  if (!reason) return deferTowels ? [] : removeCutoffTowels(elements);
   const oldItem = pants.itemAssetName;
   pants.itemAssetName = ABOVE_KNEE_PANTS;
   return [{ kind: "cutoff-pants", slot: "OuterPants", oldItem, newItem: ABOVE_KNEE_PANTS, reason }];

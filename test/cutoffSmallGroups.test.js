@@ -81,6 +81,6 @@ test('Quickstart specialists bypass cutoff outfit fit only with Ace selected',()
   assert.equal(get('OuterPants'),CUTOFF_PANTS);
   assert.equal(get('OuterShirt'),ace?'Gear_JerseyStyle_SleeveTight':'Gear_JerseyStyle_RolledLow');
   assert.equal(get('InnerShirt'),ace?'Undershirt_None':'Gear_Undershirt_CompressionTCrewSleeveless');
-  assert.equal(get('Towel'),ace?'Towel_South':'Towel_None');
+  assert.equal(get('Towel'),undefined);
  }
 });
