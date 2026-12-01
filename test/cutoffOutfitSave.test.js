@@ -9,7 +9,7 @@ import { parseCsv } from '../src/main/services/reportAudit.js';
 import { runEquipmentPatcher } from '../src/main/tools/equipment/runner.js';
 import { loadEquipmentTables, buildRosterPlayerRows, snapshotVisualRawData } from '../src/main/tools/equipment/shared.js';
 import { sf, parseRef } from '../src/main/tools/equipment/openSave.js';
-import { CUTOFF_PANTS, KNEE_BRACE_SLOTS, NO_KNEE_BRACE } from '../src/main/tools/equipment/core/uniformCompatibility.js';
+import { ACE_MID_LENGTH_CUTOFF, CUTOFF_PANTS, KNEE_BRACE_SLOTS, NO_KNEE_BRACE } from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import { takePlan } from '../src/main/tools/jersey/planStore.js';
 
 test('default Patcher cutoff frequency produces a small-roster Preview and applies exactly',{timeout:120000},async t=>{
@@ -50,7 +50,7 @@ for (const ace of [false, true]) test('cutoff pants remove both knee braces thro
   }
   assert.equal(targets.length, 3); await seed.franchise.save(); const original = hash(savePath), before = await loadEquipmentTables(savePath, schemaPath), oldRaw = snapshotVisualRawData(before.visuals.records);
   const team = seed.teams.records.find(team => !team.isEmpty && sf(team, 'TeamIndex') === teamIndex); assert.ok(team);
-  const preview = await runEquipmentPatcher({ savePath, schemaPath, reports, mode: 'preview', options: { includedTeams: [sf(team, 'DisplayName')], positions: ['WR'], protectOriginalEaPlayers: false, usingUnlockedMod:true, usingAceEquipmentMod:ace, cutoffPantsFix: true, fillFrequencies: { cutoffPants: true }, cutoffPantsCaps: { WR: 100 } } });
+  const preview = await runEquipmentPatcher({ savePath, schemaPath, reports, mode: 'preview', options: { includedTeams: [sf(team, 'DisplayName')], positions: ['WR'], protectOriginalEaPlayers: false, usingUnlockedMod:true, usingAceEquipmentMod:ace, cutoffPantsFix: true, cutoffMidLengthPercent:100, fillFrequencies: { cutoffPants: true }, cutoffPantsCaps: { WR: 100 } } });
   assert.equal(hash(savePath), original); assert.ok(preview.details.totalPreviewRows > 0);
   assert.ok(preview.details.changes.some(row => row.row === targets[0].row && row.changes.some(change => change.proposedValue.includes('Pants Cutoff'))));
   const plan = takePlan(preview.planId); assert.ok(plan.assignments.some(change => change.row === targets[0].visual)); assert.ok(plan.assignments.some(change => change.row === targets[1].visual));
@@ -60,12 +60,12 @@ for (const ace of [false, true]) test('cutoff pants remove both knee braces thro
   for (const [index, target] of targets.entries()) {
     const actual = sf(reopened.visuals.records[target.visual], 'RawData');
     for (const field of JSON.parse(actual).loadouts.filter(l => l.loadoutType === 'PlayerOnField')) {
-      assert.equal(field.loadoutElements.find(e => e.slotType === 'OuterPants')?.itemAssetName, CUTOFF_PANTS);
+      assert.equal(field.loadoutElements.find(e => e.slotType === 'OuterPants')?.itemAssetName, ace ? ACE_MID_LENGTH_CUTOFF : CUTOFF_PANTS);
       assert.equal(field.loadoutElements.find(e => e.slotType === 'InnerPants')?.itemAssetName ?? 'BottomBase_None', index === 2 ? 'GearLegsBase_LeftSleeve_White' : 'BottomBase_None');
       assert.equal(field.loadoutElements.some(e => e.slotType === 'Towel'),false);
       for (const slot of KNEE_BRACE_SLOTS) assert.equal(field.loadoutElements.find(e => e.slotType === slot)?.itemAssetName ?? NO_KNEE_BRACE, NO_KNEE_BRACE);
     }
-    const expectedChangedSlots = new Set(['OuterPants',...KNEE_BRACE_SLOTS,...(!ace?['OuterShirt','InnerShirt','Towel']:[])]);
+    const expectedChangedSlots = new Set(['OuterPants','Towel',...KNEE_BRACE_SLOTS,...(!ace?['OuterShirt','InnerShirt']:[])]);
     const strip = raw => { const parsed = JSON.parse(raw); for (const field of parsed.loadouts) if(Array.isArray(field.loadoutElements))field.loadoutElements = field.loadoutElements.filter(e => !/(?:^|_)None$/i.test(e.itemAssetName) && (field.loadoutType !== 'PlayerOnField' || !expectedChangedSlots.has(e.slotType))); return parsed; };
     assert.deepEqual(strip(actual), strip(oldRaw.get(target.visual)));
   }
