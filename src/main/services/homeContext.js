@@ -3,6 +3,7 @@ import { FRANCHISE_USER_TABLE_UID, userControlledTeams } from "../tools/jersey/s
 import fs from 'node:fs';import zlib from 'node:zlib';import {isRosterContainer} from '../tools/equipment/rosterCodec.js';import {decodeRosterTdf} from '../tools/equipment/rosterTdf.js';
 import {equipmentDynastyId} from './quickstartMemory.js';
 import {ACTIVE_PLAYER_SETTINGS_FIELDS} from './settingsFields.js';
+import {teamBackgroundColor} from './teamColors.js';
 
 const SEASON_INFO_TABLE_UID = 3123991521;
 
@@ -33,14 +34,16 @@ export async function homeContextFromFranchise(franchise,{primeSettings=false}={
     franchiseUsers: FRANCHISE_USER_TABLE_UID,
     seasonInfo: SEASON_INFO_TABLE_UID
   },{
-    teams:primeSettings ? undefined : ['TeamIndex','DisplayName','LongName','ShortName','NickName','UserCharacter'],
+    teams:primeSettings ? undefined : ['TeamIndex','DisplayName','LongName','ShortName','NickName','UserCharacter',
+      'TEAM_BACKGROUNDCOLORR','TEAM_BACKGROUNDCOLORG','TEAM_BACKGROUNDCOLORB'],
     players:primeSettings ? ACTIVE_PLAYER_SETTINGS_FIELDS : ['TeamIndex'],
     franchiseUsers:['UserEntity'],seasonInfo:['CurrentSeasonYear','CurrentWeek','CurrentWeekType']
   });
   const available = availableTeams(teams.records).map(team => {
     const record = teams.records.find(candidate => candidate && !candidate.isEmpty && Number(candidate.TeamIndex) === team.teamIndex && String(candidate.DisplayName ?? candidate.LongName ?? candidate.ShortName ?? "").trim() === team.name);
     const nickname = String(record?.NickName ?? "").trim();
-    return { ...team, nickname: nickname && nickname.toLowerCase() !== team.name.toLowerCase() ? nickname : null };
+    return { ...team, nickname: nickname && nickname.toLowerCase() !== team.name.toLowerCase() ? nickname : null,
+      primaryColor: teamBackgroundColor(record) };
   });
   const controlledIndexes = userControlledTeams(teams, franchiseUsers, players);
   // Existing tools support both FranchiseUser and Team.UserCharacter ownership.

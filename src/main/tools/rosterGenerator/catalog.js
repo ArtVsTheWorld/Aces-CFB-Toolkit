@@ -7,6 +7,7 @@ import {homeCityData,observedHomeReference} from './homeCities.js';
 import {FBS_NAME_FREQUENCIES,STANDARD_NAME_ADDITIONS} from './namePoolData.js';
 import {STOCK_GENERIC_HEADS,UNIQUE_ROSTER_HEADS} from './appearanceHeads.js';
 import {loadUniquePortraits} from './appearancePortraits.js';
+import {rosterNameToneCatalog,validateRosterNameToneCatalog} from './nameToneCatalog.js';
 
 let cached;
 export function prepareObservedCatalog(catalog) {
@@ -41,11 +42,14 @@ export function loadObservedCatalog() {
     }
     catalog.verifiedHometownReferences=true;
     catalog.evidence.hometowns=homeCityData.evidence;
+    validateRosterNameToneCatalog(catalog);
+    const nameTones=rosterNameToneCatalog(catalog);
     cached=prepareObservedCatalog(catalog);
     cached.sha256=createHash('sha256').update(bytes).update(JSON.stringify(homeCityData))
       .update(JSON.stringify(STANDARD_NAME_ADDITIONS)).update(JSON.stringify(UNIQUE_ROSTER_HEADS))
       .update(JSON.stringify(STOCK_GENERIC_HEADS)).update(JSON.stringify(catalog.uniquePortraits))
-      .update(JSON.stringify(FBS_NAME_FREQUENCIES)).digest('hex');
+      .update(JSON.stringify(FBS_NAME_FREQUENCIES))
+      .update(JSON.stringify([Array.from(nameTones.first),Array.from(nameTones.last)])).digest('hex');
   }
   return cached;
 }

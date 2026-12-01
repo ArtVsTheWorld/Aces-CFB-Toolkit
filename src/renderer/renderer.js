@@ -200,11 +200,16 @@ function artworkObjectUrl(dataUrl,urls=state.artworkUrls) {
 }
 function releaseArtworkUrls() { for (const url of state.artworkUrls) URL.revokeObjectURL(url); state.artworkUrls.clear(); }
 function loadedArtwork(artwork,urls=state.artworkUrls) { return Object.fromEntries(Object.entries(artwork ?? {}).map(([team, entry]) => [team, Object.fromEntries(Object.entries(entry).map(([kind, image]) => [kind, artworkObjectUrl(image,urls)]))])); }
+function activeArtworkTeam() {
+  if (!state.activeSave?.exists || !state.activeSave?.schema?.supported) return null;
+  const context = state.homeContext;
+  return context?.controlledTeams?.[0] ?? (context?.teams?.length === 1 ? context.teams[0] : null);
+}
 function updateToolsArtwork() {
   const directory = document.getElementById('tool-directory');
   const active = state.activeSave?.exists && state.activeSave?.schema?.supported;
-  const context = active ? state.homeContext : null;
-  const team = context?.controlledTeams?.[0]?.name ?? (context?.teams?.length === 1 ? context.teams[0].name : null);
+  const team = activeArtworkTeam()?.name;
+  applyAccentColor(state.bootstrap.settings);
   const artwork = state.artwork[team?.trim().toLowerCase()];
   const header = artwork?.header ?? teamHeaderUrl(team);
   directory.toggleAttribute('data-team-artwork', Boolean(active));
@@ -1750,11 +1755,16 @@ function settingsPage() {
         <div class="settings-color-field"><div>
           <label for="accent-color">Accent Color</label>
           <p>Color used for buttons and highlights.</p>
-          </div><div class="accent-settings">
+          </div>
+          <label class="settings-team-accent">
+            <input id="use-team-accent" type="checkbox"${preferences.useTeamAccent !== false ? ' checked' : ''}>
+            <span>Use team primary color <small id="team-accent-status"></small></span>
+          </label>
+          <fieldset class="accent-settings" id="accent-manual" aria-label="Manual accent color">
             <input id="accent-color" type="color" value="${escapeHtml(preferences.accentColor ?? '#087a45')}" aria-label="Choose app accent color">
             <span id="accent-color-label">${escapeHtml(preferences.accentColor ?? 'Default green')}</span>
             <button type="button" class="button secondary" id="accent-reset">Default Green</button>
-          </div>
+          </fieldset>
         </div>
         <div class="settings-color-field"><div>
           <label for="base-color">Main Color</label>

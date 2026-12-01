@@ -1,6 +1,7 @@
 import {mulberry32} from '../longSnap/core.js';
-import {rosterSurnamePool} from './names.js';
+import {validSurname} from './names.js';
 import {nameKey} from './namePoolData.js';
+import {rosterToneNamePools} from './nameToneCatalog.js';
 import {rosterHomeOf} from './playerState.js';
 
 // At most one pair, on eight percent of rosters. Keep each player's complete
@@ -15,8 +16,9 @@ export function planBrothers(players,model,seed,unavailable=[]){
     // Keep the school's planned state/pipeline distribution intact: relatives
     // can share a town without moving a player to another recruiting region.
     if(origin.home.state!==b.fields.PLYR_HOME_STATE||origin.home.pipeline!==b.fields.HomePipeline)continue;
-    const pool=rosterSurnamePool(model.catalog,b.provenance.appearanceMix);
-    if(origin.surname.suffix||!origin.home.town||!origin.surname.parts.every(name=>pool.names.includes(name)))continue;
+    const mix=b.provenance.appearanceMix??'standard';
+    const {last}=rosterToneNamePools(model.catalog,mix,b.provenance.skinTone);
+    if(origin.surname.suffix||!origin.home.town||!validSurname(origin.lastName,origin.surname,last))continue;
     const newName=nameKey(`${b.fields.FirstName} ${origin.lastName}`);
     if(blocked.has(newName)||rows.some(p=>p.row!==b.row&&nameKey(`${p.fields.FirstName} ${p.fields.LastName}`)===newName))continue;
     pairs.push({a,b,origin});

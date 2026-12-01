@@ -19,6 +19,7 @@ export const IPC = Object.freeze({
   resetToolLastUsed: "settings:reset-tool-last-used",
   updateTheme: "settings:update-theme",
   updateAccent: "settings:update-accent",
+  updateTeamAccent: "settings:update-team-accent",
   updateBaseColor: "settings:update-base-color",
   acknowledgeRelease: "updates:acknowledge-release",
   savePreset: "settings:save-preset",

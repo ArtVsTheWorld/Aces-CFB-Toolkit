@@ -9,8 +9,9 @@ import {observedPlayerState,ROSTER_HOME_FIELDS,rosterHomeFields,rosterHomeOf} fr
 import {rosterPresentations,presentationAssetName} from './presentation.js';
 import {mulberry32,boundedNormal} from '../longSnap/core.js';
 import {standardRosterNumbers,finishGeneratedRoster} from './finishing.js';
-import {normalizeGenerationSettings,archetypeWeight,toneWeights,observedFirstNames,describeTalentBudget} from './settings.js';
-import {FBS_NAME_FREQUENCIES,nameKey,standardRosterNames} from './namePoolData.js';
+import {normalizeGenerationSettings,archetypeWeight,toneWeights,describeTalentBudget} from './settings.js';
+import {FBS_NAME_FREQUENCIES,nameKey} from './namePoolData.js';
+import {nameToneBucket,rosterToneNamePools} from './nameToneCatalog.js';
 import {positionGroup} from '../../../shared/positionGroups.js';
 import {guardBrandEquipment,isBrandCompatibleItem,BRAND_SLOTS} from '../equipment/core/brandCompatibility.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
@@ -19,7 +20,7 @@ import {RATING_FIELDS,CAP_FIELDS,PHYSICAL_FIELDS,MENTAL_FIELDS,MENTAL_RANK_FIELD
 import {calculateOverall} from './ratings.js';
 import {createRosterStrata} from './sampling.js';
 import {ATHLETICISM_PROFILES,athleticVariant,athleticProfilePool,appearancePoolForAthletics,appearancePoolForCaliber,potentialCandidates} from './athletics.js';
-import {validSurname,matchGeneratedNameCommentary,rosterSurnamePool,createNameHistory,recordNameUsage,variedMixName,drawStandardRosterName} from './names.js';
+import {validSurname,matchGeneratedNameCommentary,createNameHistory,recordNameUsage,variedMixName,drawStandardRosterName} from './names.js';
 import {assignBackstories} from './backstories.js';
 import {depthRoomTargets,depthMode,depthAudit} from './depthDistribution.js';
 import {hasAthleticReferences,selectAthleticPackage,appearancePoolForPhysicalPackage,athleticSelectionSummary} from './athleticSelection.js';
@@ -172,13 +173,11 @@ export function generateRosterPreview({team,targets,model,seed=1,preset=BUILDING
     toolProgressCount(index,solved.selected.length,'Generating '+team.name+' players…');
     const {target,profile}=item,appearanceMix=mixForPlayer(model.settings,target.row,seed),rng=stream(seed,`appearance:${target.row}`),selectedAppearance=selectAppearance(model,target.position,team.branding,rng,item.athleticProfile,preset.id,profile,appearanceMix,headHistory),{appearance,face,sameBrand,tone,outlierSize}=selectedAppearance;
     const standard=appearanceMix==='standard', nameRng=stream(seed,`name:${target.row}`);
-    const first=standard ? standardRosterNames(model.catalog,'first') : observedFirstNames(model.catalog,appearance,appearanceMix);
-    const last=rosterSurnamePool(model.catalog,appearanceMix).names;
+    const {first,last}=rosterToneNamePools(model.catalog,appearanceMix,tone);
     const homeState=homePlan.byRow.get(target.row)?.home?.state ?? profile.home?.state;
-    if(!first.length||!last.length)throw new Error('No names fit the supported schema lengths.');
     const [firstName,lastName,surname]=standard ? drawStandardRosterName(first,last,names,nameRng,localNameHistory,homeState)
       : variedMixName(first,last,names,nameRng,appearanceMix,localNameHistory,runNameHistory);
-    const firstNamePool=standard ? {source:'ESPN FBS',season:FBS_NAME_FREQUENCIES.source.season,region:hometownNameRegion(homeState),candidates:first.length} : first;
+    const firstNamePool=standard ? {source:'ESPN FBS',season:FBS_NAME_FREQUENCIES.source.season,region:hometownNameRegion(homeState),toneBucket:nameToneBucket(tone),candidates:first.length} : first;
     recordNameUsage(localNameHistory,firstName,surname);recordNameUsage(runNameHistory,firstName,surname);
     const potential=model.potentialByPosition?choose(potentialCandidates(model,target.position,profile.archetype,item.development),stream(seed,`potential:${target.row}`)):profile;
     const matched=matchGeneratedNameCommentary(firstName,lastName,surname,appearanceMix,matchCommentary),sameTypeStyles=model.catalog.styles.filter(candidate=>candidate.source===0&&candidate.position===target.position&&candidate.archetype===profile.archetype),samePositionStyles=model.catalog.styles.filter(candidate=>candidate.position===target.position),style=choose(sameTypeStyles.length?sameTypeStyles:samePositionStyles,stream(seed,`style:${target.row}`));
@@ -318,9 +317,8 @@ export function validateRosterPreview(preview,targets,model,equipmentGenerator=n
     if(appearance.position!==player.position||APPEARANCE_FIELDS.some(field=>player.fields[field]!==expectedAppearance[field]))throw new Error('Head, body or portrait differs from its verified selection.');
     if(!style||style.position!==player.position||STYLE_FIELDS.some((field,i)=>player.fields[field]!==style.values[i]))throw new Error('Animation package differs from its observed position.');
     if(player.fields.Personality!==source.personality||player.fields.IsNIL!==false||player.fields.PresentationId!==presentations.get(player.row)||player.fields.PLYR_ASSETNAME!==presentationAssetName(player.fields.FirstName,player.fields.LastName,presentations.get(player.row))||!Number.isSafeInteger(player.fields.PLYR_COMMENT)||player.fields.PLYR_COMMENT<0)throw new Error('Invalid generated identity/personality fields.');
-    const firstPool=appearanceMix==='standard'?standardRosterNames(model.catalog,'first'):observedFirstNames(model.catalog,appearance,appearanceMix);
-    const surnamePool=rosterSurnamePool(model.catalog,appearanceMix);
-    if(!firstPool.includes(player.fields.FirstName)||!validSurname(player.fields.LastName,player.provenance.surname,surnamePool.names)||Buffer.byteLength(player.fields.FirstName,'utf8')>17||Buffer.byteLength(player.fields.LastName,'utf8')>21)throw new Error('Generated name is not supported by its approved name pool/schema.');
+    const {first,last}=rosterToneNamePools(model.catalog,appearanceMix,selected.tone);
+    if(!first.includes(player.fields.FirstName)||!validSurname(player.fields.LastName,player.provenance.surname,last)||Buffer.byteLength(player.fields.FirstName,'utf8')>17||Buffer.byteLength(player.fields.LastName,'utf8')>21)throw new Error('Generated name is not supported by its skin-tone name pool or save format.');
     if([...Object.keys(observedPlayerState(source)),'LongSnapRating','RecruitingDealbreaker','JerseyNum'].some(field=>player.fields[field]!==finished.get(player.row)[field]))throw new Error('Generated finishing passes do not match the validated Standard jersey/long-snap/dealbreaker plan.');
     const name=nameKey(`${player.fields.FirstName} ${player.fields.LastName}`);if(names.has(name))throw new Error('Duplicate generated name.');names.add(name);
     if(player.rawData!==(equipment?.byRow.get(player.row)?.rawData??selected.visual.raw))throw new Error('Generated visual data differs from its observed/compatibility-checked proposal.');
