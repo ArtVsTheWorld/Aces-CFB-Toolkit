@@ -64,6 +64,8 @@ function buildCatalog(mods){
   if(known.origin==='unverified'||known.specterPending||!known.slots?.length)continue;
   const required=['unlocked','raw','eljax','ace','specter'].includes(known.origin)?known.origin:null;if(required&&!mods[required])continue;
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
+  const assignmentIssue=MapperEditor.hiddenEquipmentAssignmentMessage(known.itemName) || (known.legacyAceNecklace ?
+    known.displayName + ' now uses Neck Pad in Ace’s Equipment Additions. Choose the Neck Pad item for a new assignment.' : '');
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);
   const slots=cap?['GuardianCap']:[...new Set(known.slots)];
   const category=cap?'Guardian Caps':/^GuardianCap_RawLongDreadlocks/.test(known.itemName)?'Dreadlocks':/^GuardianCap_Raw.*SkullCap/.test(known.itemName)?'Skullcaps':oldCategory;
@@ -75,7 +77,7 @@ function buildCatalog(mods){
    if(!presentationOnly)variants.push(id);
    if(linkedLegs)element.itemInstanceTag=known.itemName;
    const dependent=known.itemName===ACE_PANTS_STRINGS?{WaistWearOverride:null}:{};
-   items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||known.legacyAceNecklace?{legacy:true}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
+   items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||assignmentIssue?{legacy:true}:{}),...(assignmentIssue?{assignmentIssue}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
   }
   // Keep persisted IDs resolvable, but never offer the old incorrect slot.
   // Saved cap rules now target the verified GuardianCap slot.
@@ -98,7 +100,7 @@ function buildCatalog(mods){
     item.legacy=true;
     item.legacyCategories??=[{category:oldCategory,slot:item.slot}];
    }
-  }else if(!known.legacyAceNecklace)groups.push({id:mapperDigest(known.itemName),asset:known.itemName,assets:[known.itemName],name,category,brand,colors,slots:linkedLegs?slots.slice(0,1):slots,variantIds:variants,wearers:[],usage:0,copyable:true});
+  }else if(!assignmentIssue)groups.push({id:mapperDigest(known.itemName),asset:known.itemName,assets:[known.itemName],name,category,brand,colors,slots:linkedLegs?slots.slice(0,1):slots,variantIds:variants,wearers:[],usage:0,copyable:true});
  }
  const emptyNames={InnerShirt:'Undershirt',InnerPants:'Leg Base Layer',NeckWear:'Neckwear',Neckpad:'Neck Pad',
   FaceWear:'Face Covering',WaistWear:'Waist Gear',MouthWear:'Mouthpiece',GuardianCap:'Guardian Cap'};

@@ -7,6 +7,7 @@ import { completePlan, saveFingerprint, storePlan, takePlan } from "../jersey/pl
 import { parseRef, sf } from "./openSave.js";
 import { installVisualsWriteSafety, saveEquipmentCandidate, snapshotVisualsForVerification } from "./visualsSafety.js";
 import { isVisualOverflowStorage } from "./visualStorage.js";
+import {assertEquipmentAssetWrites} from "./assetWriteSafety.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
 
 import {matchesSkinTone} from "../playerSkinTone.js";
@@ -115,12 +116,16 @@ export function snapshotVisualRawData(records) { return new Map(records.map((rec
 export function splitList(value) { return Array.isArray(value) ? value.map(String).map(v => v.trim()).filter(Boolean) : String(value ?? "").split(",").map(v => v.trim()).filter(Boolean); }
 export function validateSeed(value) { const seed = Number(value); if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("Random seed must be a whole number from 0 through 4,294,967,295."); return seed; }
 export function makeEligible(options, names, includedIndexes, skinToneOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String(names.get(teamIndex) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
-export function cacheEquipmentPlan(plan) { return storePlan({ ...plan, saveFingerprint: saveFingerprint(plan.savePath) }); }
+export function cacheEquipmentPlan(plan) {
+  assertEquipmentAssetWrites(plan.assignments);
+  return storePlan({ ...plan, saveFingerprint: saveFingerprint(plan.savePath) });
+}
 export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath, reports }) {
   const plan = takePlan(options?.planId);
   if (plan.toolId !== toolId || path.resolve(plan.savePath) !== path.resolve(savePath)) throw new Error("The preview does not belong to this tool and Active Save.");
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw new Error("The save changed after Preview. Run Preview again before Apply.");
   if (plan.donorSource && saveFingerprint(plan.donorSource.path) !== plan.donorSource.fingerprint) throw new Error('The donor file changed after Preview. Reload donors and run Preview again before Apply.');
+  assertEquipmentAssetWrites(plan.assignments);
   const loaded = await loadEquipmentTables(savePath, schemaPath, plan.needsVisuals);
   assertEquipmentUserProtection(loaded,plan.assignments);
   for (const change of plan.assignments) {

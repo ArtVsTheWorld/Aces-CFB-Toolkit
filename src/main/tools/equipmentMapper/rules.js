@@ -38,6 +38,7 @@ export function validateMapperSelections(rule,parts,items) {
   for(const part of parts){
     const replacement=items.get(part.replacementId),source=items.get(part.sourceId);
     if(!replacement||part.action==='replace'&&!source)throw Error('An item in this mapping is unavailable in the selected equipment catalog. Check your mods and reselect items from older saved rules.');
+    if(replacement.assignmentIssue)throw Error(replacement.assignmentIssue);
     if(replacement.copyable===false||part.action==='replace'&&source.copyable===false)throw Error('This item is browse-only because its equipment slot or player layer cannot be verified.');
     if(part.action==='replace'&&source.slot!==replacement.slot)throw Error('Source and replacement must use the same exact equipment slot. Left and right slots cannot be interchanged.');
     if(replacement.emptySelection&&!MapperEditor.removalAllowed(replacement.slot))throw Error(MapperEditor.removalRestriction);
@@ -75,7 +76,7 @@ export function mapperCategoryAssignments(players,rules,items,selections,resolut
       const loadout=matchingLoadouts(raw,rule,items,resolution,sameColorFamily)[0];
       if(!loadout)continue;
       const current=mapperElements(loadout.loadoutElements??[],resolution).find(e=>e.slotType===pool.slot),colors=equipmentSemantics(current?.itemAssetName,context)?.colors??[];
-      const eligible=pool.memberIds.map(id=>items.get(id)).filter(item=>item&&(!BRAND_SLOTS.has(pool.slot)||isBrandCompatibleItem(pool.slot,item.asset,player.branding))&&(!rule.preserveColor||!colors.length||JSON.stringify(item.colors)===JSON.stringify(colors)));
+      const eligible=pool.memberIds.map(id=>items.get(id)).filter(item=>item&&!item.assignmentIssue&&(!BRAND_SLOTS.has(pool.slot)||isBrandCompatibleItem(pool.slot,item.asset,player.branding))&&(!rule.preserveColor||!colors.length||JSON.stringify(item.colors)===JSON.stringify(colors)));
       if(!eligible.length){picks.set(player.row,null);continue;}
       const key=JSON.stringify(eligible.map(i=>i.asset).sort());
       if(!groups.has(key))groups.set(key,{eligible,players:[]});groups.get(key).players.push(player);

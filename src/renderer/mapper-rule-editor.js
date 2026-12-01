@@ -126,6 +126,8 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     const retired=MapperEditor.retiredRuleMessage({...draft,wearingItemId:undefined,wearingConditions:[],action:kind==='assign'?'copy':'replace',pairSides:get('[data-map-pair]').checked});if(retired)return retired;
     const source=byId(draft.sourceId),replacement=byId(draft.replacementId);
     if(!replacement||replacement.copyable===false||kind!=='assign'&&(!source||source.copyable===false))return 'Choose available equipment from your selected catalog.';
+    const restricted=MapperEditor.assignments({...draft,action:kind==='assign'?'copy':'replace',pairSides:get('[data-map-pair]').checked}).map(byId).find(item=>item?.assignmentIssue);
+    if(restricted)return restricted.assignmentIssue;
     const slotIssue=kind!=='assign'&&mapperReplacementSlotIssue(source,replacement);
     if(slotIssue)return slotIssue;
     if(kind==='remove'&&!MapperEditor.removeReplacement(source,items,removable))return 'This item has no supported removal option. Choose another item.';
@@ -278,13 +280,16 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     const partner=role.endsWith('Pair'),source=byId(draft.sourceId),replacement=byId(draft.replacementId);
     const slot=partner?MapperEditor.pairedSlot(kind==='assign'?replacement?.slot:source?.slot):role==='replacement'&&kind!=='assign'?source?.slot:null;
     const condition=role==='extraCondition',extraAssignment=role==='extraAssign';
+    const choosingTarget=['replacement','replacementPair','extraAssign'].includes(role);
     const title={source:kind==='remove'?'Choose Item to Remove':'Choose Existing Item',replacement:kind==='assign'?'Choose Item to Assign':'Choose Replacement',wearing:'Choose Outfit Condition',sourcePair:'Choose Other Existing Item',replacementPair:kind==='assign'?'Choose Other Item to Assign':'Choose Other Replacement',extraAssign:'Choose Another Item to Assign',extraCondition:'Choose Outfit Condition'}[role];
     const assignedSlots=new Set([...(extraAssignment?[draft.replacementId,...(get('[data-map-pair]').checked?[draft.replacementPairId]:[])]:[]),
       ...draft.additionalAssignments.filter((_,n)=>!extraAssignment||n!==index)].map(id=>byId(id)?.slot));
     returnScroll=body.scrollTop;root.hidden=true;browser.hidden=false;browser.replaceChildren();
     const restore=()=>{browser.hidden=true;root.hidden=false;body.scrollTop=returnScroll;if(button.isConnected)button.focus({preventScroll:true});else get(condition?'[data-map-add-condition]':'[data-map-add-assignment]').focus({preventScroll:true});};
     mountMapperPicker(dialog,browser,prepared,{title,description:condition?'Choose gear or an empty slot.':partner?'Select the item for '+mapperSlotLabel(slot)+'.':role==='replacement'||extraAssignment?'Choose the new item or clear an optional slot.':'Choose an item or an empty slot.',slot,
+      includeHistorical:!choosingTarget,
       filter:item=>{
+        if(choosingTarget&&item.assignmentIssue)return false;
         if(kind==='remove'&&!condition)return Boolean(MapperEditor.removeReplacement(item,items,removable));
         if(kind==='assign'&&['replacement','replacementPair','extraAssign'].includes(role)&&assignedSlots.has(item.slot))return false;
         return true;

@@ -1,3 +1,4 @@
+import MapperEditor from '../../../../shared/mapperEditor.cjs';
 import donorSources from '../../../../shared/donorSources.cjs';
 import {toolProgressCount} from '../../../services/toolProgress.js';
 import {isOriginalEaPlayer,originalEaProtectionEnabled} from '../../../services/originalEaPlayers.js';
@@ -535,6 +536,7 @@ for(const [origin,items] of Object.entries(MOD_FACE_PAINT_ITEMS))for(const asset
   keys.push(donorModOptions[origin]);modFacePaint.set(asset,keys);
 }
 function canCopyDonorAsset(asset,options){
+  if (MapperEditor.hiddenEquipmentAssignmentMessage(asset)) return false;
   if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceCatalog(options)))return false;
   if(specterItem(asset)?.specterPending)return false;
   const paint=modFacePaint.get(asset);

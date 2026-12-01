@@ -95,7 +95,9 @@ function mapperRuleIssues(rule,items,players,prepared,names) {
     ...MapperEditor.conditions(rule).map(({id})=>['Outfit condition',id])
   ];
   for(const [role,id] of selections){
-    if(!items.has(id)||items.get(id).copyable===false)issues.push(role+' unavailable'+(id?': '+(names.get(id)??id):'.'));
+    const item=items.get(id);
+    if(role==='Assignment'&&item?.assignmentIssue)issues.push(item.assignmentIssue);
+    else if(!item||item.copyable===false)issues.push(role+' unavailable'+(id?': '+(names.get(id)??id):'.'));
   }
   if(rule.action==='replace'){
     const pairs=[[rule.sourceId,rule.replacementId],...(rule.pairSides?[[rule.sourcePairId,rule.replacementPairId]]:[])];

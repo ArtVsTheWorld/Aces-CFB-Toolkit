@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 import {normalizeEquipmentOptions} from '../src/main/tools/equipment/runner.js';
 import {enforceEquipmentCompatibility} from '../src/main/tools/equipment/core/compatibility.js';
-import {recolorQuickstartAccent} from '../src/main/tools/equipmentQuickstart/colorAccents.js';
+import {createAccessoryThemeRecolorer} from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
 import {quickstartVisorFits,simplifyQuickstartAccessories} from '../src/main/tools/equipmentQuickstart/accessoryStyling.js';
 import {SHORT_BLACK_TAPE_JAMO} from '../src/main/tools/equipment/core/armFit.js';
 import {RAW_314} from '../src/main/tools/equipment/catalog.js';
@@ -41,7 +41,10 @@ test('shirt removal and cutoff conversion both apply without altering the jersey
 });
 test('late Quickstart accents cannot introduce RAW color-dependent sleeve conflicts or remove wrist gear',()=>{
  const loadouts=[{loadoutType:'PlayerOnField',loadoutElements:[item('LeftArmWear',SHORT_BLACK_TAPE_JAMO),item('LeftWristWear','GearWrist_wristTapedNormal_White')]}],before=structuredClone(loadouts);
- assert.equal(recolorQuickstartAccent(loadouts,()=>.99,{usingRawAccessoriesMod:true}),null);assert.deepEqual(loadouts,before);
+ const recolor=createAccessoryThemeRecolorer({usingRawAccessoriesMod:true,secondaryAccessoryTheme:{enabled:true,chance:100,groups:['sleeves']}});
+ const result=recolor(loadouts,'black','white',{},()=>.99);
+ assert.deepEqual(result.theme.groups,{});
+ assert.equal(get(loadouts[0].loadoutElements,'LeftWristWear'),get(before[0].loadoutElements,'LeftWristWear'));
 });
 
 test('Quickstart skips a new visor when three accessory areas are already occupied',()=>{

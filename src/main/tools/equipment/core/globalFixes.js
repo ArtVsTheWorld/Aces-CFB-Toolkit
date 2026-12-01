@@ -552,7 +552,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? 'accessory') === 'accessory'
       ? defaultTeamTapeSlotColors(team) : {};
     const accentRandom = mulberry32((seed ^ 0xACCE5705 ^ visualsRow) >>> 0);
-    const { replacements, theme: reviewedTheme } = recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom);
+    const explicitItems = options.explicitRecolorItemsByVisual?.get(visualsRow);
+    const { replacements, theme: reviewedTheme } = recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom, explicitItems);
     for (const player of players) accessoryThemeChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {
       team, visualsRow, theme: reviewedTheme,
     }));

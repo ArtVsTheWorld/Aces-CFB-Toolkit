@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { equipmentColorVariant, equipmentItem, isRawJamoItem, rawStockOriginal } from '../catalog.js';
+import { equipmentColorVariant, equipmentDisplayName, equipmentItem, isRawJamoItem, rawStockOriginal } from '../catalog.js';
 import { enforceEquipmentCompatibility, relaxedTeeNeckwearConflict } from './compatibility.js';
 import { isArmTape, isWristTape, recolorPlayerAccessories } from './recolor.js';
 import SecondaryAccessoryTheme from '../../../../shared/secondaryAccessoryTheme.cjs';
@@ -72,31 +72,41 @@ export function createAccessoryThemeRecolorer(options = {}) {
   const apply = changes => { for (const { element, asset } of changes) element.itemAssetName = asset; };
   const evidence = changes => changes.map(({ loadout, slot, asset }) => ({ loadout, slot, asset }));
 
-  return (loadouts, mainColor, tapeColor, tapeSlots, random) => {
+  return (loadouts, mainColor, tapeColor, tapeSlots, random, explicitItems = new Set()) => {
     const pieces = loadouts.flatMap((loadout, index) => loadout.loadoutElements
-      .filter(element => worn(element.itemAssetName))
+      .filter(element => typeof element?.itemAssetName === 'string')
       .map(element => ({ loadout: index, element, slot: slotOf(element), original: element.itemAssetName })));
-    const pairs = [], coupled = new Set();
+    const pairs = [], coupled = new Set(), chosen = new Set(), pairingChanges = [];
+    for (const piece of pieces) if (explicitItems.has(piece.original)) chosen.add(piece.element);
     for (const [index, loadout] of loadouts.entries()) {
       if (!loadout.loadoutElements.some(element => slotOf(element) === 'InnerShirt' && worn(element.itemAssetName))) continue;
-      const shirts = pieces.filter(piece => piece.loadout === index && piece.slot === 'InnerShirt');
-      const necks = pieces.filter(piece => piece.loadout === index && isTurtleneck(piece));
+      const shirts = pieces.filter(piece => piece.loadout === index && piece.slot === 'InnerShirt' && worn(piece.original));
+      const necks = pieces.filter(piece => piece.loadout === index && worn(piece.original) && isTurtleneck(piece));
       if (!necks.length || shirts.some(shirt => necks.some(neck => relaxedTeeNeckwearConflict(shirt.original, neck.original, options)))) continue;
       const pair = { shirts, pieces: [...shirts, ...necks], matched: false };
       pairs.push(pair);
       for (const piece of pair.pieces) coupled.add(piece.element);
     }
-    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlots, options, coupled);
+    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlots, options, new Set([...coupled, ...chosen]));
 
     for (const pair of pairs) {
       const colors = Object.keys(allowedAccents);
       // If the main roll cannot be shared, match the color the shirt already
       // has before considering an accent. Keep the existing outfit if neither fits.
       const current = colors.find(color => pair.shirts.every(shirt => variant(shirt, color) === shirt.original));
-      for (const color of new Set([mainColor, current].filter(Boolean))) {
+      const locked = pair.pieces.filter(piece => chosen.has(piece.element));
+      const selectedColor = locked.length ? colors.find(color => locked.every(piece => variant(piece, color) === piece.original)) : null;
+      for (const color of new Set([selectedColor, mainColor, current].filter(Boolean))) {
         const edits = plan(pair.pieces, color);
         if (!edits || !compatible(loadouts, edits)) continue;
         apply(edits);
+        for (const edit of edits) {
+          if (!chosen.has(edit.element) || edit.asset === edit.original) continue;
+          const from = equipmentDisplayName(edit.original, options);
+          const to = equipmentDisplayName(edit.asset, options);
+          pairingChanges.push({ loadout: edit.loadout, slot: edit.slot, asset: edit.asset,
+            note: `${from} changed to ${to} so the undershirt and turtleneck share a compatible color.` });
+        }
         pair.matched = true;
         break;
       }
@@ -107,6 +117,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
     const wornGroups = new Map();
     if (settings.enabled && settings.chance > 0) {
       for (const piece of pieces) {
+        if (!worn(piece.original)) continue;
         const group = coupled.has(piece.element) ? 'undershirt' : groupOf(piece);
         if (!settings.groups.includes(group)) continue;
         if (!wornGroups.has(group)) wornGroups.set(group, []);
@@ -118,6 +129,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
       const color = palette[pickIndex(palette.length, random)];
       const candidates = [];
       for (const [id, pieces] of wornGroups) {
+        if (pieces.some(piece => chosen.has(piece.element))) continue;
         const edits = plan(pieces, color);
         if (edits?.some(edit => edit.asset !== edit.element.itemAssetName) && compatible(loadouts, edits)) candidates.push({ id, edits });
       }
@@ -133,12 +145,15 @@ export function createAccessoryThemeRecolorer(options = {}) {
     }
 
     const replacements = new Map();
-    for (const { original, element } of pieces) {
-      if (element.itemAssetName !== original) replacements.set(original, element.itemAssetName);
+    const edits = [];
+    for (const { loadout, slot, original, element } of pieces) {
+      if (element.itemAssetName === original) continue;
+      replacements.set(original, element.itemAssetName);
+      edits.push({ loadout, slot, oldItem: original, newItem: element.itemAssetName });
     }
     const unmatchedPairs = pairs.filter(pair => !pair.matched).map(pair =>
       evidence(pair.pieces.map(piece => ({ ...piece, asset: piece.original }))));
-    return { replacements, theme: { mainColor, accentColor, groups: Object.fromEntries(groups), unmatchedPairs } };
+    return { replacements, theme: { mainColor, accentColor, groups: Object.fromEntries(groups), unmatchedPairs, pairingChanges, edits } };
   };
 }
 
@@ -147,15 +162,18 @@ export function createAccessoryThemeRecolorer(options = {}) {
 export function accessoryThemePreview(theme, raw) {
   if (!theme) return null;
   const plannedGroups = Object.entries(theme.groups);
-  if (!plannedGroups.length && !theme.unmatchedPairs.length) return { mainColor: theme.mainColor, accentColor: null, groups: [] };
+  const pairingChanges = theme.pairingChanges ?? [];
+  if (!plannedGroups.length && !theme.unmatchedPairs.length && !pairingChanges.length) return { mainColor: theme.mainColor, accentColor: null, groups: [] };
   const loadouts = (JSON.parse(raw)?.loadouts ?? []).filter(loadout => loadout?.loadoutType === 'PlayerOnField' && Array.isArray(loadout.loadoutElements));
   const remains = pieces => pieces.every(({ loadout, slot, asset }) => loadouts[loadout]?.loadoutElements
     .some(element => slotOf(element) === slot && element.itemAssetName === asset));
   const groups = plannedGroups.filter(([, pieces]) => remains(pieces)).map(([id, pieces]) =>
     id === 'undershirt' && pieces.every(piece => piece.slot === 'InnerShirt') ? 'Undershirt' : SecondaryAccessoryTheme.groups[id]);
-  const unmatched = theme.unmatchedPairs.some(remains);
+  const notes = [];
+  if (theme.unmatchedPairs.some(remains)) notes.push('Undershirt and turtleneck kept their colors because a verified shared cloth color could not be applied.');
+  notes.push(...new Set(pairingChanges.filter(piece => remains([piece])).map(piece => piece.note)));
   return {
     mainColor: theme.mainColor, accentColor: groups.length ? theme.accentColor : null, groups,
-    ...(unmatched ? { note: 'Undershirt and turtleneck kept their colors because a verified shared cloth color could not be applied.' } : {}),
+    ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

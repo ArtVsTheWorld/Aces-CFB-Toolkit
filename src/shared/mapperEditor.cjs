@@ -14,6 +14,7 @@
       label,message:label+' was removed from Ace’s Equipment Additions. Choose another waist item.'
     })]))
   });
+  const hiddenEquipmentAssignmentMessage=asset=>asset==='MainMenu_Helmet_Prop' ? 'This helmet is a menu prop. Choose a playable helmet to assign.' : '';
   const isRetiredAceHandwarmer=asset=>Object.hasOwn(retiredAceHandwarmers,asset);
   const retiredItem=value=>retiredEquipment[String(value??'').split(':').pop()];
   const retiredItemMessage=value=>retiredItem(value)?.message??'';
@@ -121,5 +122,5 @@
     return {operation,sentence:operation+color+(wearing.length?(rule.wearingConditions?.length?', only when wearing ':`, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `)+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'')+'.',filters,
       condition:wearing.length?'Only when wearing '+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'',frequency:rule.frequency??rule.replacementCap??100};
   }
-  return Object.freeze({empty,emptyAsset,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
+  return Object.freeze({empty,emptyAsset,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,hiddenEquipmentAssignmentMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
 });

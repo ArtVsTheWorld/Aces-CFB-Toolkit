@@ -13,7 +13,7 @@ const itemAt=(elements,slot,resolution)=>elements.find(e=>resolveMapperSlot(e,re
 const choices=new Set(['fix','skip','anyway']);
 const libraryIndexes=new WeakMap();
 function indexFor(library){
-  if(!libraryIndexes.has(library))libraryIndexes.set(library,new Map(library.items.filter(i=>i.copyable!==false).map(i=>[i.slot+'|'+i.asset,i])));
+  if(!libraryIndexes.has(library))libraryIndexes.set(library,new Map(library.items.filter(i=>i.copyable!==false&&!i.assignmentIssue).map(i=>[i.slot+'|'+i.asset,i])));
   return libraryIndexes.get(library);
 }
 function safeNeighbors(elements,locked,library,reason,options){

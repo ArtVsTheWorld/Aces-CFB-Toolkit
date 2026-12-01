@@ -1,4 +1,4 @@
-import { equipmentDisplayName, mouthpieceDisplayValue } from "./catalog.js";
+import { equipmentDisplayName, equipmentItem, mouthpieceDisplayValue } from "./catalog.js";
 
 import { aceItem } from "./aceInventory.js";
 import { specterItem } from "./specterInventory.js";
@@ -11,7 +11,7 @@ const SLOT_LABELS = Object.freeze({ HeadWear: "Helmet", FaceMask: "Facemask", Fa
 const gearLabel = (asset, slot, options) => { const label = slot === "MouthWear" ? mouthpieceDisplayValue(asset, options) : equipmentDisplayName(asset, options); return label === asset && /(?:^|_)None$/i.test(asset) ? "None" : label; };
 
 // Presentation only. Exact saved IDs and complete blobs stay in the CSV audit.
-export function equipmentPreviewChanges(beforeRaw, afterRaw, options) {
+export function equipmentPreviewChanges(beforeRaw, afterRaw, options, removals = []) {
   const describe = raw => {
     const entries = new Map(), counts = new Map();
     for (const loadout of JSON.parse(raw)?.loadouts ?? []) {
@@ -19,10 +19,16 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options) {
       counts.set(identity, number);
       const slots = new Map();
       for (const element of loadout.loadoutElements ?? []) {
-        if (!element.slotType || typeof element.itemAssetName !== "string") continue;
-        const ordinal = (slots.get(element.slotType) ?? 0) + 1;
-        if (!/(?:^|_)None$/i.test(element.itemAssetName)) slots.set(element.slotType, ordinal);
-        entries.set(`${identity}|${number}|${element.slotType}|${ordinal}`, { slot: element.slotType, asset: element.itemAssetName });
+        const asset = element?.itemAssetName;
+        if (typeof asset !== "string") continue;
+        let slot = element.slotType ?? element.slot;
+        if (!slot) {
+          const knownSlots = equipmentItem(asset, options)?.slots;
+          slot = knownSlots?.length === 1 ? knownSlots[0] : "Equipment";
+        }
+        const ordinal = (slots.get(slot) ?? 0) + 1;
+        if (!/(?:^|_)None$/i.test(asset)) slots.set(slot, ordinal);
+        entries.set(JSON.stringify([identity, number, slot, ordinal]), { slot, asset });
       }
     }
     return entries;
@@ -36,7 +42,13 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options) {
       const slot = newItem?.slot ?? oldItem.slot;
       const currentSource = equipmentSource(oldItem?.asset,options), proposedSource = equipmentSource(newItem?.asset,options);
       const type = (slot === "NeckWear" && (currentSource || proposedSource) ? "Neckwear" : SLOT_LABELS[slot]) ?? slot.replace(/([a-z])([A-Z])/g, "$1 $2");
-      const change = { type, currentValue: oldItem ? gearLabel(oldItem.asset, slot, options) : "Not Equipped", proposedValue: newItem ? gearLabel(newItem.asset, slot, options) : "Not Equipped", ...(currentSource ? {currentSource} : {}), ...(proposedSource ? {proposedSource} : {}) };
+      const removed = !newItem && removals.some(removal => removal.slot === slot && (removal.originalItem ?? removal.oldItem) === oldItem.asset);
+      const change = {
+        type: removed ? "Remove Specific Item(s)" : type,
+        currentValue: oldItem ? (removed ? type + ": " : "") + gearLabel(oldItem.asset, slot, options) : "Not Equipped",
+        proposedValue: newItem ? gearLabel(newItem.asset, slot, options) : "Not Equipped",
+        ...(currentSource ? { currentSource } : {}), ...(proposedSource ? { proposedSource } : {}),
+      };
       // Collapse identical changes across duplicate on-field loadouts.
       changes.set(JSON.stringify(change), change);
     }

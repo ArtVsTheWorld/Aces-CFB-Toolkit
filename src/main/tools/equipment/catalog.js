@@ -322,6 +322,7 @@ export function recolorEquipmentItem(itemName, theme, options) {
 // Return only verified variants. Callers that need to guarantee a specific
 // color must be able to distinguish a missing variant from an unchanged item.
 export function equipmentColorVariant(itemName, theme, options) {
+  if (RETIRED_EQUIPMENT_ITEMS.has(String(itemName ?? ""))) return null;
   if(isRecolorableTowel(itemName))return towelColorVariant(itemName,theme,options);
   if(aceItem(itemName)||itemName===UNLOCKED_ROLLED_HOODIE){
     return options?.usingAceEquipmentMod===true?aceColorFamily(itemName)?.[theme]??null:null;
@@ -333,7 +334,6 @@ export function equipmentColorVariant(itemName, theme, options) {
   }
   if (rawStockOriginals.has(itemName)) return null;
   const value = String(itemName ?? "");
-  if(RETIRED_EQUIPMENT_ITEMS.has(value))return MapperEditor.retiredItemLabel(value);
   const explicit = EXPLICIT_COLOR_LOOKUP.get(value);
   if (explicit) return explicit.get(theme) ?? null;
   if (equipmentItem(value)?.displayOnly) return null;
@@ -373,7 +373,7 @@ for (const item of EQUIPMENT_ITEMS.filter(item => item.category === "Mouthpiece"
 
 export function recolorMouthpieceItem(itemName, theme) {
   const value = String(itemName ?? "");
-  if(RETIRED_EQUIPMENT_ITEMS.has(value))return MapperEditor.retiredItemLabel(value);
+  if (RETIRED_EQUIPMENT_ITEMS.has(value)) return value;
   const explicit = EXPLICIT_COLOR_LOOKUP.get(value);
   if (explicit) return explicit.get(theme) ?? value;
   const match = value.match(/^(.*_)([^_]+?)(\d*)$/);
@@ -391,7 +391,7 @@ export function recolorMouthpieceItem(itemName, theme) {
 
 export function isToolMouthpieceColor(itemName) {
   const value = String(itemName ?? "");
-  if(RETIRED_EQUIPMENT_ITEMS.has(value))return MapperEditor.retiredItemLabel(value);
+  if (RETIRED_EQUIPMENT_ITEMS.has(value)) return false;
   const item = BY_ITEM_NAME.get(value);
   if (!item || item.category !== "Mouthpiece") return false;
   if (item.themeColors) return item.themeColors.every(color => EQUIPMENT_COLOR_THEMES.includes(color));

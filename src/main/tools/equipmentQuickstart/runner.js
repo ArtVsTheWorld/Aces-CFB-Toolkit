@@ -27,7 +27,7 @@ import {protectedTattooVisualRows} from '../equipment/realTattooProtection.js';
 import {equipmentSettingsDonors} from '../equipment/preparationData.js';
 import {loadEquipmentSettingsTables,prepareEquipment} from '../equipment/shared.js';
 import {DEFAULT_VISOR_FREQUENCIES} from '../equipment/core/passSettings.js';
-import {modPoolEditorCatalog} from '../equipment/core/modPools.js';
+import {modPoolDefinitions,modPoolEditorCatalog} from '../equipment/core/modPools.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
 import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equipment/core/mouthpieceSettings.js';
 
@@ -47,6 +47,7 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   raw: ['neckwear','necklaces','facepaint'],
   ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads']
 });
+const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
 let quickstartCatalog;
 function quickstartPoolCatalog(options) {
   if (!options && quickstartCatalog) return quickstartCatalog;
@@ -73,7 +74,19 @@ export function quickstartSettings(input){
   const mods=quickstartOptions(input);
   const randomizer={...normalizeEquipmentOptions({installedSources:input?.installedSources,top:30,classes:[],redshirtGroup:'all',protectOriginalEaPlayers:mods.protectOriginalEaPlayers,noDripProfile:true,usingUnlockedMod:mods.unlocked,usingAceEquipmentMod:mods.ace,usingRawAccessoriesMod:mods.raw,usingEquipmentTruckMod:mods.gameday,usingSpecterMod:mods.specter,modPools:quickstartPoolOverrides(input?.poolOverrides,mods)},true),quickstartFinishesGear:true,donorOnlyPositions:['K','P'],allowDonorOnlyNoDrip:true,donorOnlyGlovesPositions:['QB']};
   const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,unlockedTattooCap:30,fillFrequencies:{tattoos:true,cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,secondaryAccessoryTheme:SecondaryAccessoryTheme.normalize(input?.secondaryAccessoryTheme,true),unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
-  return {mods,randomizer,patcher};
+  const explicitRecolorItems = new Set();
+  if (input?.poolOverrides) {
+    const defaults = modPoolDefinitions(randomizer);
+    for (const [source, categories] of Object.entries(input.poolOverrides)) for (const [category, requested] of Object.entries(categories)) {
+      if (!Array.isArray(requested?.items)) continue;
+      const items = randomizer.modPools[source][category].items;
+      const defaultItems = defaults[source].find(entry => entry.id === category).defaultItems;
+      if (items.length !== defaultItems.length || items.some(item => !defaultItems.includes(item))) {
+        for (const item of items) explicitRecolorItems.add(item);
+      }
+    }
+  }
+  return {mods,randomizer,patcher,explicitRecolorItems};
 }
 export function sampleQuickstartDonors(donors,limit=30){
   const groups=new Map();
@@ -121,7 +134,16 @@ async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,inclu
 export function finishQuickstartEquipment({players,visuals,visualsTableId,settings,changes,seed,rosterRows,processedRows=new Set(changes.map(change=>change.target.row)),teamNames,recolorTeamNames=teamNames,fcsTeamIndexes=new Set(),donorRows=new Set(),dynastyId,originalVisuals,runCorrections=action=>action()}){
   const recordRows=new Map(players.map((record,row)=>[record,row]));
   const nonSpecialist=record=>!['K','P'].includes(String(sf(record,'Position')).toUpperCase());
-  const fixes=runCorrections(()=>applyGlobalEquipmentFixes(players,visuals,visualsTableId,{...settings.patcher,deferAccessoryRecolor:true,quickstartTapeDefaults:true,canAddVisor:quickstartVisorFits,teamNames,recolorTeamNames,fcsTeamIndexes,activePlayerRows:rosterRows,uniformPopulationEligible:nonSpecialist,eligiblePlayer:record=>processedRows.has(recordRows.get(record))&&nonSpecialist(record)}));
+  const explicitRecolorItemsByVisual = new Map();
+  if (settings.explicitRecolorItems?.size) {
+    for (const change of changes) {
+      const items = QUICKSTART_POOL_CHANGE_KEYS.flatMap(key => change[key] ?? [])
+        .flatMap(addition => addition.newItem.split(' + '))
+        .filter(asset => settings.explicitRecolorItems.has(asset));
+      if (items.length) explicitRecolorItemsByVisual.set(change.visualsRow, new Set(items));
+    }
+  }
+  const fixes=runCorrections(()=>applyGlobalEquipmentFixes(players,visuals,visualsTableId,{...settings.patcher,deferAccessoryRecolor:true,explicitRecolorItemsByVisual,quickstartTapeDefaults:true,canAddVisor:quickstartVisorFits,teamNames,recolorTeamNames,fcsTeamIndexes,activePlayerRows:rosterRows,uniformPopulationEligible:nonSpecialist,eligiblePlayer:record=>processedRows.has(recordRows.get(record))&&nonSpecialist(record)}));
   applyQuickstartSpecialistCutoff({players,visuals,visualsTableId,settings,rosterRows,processedRows,teamNames,fcsTeamIndexes},fixes);
   simplifyQuickstartAccessories({changes,visuals,originalVisuals,seed});
   applyQuickstartSleeveStyling({changes,players,visuals,visualsTableId,dynastyId,donorRows,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,unlocked:settings.mods.unlocked,raw:settings.mods.raw,ace:settings.mods.ace,patcherLowestEntries:fixes.lowestEntries});
@@ -183,8 +205,9 @@ async function preview(context){
   for(const change of randomized.changes){
     const newRaw=sf(loaded.visuals.records[change.visualsRow],'RawData'),oldRaw=before.get(change.visualsRow);
     const finalLoadouts=JSON.parse(newRaw).loadouts.filter(l=>l.loadoutType==='PlayerOnField');
-    for(const key of ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'])change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext);
-    const accessoryTheme = accessoryThemePreview(accessoryThemes.get(change.target.row), newRaw);
+    const theme = accessoryThemes.get(change.target.row);
+    for(const key of QUICKSTART_POOL_CHANGE_KEYS)change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext,theme?.edits);
+    const accessoryTheme = accessoryThemePreview(theme, newRaw);
     const {newRawData,noDrip,noDripChanges,...audit}=change;
     donorAudits.set(change.target.row, accessoryTheme ? { ...audit, accessoryTheme } : audit);
     if(newRaw!==oldRaw)assignments.push({table:'visuals',row:change.visualsRow,field:'RawData',oldValue:oldRaw,newValue:newRaw});

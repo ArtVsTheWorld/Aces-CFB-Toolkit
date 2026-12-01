@@ -227,15 +227,36 @@ async function analyze(context, freshman) {
       ...change, player: `${change.firstName} ${change.lastName}`, position: displayPosition(change.position),
       accessoryTheme: accessoryThemePreview(change.theme, newRaw.get(change.visualsRow)),
     }));
-    fullPreviewRows = groupPatcherPreviewRows(previewChanges, themeRows)
-      .sort((a, b) => a.team.localeCompare(b.team) || a.player.localeCompare(b.player) || a.row - b.row);
+    const writes = new Map(assignments.map(change => [change.row, change]));
+    const reviewed = new Map(groupPatcherPreviewRows(previewChanges, themeRows).map(player => [player.row, player]));
+    const removals = new Map();
+    for (const change of fixes.removeEquipmentChanges) {
+      if (!removals.has(change.row)) removals.set(change.row, []);
+      removals.get(change.row).push(change);
+    }
+    fullPreviewRows = loaded.players.records.flatMap((record, row) => {
+      if (!record || record.isEmpty) return [];
+      const ref = parseRef(sf(record, "CharacterVisuals"));
+      const write = ref?.tableId === loaded.visuals.header.tableId ? writes.get(ref.row) : null;
+      const prior = reviewed.get(row);
+      if (!write) return prior?.accessoryTheme?.note ? [{ ...prior, changes: [] }] : [];
+      const player = prior ?? {
+        row, team: teamNames.get(Number(sf(record, "TeamIndex"))) ?? "Unknown team",
+        player: [sf(record, "FirstName"), sf(record, "LastName")].filter(Boolean).join(" "),
+        position: displayPosition(sf(record, "Position")), classYear: sf(record, "SchoolYear"),
+        redshirtStatus: sf(record, "RedshirtStatus"), overall: sf(record, "OverallRating"),
+      };
+      const changes = equipmentPreviewChanges(write.oldValue, write.newValue, options, removals.get(row));
+      const correctionPasses = [...new Set(prior?.changes.map(change => change.type) ?? [])];
+      return [{ ...player, changes, correctionPasses }];
+    }).sort((a, b) => a.team.localeCompare(b.team) || a.player.localeCompare(b.player) || a.row - b.row);
     reportRows = fullPreviewRows.map(player => {
       const proposed = player.changes.map(change => `${change.type}: ${change.proposedValue}`);
       if (player.accessoryTheme) {
         proposed.push(SecondaryAccessoryTheme.describe(player.accessoryTheme));
         if (player.accessoryTheme.note) proposed.push(player.accessoryTheme.note);
       }
-      return [player.changes.map(change => change.type).join("; "), player.team, player.player, player.position, player.classYear, player.redshirtStatus, player.overall, player.changes.map(change => `${change.type}: ${change.currentValue}`).join("; "), proposed.join("; "), ...visualAudit(player.row, loaded.players, oldRaw, newRaw)];
+      return [(player.correctionPasses?.length ? player.correctionPasses : player.changes.map(change => change.type)).join("; "), player.team, player.player, player.position, player.classYear, player.redshirtStatus, player.overall, player.changes.map(change => `${change.type}: ${change.currentValue}`).join("; "), proposed.join("; "), ...visualAudit(player.row, loaded.players, oldRaw, newRaw)];
     });
     details = {
       removeEquipmentPlayersChanged: new Set((fixes.removeEquipmentChanges??[]).map(change=>change.row)).size,
@@ -244,7 +265,7 @@ async function analyze(context, freshman) {
       lowerJerseyPlayersChanged: new Set(fixes.lowerJerseyChanges.map(change => change.row)).size,
       cutoffPantsPlayersChanged: new Set(fixes.cutoffPantsChanges.map(change => change.row)).size,
       seed: options.seed,
-      visualsChanged: fixes.visualsChanged,
+      visualsChanged: writes.size,
       helmetFix: options.helmetFix,
       visorFix: options.visorFix, rolledJerseyFix: options.rolledJerseyFix, unlockedMouthpieceFix: options.unlockedMouthpieceFix,
       helmetMixExcludesZero: Boolean(options.helmetDistribution),
@@ -282,7 +303,7 @@ async function analyze(context, freshman) {
       unlockedTattooPlayersRepaired: fixes.unlockedTattooPlayersRepaired,
       unlockedTattooPopulation: fixes.unlockedTattooPopulation,
       populationSafeguards: fixes.populationSafeguards,
-      totalCorrectionActions: previewChanges.length,
+      totalCorrectionActions: fullPreviewRows.reduce((total, player) => total + player.changes.length, 0),
       totalPreviewRows: fullPreviewRows.length,
       changes: limitEquipmentPreview(fullPreviewRows)
     };

@@ -128,10 +128,18 @@ export function enforceGeneratedEquipmentCompatibility(loadouts, state, position
 
 // Optional-pool descriptions must describe what survived No Drip and final
 // compatibility checks, not earlier rolls that were subsequently removed.
-export function finalGeneratedChanges(loadouts, changes, options) {
+export function finalGeneratedChanges(loadouts, changes, options, recolors = []) {
   return changes.flatMap(change => {
-    const names = [...new Set(change.newItem.split(" + "))].filter(name => loadouts.some(loadout => loadout.loadoutElements.some(element => change.slots.includes(element.slotType) && element.itemAssetName === name)));
-    if (!names.length) return [];
-    return [{ ...change, newItem: names.join(" + "), displayName: names.length===1&&names[0]===change.newItem ? change.displayName : names.map(name => equipmentItem(name, options)?.displayName ?? equipmentDisplayName(name)).join(" + ") }];
+    const original = change.newItem.split(" + ");
+    const names = new Set();
+    for (const [index, loadout] of loadouts.entries()) for (const element of loadout.loadoutElements ?? []) {
+      const slot = element.slotType ?? element.slot, asset = element.itemAssetName;
+      if (!change.slots.includes(slot)) continue;
+      if (original.includes(asset) || recolors.some(edit => edit.loadout === index && edit.slot === slot &&
+          edit.newItem === asset && original.includes(edit.oldItem))) names.add(asset);
+    }
+    if (!names.size) return [];
+    const surviving = [...names];
+    return [{ ...change, newItem: surviving.join(" + "), displayName: surviving.length===1&&surviving[0]===change.newItem ? change.displayName : surviving.map(name => equipmentItem(name, options)?.displayName ?? equipmentDisplayName(name)).join(" + ") }];
   });
 }

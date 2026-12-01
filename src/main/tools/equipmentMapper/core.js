@@ -107,7 +107,7 @@ export function buildMapperPreview(players,library,inputRules){
           let chosen=replacement,colorNote;const before=elements.find(element=>resolveMapperSlot(element,resolution)===matchedSlot),originalBefore=resolved.find(element=>element.slotType===matchedSlot),currentColors=equipmentSemantics(originalBefore?.itemAssetName,modContext)?.colors??[];
           if(rule.preserveColor&&currentColors.length&&!MapperEditor.empty(replacement)){
             const candidates=selection.categorySelection?selection.memberIds.map(id=>items.get(id)):library.items;
-            const matchesColor=item=>item.copyable!==false&&item.slot===replacement.slot&&isDeepStrictEqual(item.colors,currentColors);
+            const matchesColor=item=>item.copyable!==false&&!item.assignmentIssue&&item.slot===replacement.slot&&isDeepStrictEqual(item.colors,currentColors);
             const preferred=currentColors.length===1&&equipmentColorVariant(replacement.asset,currentColors[0],modContext);
             chosen=candidates.find(item=>item.asset===replacement.asset&&matchesColor(item))
               ??candidates.find(item=>item.asset===preferred&&matchesColor(item))
@@ -120,7 +120,7 @@ export function buildMapperPreview(players,library,inputRules){
             const color=palette&&isRecolorableTowel(chosen.asset)?towelTheme(palette):palette;
             const asset=color&&equipmentColorVariant(chosen.asset,color,modContext);
             const variant=asset&&bySlotAsset.get(slot+'|'+asset);
-            if(variant&&variant.copyable!==false&&variant.colors?.includes(color)&&
+            if(variant&&variant.copyable!==false&&!variant.assignmentIssue&&variant.colors?.includes(color)&&
                 (!selection.categorySelection||selection.memberIds.includes(variant.id)))chosen=variant;
             else if(!color||!chosen.colors?.includes(color))colorNote=color?'No matching color in the selected catalog. Used the selected color.':'No accessory color found. Used the selected color.';
           }

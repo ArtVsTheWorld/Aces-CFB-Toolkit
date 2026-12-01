@@ -1,12 +1,13 @@
 /* One catalog picker for existing items, replacements and conditions. */
-function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,state={}}={}){
+function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,state={},includeHistorical=false}={}){
   const allItems=MapperEditor.withCategories(prepared.items),items=new Map(allItems.map(item=>[item.id,item]));
   const bulkGroups=new Map();
   for(const item of allItems.filter(i=>i.categorySelection&&!i.legacy)){
     if(!bulkGroups.has(item.category))bulkGroups.set(item.category,{id:'all:'+item.category,name:item.name,category:item.category,categorySelection:true,variantIds:[]});
     bulkGroups.get(item.category).variantIds.push(item.id);
   }
-  const groups=[...bulkGroups.values(),...prepared.groups.filter(group=>!group.legacyEmpty).map(group=>({...group,category:MapperEditor.categoryOf(group)}))].map(group=>({...group,choices:group.variantIds.map(id=>items.get(id)).filter(item=>!item.legacy&&item.copyable!==false&&(!slot||item.slot===slot)&&filter(item))})).filter(group=>group.choices.length).sort((a,b)=>a.category.localeCompare(b.category)||Number(Boolean(b.categorySelection))-Number(Boolean(a.categorySelection))||Number(Boolean(b.emptySelection))-Number(Boolean(a.emptySelection))||a.name.localeCompare(b.name));
+  const historical=includeHistorical?allItems.filter(item=>item.assignmentIssue).map(item=>({id:item.id,name:item.name+' (existing only)',category:MapperEditor.categoryOf(item),variantIds:[item.id]})):[];
+  const groups=[...bulkGroups.values(),...historical,...prepared.groups.filter(group=>!group.legacyEmpty).map(group=>({...group,category:MapperEditor.categoryOf(group)}))].map(group=>({...group,choices:group.variantIds.map(id=>items.get(id)).filter(item=>(!item.legacy||includeHistorical&&item.assignmentIssue)&&item.copyable!==false&&(!slot||item.slot===slot)&&filter(item))})).filter(group=>group.choices.length).sort((a,b)=>a.category.localeCompare(b.category)||Number(Boolean(b.categorySelection))-Number(Boolean(a.categorySelection))||Number(Boolean(b.emptySelection))-Number(Boolean(a.emptySelection))||a.name.localeCompare(b.name));
   const sourceLabels=new Map(groups.flatMap(group=>group.choices).map(item=>[item.id,MapperEditor.sourceLabels(item,allItems).join(' / ')]));
   for(const group of groups)group.searchText=[group.name,group.category,...group.choices.map(item=>sourceLabels.get(item.id))].join(' ').toLowerCase();
   const categoryLabel=category=>({Undershirt:"Undershirts",Tattoo:"Tattoos"})[category]??category;
@@ -36,7 +37,7 @@ function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,st
   root.querySelector('[data-map-items]').onclick=event=>{const button=event.target.closest('[data-map-choose]');if(button)onChoose(items.get(button.closest('article').querySelector('[data-map-choice]')?.value??button.dataset.mapChoose));};render();
 }
 
-function mountMapperPicker(dialog,host,prepared,{title,description,slot,filter,state,onChoose,onCancel}){
+function mountMapperPicker(dialog,host,prepared,{title,description,slot,filter,state,includeHistorical,onChoose,onCancel}){
   const heading=dialog.querySelector('h2'),intro=dialog.querySelector('.configuration-description'),actions=dialog.querySelector('.configuration-footer-actions'),dirty=dialog.querySelector('[data-config-dirty]'),close=dialog.querySelector('.configuration-header [data-config-cancel]');
   const old={title:heading.textContent,description:intro.textContent,dirty:dirty.textContent,close:close.textContent,label:close.getAttribute('aria-label')},saved=document.createDocumentFragment();
   while(actions.firstChild)saved.append(actions.firstChild);
@@ -45,7 +46,7 @@ function mountMapperPicker(dialog,host,prepared,{title,description,slot,filter,s
   const cancel=event=>{event?.preventDefault();event?.stopImmediatePropagation();finish();onCancel();};
   const finish=()=>{dialog.removeEventListener('cancel',cancel,true);close.removeEventListener('click',cancel,true);heading.textContent=old.title;intro.textContent=old.description;dirty.textContent=old.dirty;close.textContent=old.close;close.setAttribute('aria-label',old.label);actions.replaceChildren(saved);};
   dialog.addEventListener('cancel',cancel,true);close.addEventListener('click',cancel,true);actions.querySelector('[data-map-back]').onclick=cancel;
-  mapperLibraryPanel(host,prepared,item=>{finish();onChoose(item);},{slot,filter,state});host.querySelector('[data-map-search]').focus({preventScroll:true});
+  mapperLibraryPanel(host,prepared,item=>{finish();onChoose(item);},{slot,filter,state,includeHistorical});host.querySelector('[data-map-search]').focus({preventScroll:true});
 }
 
 function openMapperBrowser(prepared,onChoose){
