@@ -3,6 +3,7 @@
 General
 - Redesigned the Toolkit around focused tool windows, compact settings, and clearer Preview and Apply actions
 - Tools is now the landing page. It shows the controlled team’s logo and Dynasty Hub background, with a default backdrop for teams without bundled art. Custom dynasty artwork still takes priority
+- Settings can use the active team’s primary color for buttons and highlights, with 25% more saturation. It starts on and falls back to your manual accent when the save has no team color
 - Tools remember your last-used settings. Config Presets now groups Load and Save Preset with an overflow menu for import, export, and other actions
 - Reduced repeat save reads when switching tools. Preview and Apply still verify the current save
 - Help now opens a short interactive walkthrough that can be replayed at any time
@@ -44,8 +45,8 @@ Roster Generator
 - Reworked the Bulk Team Editor. Apply shared changes to selected teams, preserve individual exceptions, or change individual fields in the team list
 - Roster Generator supports eligible Road to Glory saves and preserves the user player
 - Standard names now use the frequency of names from 15,824 players across 138 FBS teams, with variation by hometown region
-- Common first names and surnames can repeat within a team, and duplicate full names remain blocked. Skin-tone settings stay independent of Standard name selection
-- In batches of 85-player rosters, the median was six repeated first-name slots, five repeated surname slots, 24 U.S. top-100 first names, and 19 U.S. top-100 surnames
+- Standard names now respect the generated player’s light, medium, or dark skin-tone group while keeping 2026 FBS frequencies and hometown weighting. Broad or uncertain names remain eligible for any tone. Common names can repeat, and duplicate full names remain blocked
+- In batches of 85-player rosters, the median was six repeated first-name slots, four repeated surname slots, 24 U.S. top-100 first names, and 19 U.S. top-100 surnames
 
 History
 - Combined History and Reports into one page that defaults to This Dynasty. Saved reviews, reports, backup details, and standalone reports are available from the same list

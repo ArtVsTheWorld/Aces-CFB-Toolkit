@@ -2,6 +2,8 @@ import test from'node:test';import assert from'node:assert/strict';
 import{loadObservedCatalog}from'../src/main/tools/rosterGenerator/catalog.js';import{mixNamePools,USER_MIX_SURNAMES}from'../src/main/tools/rosterGenerator/appearanceMixes.js';
 import{createNameHistory,recordNameUsage,variedMixName,validSurname,rosterSurnamePool,drawStandardRosterName}from'../src/main/tools/rosterGenerator/names.js';import{mulberry32}from'../src/main/tools/longSnap/core.js';
 import{FBS_NAME_FREQUENCIES,STANDARD_NAME_ADDITIONS,allowedGeneratedSurname,nameKey,standardRosterNames}from'../src/main/tools/rosterGenerator/namePoolData.js';
+import {rosterNameEligible,rosterNameToneCatalog,rosterToneNamePools,validateRosterNameToneCatalog} from '../src/main/tools/rosterGenerator/nameToneCatalog.js';
+import {planBrothers} from '../src/main/tools/rosterGenerator/brothers.js';
 const catalog=loadObservedCatalog().catalog;
 test('expanded theme lists use observed or explicitly approved tokens and fit the game fields',()=>{
  for(const mix of ['latino','polynesian']){const p=mixNamePools(catalog,mix);assert.ok(p.first.length>=110);assert.ok(p.last.length>=110);assert.equal(new Set(p.first).size,p.first.length);assert.equal(new Set(p.last).size,p.last.length);for(const n of p.first)assert.ok(catalog.names.first.includes(n)&&Buffer.byteLength(n)<=17);for(const n of p.last)assert.ok((catalog.names.last.includes(n)||USER_MIX_SURNAMES[mix].includes(n))&&Buffer.byteLength(n)<=21);}
@@ -25,7 +27,7 @@ test('the automatic name spreading is seeded and isolated from a previous run',(
  const sample=()=>{const pool=mixNamePools(catalog,'polynesian'),local=createNameHistory(),run=createNameHistory(),used=new Set();return Array.from({length:85},(_,row)=>{const n=variedMixName(pool.first,pool.last,used,mulberry32(500+row),'polynesian',local,run);recordNameUsage(local,n[0],n[2]);recordNameUsage(run,n[0],n[2]);return n;});};assert.deepEqual(sample(),sample());
 });
 
-test('Standard uses schema-safe FBS and approved names without narrowing the pool by skin tone',()=>{
+test('Standard starts with schema-safe FBS and approved names',()=>{
  assert.equal(FBS_NAME_FREQUENCIES.source.teams,138);
  assert.equal(FBS_NAME_FREQUENCIES.source.uniqueAthletes,15824);
  assert.equal(FBS_NAME_FREQUENCIES.benchmarks.samples,20700);
@@ -38,6 +40,51 @@ test('Standard uses schema-safe FBS and approved names without narrowing the poo
    const otherTone={...catalog,names:{...catalog.names,lastByTone:{light:{MadeUp:1000}}}};
    assert.deepEqual(standardRosterNames(otherTone,kind),names);
  }
+});
+
+test('every selectable name is classified and the optional Medium mixes retain all choices', () => {
+ validateRosterNameToneCatalog(catalog);
+ const entries=rosterNameToneCatalog(catalog);
+ for(const mix of ['latino','polynesian'])for(const tone of [4,5]){
+  assert.deepEqual(rosterToneNamePools(catalog,mix,tone),mixNamePools(catalog,mix));
+ }
+ assert.equal(entries.first.get('daquan').tag,'dark');
+ assert.equal(entries.first.get('jack').review,true);
+ assert.equal(entries.first.get('jack').tag,'any');
+ assert.ok([...entries.last.values()].some(entry=>entry.review));
+});
+
+test('DaQuan is never eligible for light tones, including a forced fallback draw', () => {
+ for(const tone of [1,2,3]){
+  const {first,last}=rosterToneNamePools(catalog,'standard',tone);
+  assert.ok(!first.some(name=>nameKey(name)==='daquan'));
+  const given=first.filter(name=>['aiden','daquan'].includes(nameKey(name)));
+  const eligibleSurnames=last.filter(name=>nameKey(name)==='smith');
+  const fallback=drawStandardRosterName(given,eligibleSurnames,new Set(),()=>0,createNameHistory(),
+    'Louisiana',{hyphen:true,suffix:''});
+  assert.equal(nameKey(fallback[0]),'aiden');
+  assert.equal(fallback[1],'Smith');
+ }
+ for(const tone of [6,7,8])assert.ok(rosterNameEligible(catalog,'first','DaQuan','standard',tone));
+});
+
+test('a listed compound surname must also match the tags of both components', () => {
+ const synthetic={names:{last:['Gray','King','Gray-King'],lastByTone:{dark:{Gray:40}}},appearances:[]};
+ assert.equal(rosterNameToneCatalog(synthetic).last.get('gray-king').tag,'any');
+ assert.equal(rosterNameEligible(synthetic,'last','Gray-King','standard',2),false);
+ assert.equal(rosterNameEligible(synthetic,'last','Gray-King','standard',7),true);
+});
+
+test('brothers can share a compound surname only when both components fit', () => {
+ const model={catalog:{names:{last:['Gray','King'],lastByTone:{dark:{Gray:40}}},appearances:[]}};
+ const pair=tone=>['Gray-King','Smith'].map((surname,row)=>({
+   row,fields:{FirstName:row?'Aaron':'James',LastName:surname,PLYR_HOME_TOWN:'Atlanta',
+     PLYR_HOME_STATE:'Georgia',HomePipeline:'MetroAtlanta'},
+   provenance:{skinTone:tone,appearanceMix:'standard',surname:{parts:surname.split('-'),suffix:''}},
+ }));
+ const seed=Array.from({length:250},(_,seed)=>seed).find(seed=>planBrothers(pair(7),model,seed).size===2);
+ assert.ok(Number.isInteger(seed));
+ assert.equal(planBrothers(pair(2),model,seed).size,0);
 });
 
 test('Gooch is blocked in stale weighted catalogs and in plain, hyphenated, and suffixed names',()=>{

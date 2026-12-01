@@ -17,14 +17,47 @@ function accentPalette(color, dark = false, baseColor=null) {
   const css = channels => `rgb(${channels.map(Math.round).join(" ")})`;
   return { "--action": css(action), "--action-2": css(action.map(channel => dark ? channel + (255 - channel) * .08 : channel * .90)), "--action-soft": `color-mix(in srgb, ${css(action)} 14%, var(--surface))`, "--action-ink": accentContrast(action, [255, 255, 255]) >= 4.5 ? "#ffffff" : "#10171d", "--shell-accent": css(shell), "--shell-active": css(shell.map(channel => channel * .32)), "--green": css(action), "--green2": css(action) };
 }
+function saturatedTeamColor(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color ?? '')) return null;
+  const rgb = [1, 3, 5].map(index => parseInt(color.slice(index, index + 2), 16) / 255);
+  const high = Math.max(...rgb), low = Math.min(...rgb), chroma = high - low;
+  if (chroma === 0) return color;
+  const lightness = (high + low) / 2;
+  const boosted = Math.min(chroma * 1.25, 1 - Math.abs(2 * lightness - 1)) / chroma;
+  return '#' + rgb.map(channel => Math.round((lightness + (channel - lightness) * boosted) * 255).toString(16).padStart(2, '0')).join('');
+}
+function teamAccentColor(settings) {
+  return settings?.useTeamAccent === false ? null : saturatedTeamColor(activeArtworkTeam()?.primaryColor);
+}
 function applyAccentColor(settings) {
   const root = document.documentElement, dark=root.dataset.theme==='dark';
   for(const [name,value]of Object.entries(mainPalette(settings?.baseColor,dark)))root.style.setProperty(name,value);
-  const palette = accentPalette(settings?.accentColor??(dark?'#31c878':'#087a45'),dark,settings?.baseColor);
+  const team = teamAccentColor(settings);
+  const palette = accentPalette(team ?? settings?.accentColor ?? (dark?'#31c878':'#087a45'),dark,settings?.baseColor);
   if (palette) root.dataset.customAccent = "true"; else delete root.dataset.customAccent;
   for (const name of ACCENT_VARIABLES) if (palette) root.style.setProperty(name, palette[name]); else root.style.removeProperty(name);
+  const manual = document.getElementById('accent-manual');
+  if (manual) manual.disabled = Boolean(team);
+  const status = document.getElementById('team-accent-status');
+  if (status) status.textContent = team ? activeArtworkTeam().name + ' · ' + team : '';
 }
 function bindAccentSettings() {
+  const teamToggle = document.getElementById('use-team-accent');
+  teamToggle?.addEventListener('change', async () => {
+    teamToggle.disabled = true;
+    const settings = state.bootstrap.settings;
+    try {
+      const saved = await window.cfbToolkit.updateTeamAccent(teamToggle.checked);
+      settings.useTeamAccent = saved.useTeamAccent;
+      applyAccentColor(settings);
+    } catch (error) {
+      toast(readableError(error).message);
+    } finally {
+      teamToggle.checked = settings.useTeamAccent !== false;
+      teamToggle.disabled = false;
+    }
+  });
+  applyAccentColor(state.bootstrap.settings);
   for(const [id,key,method,fallback,label]of [['accent','accentColor','updateAccent','#087a45','Default green'],['base','baseColor','updateBaseColor','#808080','Neutral']]){
     const input=document.querySelector('#'+id+'-color'),reset=document.querySelector('#'+id+'-reset');if(!input||!reset)continue;
     let revision=0;

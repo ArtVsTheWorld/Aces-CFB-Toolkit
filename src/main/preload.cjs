@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   resetToolLastUsed: toolId => ipcRenderer.invoke("settings:reset-tool-last-used", toolId),
   updateTheme: theme => ipcRenderer.invoke(channels.updateTheme, theme),
   updateAccent: color => ipcRenderer.invoke("settings:update-accent", color),
+  updateTeamAccent: enabled => ipcRenderer.invoke("settings:update-team-accent", enabled),
   updateBaseColor: color => ipcRenderer.invoke("settings:update-base-color", color),
   acknowledgeRelease: version => ipcRenderer.invoke("updates:acknowledge-release", version),
   savePreset: request => ipcRenderer.invoke("settings:save-preset", request),

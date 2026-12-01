@@ -13,7 +13,7 @@ import { validateReportLocation } from "./services/reportLocations.js";
 import { exportDiscordReport } from "./services/discordReport.js";
 import { appPaths, commentaryMapPath, schemaDirectory, schemaPath } from "./services/paths.js";
 import { SUPPORTED_SCHEMAS } from "./services/save.js";
-import { SettingsStore, normalizeAccentColor, validateRatingsDisplay } from "./services/settings.js";
+import { SettingsStore, normalizeAccentColor, validateRatingsDisplay, validateTeamAccent } from "./services/settings.js";
 import { validatePresetConfiguration, ToolPresets } from "./services/toolPresets.js";
 import { FocusedToolPreferences, preferencesScope } from "./services/focusedToolPreferences.js";
 import InstalledEquipmentSources from "../shared/installedEquipmentSources.cjs";
@@ -214,6 +214,7 @@ function registerIpc() {
   ipcMain.handle(IPC.updateRatingsDisplay, (_event, value) => settings.update({ratingsDisplay: validateRatingsDisplay(value)}));
   ipcMain.handle(IPC.updateTheme, (_event, theme) => { if (!["light", "dark"].includes(theme)) throw new Error("Theme must be light or dark."); return settings.update({ theme }); });
   ipcMain.handle(IPC.updateAccent, (_event, color) => settings.update({ accentColor: normalizeAccentColor(color) }));
+  ipcMain.handle(IPC.updateTeamAccent, (_event, enabled) => settings.update({ useTeamAccent: validateTeamAccent(enabled) }));
   ipcMain.handle(IPC.updateBaseColor, (_event,color)=>settings.update({baseColor:normalizeAccentColor(color)}));
   ipcMain.handle(IPC.homeContext, async (event, request) => {
     if(!sessionActiveSave)return null;const savePath=sessionActiveSave;

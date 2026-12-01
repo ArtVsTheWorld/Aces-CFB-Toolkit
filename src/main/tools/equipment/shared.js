@@ -7,6 +7,7 @@ import { completePlan, saveFingerprint, storePlan, takePlan } from "../jersey/pl
 import { parseRef, sf } from "./openSave.js";
 import { installVisualsWriteSafety, saveEquipmentCandidate, snapshotVisualsForVerification } from "./visualsSafety.js";
 import { isVisualOverflowStorage } from "./visualStorage.js";
+import { teamBackgroundColor } from "../../services/teamColors.js";
 import {assertEquipmentAssetWrites} from "./assetWriteSafety.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
 
@@ -85,11 +86,7 @@ export function equipmentTeamColors(records) {
   for (const record of records) {
     if (!record || record.isEmpty) continue;
     const name = String(sf(record, "DisplayName") || sf(record, "LongName") || sf(record, "ShortName") || "").trim().toLowerCase();
-    const rgb = suffix => {
-      const components = ["R", "G", "B"].map(channel => sf(record, `TEAM_BACKGROUNDCOLOR${channel}${suffix}`));
-      return components.every(value => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255) ? `#${components.map(value => value.toString(16).padStart(2, "0")).join("")}` : null;
-    };
-    if (name) result[name] = { primary: rgb(""), secondary: rgb("2") };
+    if (name) result[name] = { primary: teamBackgroundColor(record), secondary: teamBackgroundColor(record, "2") };
   }
   return result;
 }
