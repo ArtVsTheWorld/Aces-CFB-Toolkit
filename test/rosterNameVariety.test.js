@@ -68,6 +68,43 @@ test('DaQuan is never eligible for light tones, including a forced fallback draw
  for(const tone of [6,7,8])assert.ok(rosterNameEligible(catalog,'first','DaQuan','standard',tone));
 });
 
+test('No Light applies to requested names and punctuation variants without banning Medium eligibility', () => {
+ const names=['DeAndre',"De'Andre",'Andre','Malik','Xavier','Tyrone','DeShawn','Trevon','Javon'];
+ for (const tone of [1,2,3]) {
+  const {first,last}=rosterToneNamePools(catalog,'standard',tone);
+  for (const name of names) assert.equal(rosterNameEligible(catalog,'first',name,'standard',tone),false,name);
+  const given=first.filter(name=>['james',...names.map(nameKey)].includes(nameKey(name)));
+  assert.deepEqual(given,['James']);
+  const result=drawStandardRosterName(given,last.filter(name=>name==='Smith'),new Set(),()=>0,createNameHistory(),
+    'Louisiana',{hyphen:true,suffix:''});
+  assert.deepEqual(result.slice(0,2),['James','Smith']);
+ }
+ assert.equal(rosterNameToneCatalog(catalog).first.get('javon').tag,'any');
+ for (const tone of [4,5,6,7,8]) assert.ok(rosterNameEligible(catalog,'first','Javon','standard',tone));
+ assert.ok(rosterNameEligible(catalog,'first','Jordan','standard',1));
+ assert.ok(rosterNameEligible(catalog,'first','Liam','standard',1));
+});
+
+test('No Light evidence joins spellings across two cohorts and leaves a sparse or mixed history eligible', () => {
+ const appearances=Array.from({length:14},(_,index)=>({
+  firstToken:index%2?'Testname':'Test-name',skinTone:index<7?4:7,source:index<7?1:2,
+ }));
+ const spellings=['Testname','Test-name'];
+ const synthetic={...catalog,names:{...catalog.names,first:[...catalog.names.first,...spellings]},appearances};
+ for(const name of spellings) {
+  const entry=rosterNameToneCatalog(synthetic).first.get(nameKey(name));
+  assert.equal(entry.tag,'any');
+  assert.equal(entry.lightEligibility.nonLight,14);
+  assert.equal(entry.lightEligibility.cohorts,2);
+  assert.equal(rosterNameEligible(synthetic,'first',name,'standard',2),false);
+  assert.equal(rosterNameEligible(synthetic,'first',name,'standard',4),true);
+ }
+ for(const limited of [
+  appearances.map(entry=>({...entry,source:1})),
+  [...appearances,{firstToken:'Test-name',skinTone:1,source:1}],
+ ]) assert.equal(rosterNameEligible({...synthetic,appearances:limited},'first','Testname','standard',2),true);
+});
+
 test('a listed compound surname must also match the tags of both components', () => {
  const synthetic={names:{last:['Gray','King','Gray-King'],lastByTone:{dark:{Gray:40}}},appearances:[]};
  assert.equal(rosterNameToneCatalog(synthetic).last.get('gray-king').tag,'any');

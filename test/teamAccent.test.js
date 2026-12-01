@@ -20,6 +20,18 @@ test('team accent defaults on and retains an explicit choice separately from man
   assert.throws(() => validateTeamAccent('false'));
 });
 
+test('new profiles start in Dark and an existing Light choice persists', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cfb-theme-default-'));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const file = path.join(dir, 'settings.json');
+  const settings = new SettingsStore(file);
+  assert.equal(settings.load().theme, 'dark');
+  fs.writeFileSync(file, JSON.stringify({textSize:'large'}));
+  assert.equal(settings.load().theme, 'dark');
+  settings.update({theme:'light'});
+  assert.equal(new SettingsStore(file).load().theme, 'light');
+});
+
 test('team colors gain up to 50% HSL saturation and leave gray and saturated colors intact', () => {
   const variables = new Map();
   let team = { name: 'Example', primaryColor:'#667788' };
