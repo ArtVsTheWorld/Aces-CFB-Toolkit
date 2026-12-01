@@ -51,7 +51,9 @@ function openModPoolEditor(origin, prepared) {
       : active === 'undershirts' && origin === 'vanilla' ? 'Sleeveless Compression Undershirts only fit Rolled Jersey and Rolled Jersey Low.'
       : active === 'undershirts' && origin === 'ace' ? 'Ace Base Layers fit any jersey, including Ultra Tight Sleeves and both Rolled Lowest styles.'
       : active === "backplates" ? "Adds only to outfits without a flak jacket. A jacket in any on-field loadout blocks the addition."
-      : active === "waistPlaycalls" ? "Adds only to quarterbacks. Playcall bands and handwarmers use separate slots and can be worn together. White, Black, and Team Primary are supported."
+      : active === "waistPlaycalls" ? (origin === 'vanilla'
+        ? "Adds a selected band to quarterbacks only. Starts at 1%. A new band uses the same slot as a handwarmer."
+        : "Adds only to quarterbacks. This mod’s bands use a separate slot from handwarmers.")
       : active === "handwarmers" ? "Disabled by default. Select the logo handwarmer and set a chance above 0% to allow it. This does not replace a waist playcall band."
       : active === "gloves" ? "QBs use donor gloves only and keep at most one. OL, DT, K and P do not receive pool gloves. Taped hands can roll for OL and DT. Other positions use selected styles that match their team’s brand."
       : active === "wristGear" ? "Adds selected wrist gear only when the sleeves leave room. Large glove tape is used only for DL, OL, LB, TE and FB. Existing donor gear can still be copied."

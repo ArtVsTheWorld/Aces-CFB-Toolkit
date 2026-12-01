@@ -29,7 +29,10 @@ export function enforceRandomizerPositionRestrictions(loadouts, position, handed
   if (String(position).toUpperCase() === 'QB') return limitQbGloves(loadouts,handedness);
   const changes = [];
   for (const [index, loadout] of loadouts.entries()) {
+    const waist = loadout.loadoutElements.filter(element => (element?.slotType ?? element?.slot) === 'WaistWear');
+    const clearWaistOverride = waist.length > 0 && waist.every(element => isWaistPlaycallBand(element.itemAssetName));
     loadout.loadoutElements = loadout.loadoutElements.filter(element => {
+      if (clearWaistOverride && (element?.slotType ?? element?.slot) === 'WaistWearOverride') return false;
       if (!isWaistPlaycallBand(element?.itemAssetName)) return true;
       changes.push({loadout:index,slot:element.slotType,oldItem:element.itemAssetName,newItem:'Removed',reason:'Waist playcall bands are QB-only'});
       return false;

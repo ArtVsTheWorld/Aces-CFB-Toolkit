@@ -186,8 +186,8 @@ const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless
 const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
 acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
 const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS].map(item => [item.itemName, item]));
-// Keep the published catalog order stable; only previously missing IDs append.
-for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName))mergedItems.set(item.itemName,item);
+// Keep the published catalog order stable. The stock playcalls supersede their archived slot and source.
+for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName)||item.category==='Waist Playcall Band')mergedItems.set(item.itemName,item);
 for(const item of SPECTER_ITEMS){
   const base=mergedItems.get(item.baseHelmet);
   mergedItems.set(item.itemName,base?{...item,tags:[...base.tags]}:item);
@@ -471,7 +471,9 @@ export const EQUIPMENT_TRUCK_POOLS = Object.freeze({
   armSleeves: equipmentItemsFor("Arm Wear", item => item.origin === "eljax" && canGenerateItem(item)),
   visors: equipmentItemsFor("Visor", item => item.origin === "eljax" && canGenerateItem(item)),
   chinCovers: equipmentItemsFor("Chin Cover", item => item.origin === "eljax" && canGenerateItem(item)),
-  waistPlaycalls: equipmentItemsFor("Waist Playcall Band", item => item.origin === "eljax" && canGenerateItem(item)),
+  // Archived GameDay items use HeadBand, even when the same ID is stock in WaistWear.
+  waistPlaycalls: offlineInventory.items.filter(item=>item.category==='Waist Playcall Band')
+    .map(item=>({...item,semantic:equipmentItem(item.itemName).semantic})),
   handwarmers: equipmentItemsFor("Handwarmer", item => item.origin === "eljax" && canGenerateItem(item)),
   thighPads: equipmentItemsFor("Thigh Pads", item => item.origin === "eljax" && canGenerateItem(item))
 });

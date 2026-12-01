@@ -169,6 +169,22 @@ function applyCatalogItem(loadouts, label, item, slots, changes, state, cleanApp
   if (oldItems.length !== 1 || oldItems[0] !== item.itemName) changes.push({ category: label, slots, oldItems, newItem: item.itemName, displayName: item.displayName ?? equipmentDisplayName(item.itemName) });
 }
 
+function applyVanillaWaistPlaycall(loadouts, position, rng, configuration, state) {
+  if (state.added.some(slots => slots.has('WaistWear'))) return [];
+  const category = modPoolDefinitions().vanilla.find(entry => entry.id === 'waistPlaycalls');
+  const key = category.id, slots = ['WaistWear'];
+  const item = rollConfiguredItem(configuredModItems(category.items, configuration, key),
+    candidate => canGenerateEquipment(loadouts, candidate, slots, position), rng,
+    modCategoryChance(configuration, key, category.defaultChance / 100), configuration?.[key]);
+  if (!item) return [];
+  const changes = [];
+  applyCatalogItem(loadouts, 'Waist playcall band', item, slots, changes, state, true);
+  for (const loadout of loadouts) {
+    loadout.loadoutElements = loadout.loadoutElements.filter(element => slotOf(element) !== 'WaistWearOverride');
+  }
+  return changes;
+}
+
 export function applyAsymmetricElbowGear(loadouts, pool, rng, changes, state, position, respectSelection = false, fitOptions={}) {
   if (!pool.length) return;
   let left;
@@ -366,7 +382,7 @@ function rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,
   }
 }
 
-export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,options={},lowestJerseyRng=rng,lowestFits=[],alternate){
+export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,options={},lowestJerseyRng=rng,lowestFits=[],alternate,waistRng=rng){
   state??=createGeneratedEquipmentState(loadouts);
   const fitOptions={...options,deferSharedPoolRolls:true};
   const providers=[
@@ -386,6 +402,9 @@ export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,
   }
   if(options.usingSpecterMod) results.specter=applySpecterEquipment(loadouts,target,rng,state,options);
   rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results,alternate);
+  if (options.usingVanillaPool && options.automaticWaistPlaycalls !== false && target.position === 'QB') {
+    results.vanilla.push(...applyVanillaWaistPlaycall(loadouts,target.position,waistRng,options.modPools?.vanilla,state));
+  }
   return Object.fromEntries(Object.entries(results).map(([origin,changes])=>[origin,[...finalGeneratedChanges(loadouts,shared[origin]??[],state.options),...changes]]));
 }
 
@@ -545,9 +564,14 @@ function canCopyDonorAsset(asset,options){
   return !required||options[required]===true;
 }
 function copySlots(targetElements, donorElements, allowedSlots = null, { preserveSlots = new Set(),mods,position } = {}) {
+  // Stock playcall bands have their own QB roll. Donor kits cannot bypass it.
+  const separateWaistPlaycalls = mods.automaticWaistPlaycalls !== false;
+  const stockPlaycall = element => slotOf(element)==='WaistWear' && /^Waist_PlaycallSheet_/i.test(element.itemAssetName ?? '');
+  const donorHasWaistPlaycall = separateWaistPlaycalls && donorElements.some(stockPlaycall);
   const retiredSlots = new Set(donorElements.filter(element=>{
     const item=aceItem(element.itemAssetName);
     return RETIRED_EQUIPMENT_ITEMS.has(element.itemAssetName)
+      || (!separateWaistPlaycalls && !mods.usingEquipmentTruckMod && stockPlaycall(element))
       || !canCopyDonorAsset(element.itemAssetName,mods)
       || (element.itemAssetName===ACE_MID_LENGTH_CUTOFF&&!isMidLengthCutoffPosition(position))
       || (item&&(item.tattoo&&!item.verifiedPlacement||!item.slots.includes(slotOf(element))));
@@ -560,7 +584,9 @@ function copySlots(targetElements, donorElements, allowedSlots = null, { preserv
   const preserved = targetElements.filter(element => mustPreserve(slotOf(element)));
   const copied = donorElements.filter(element => {
     const slot = slotOf(element);
-    return !mustPreserve(slot) && (!allowedSlots || allowedSlots.has(slot)) && !(slot==='WaistWearOverride'&&donorHasStrings);
+    return !(separateWaistPlaycalls && stockPlaycall(element)) &&
+      !mustPreserve(slot) && (!allowedSlots || allowedSlots.has(slot)) &&
+      !(slot==='WaistWearOverride'&&(donorHasStrings||donorHasWaistPlaycall));
   }).map(element => structuredClone(element));
   if (!allowedSlots) return [...copied, ...preserved.map(element => structuredClone(element))];
   const allowed = allowedSlots;
@@ -696,7 +722,8 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     const lowestFits=[];
     const lowestOptions=options.usingAceEquipmentMod?{...options,preferLowestCompressionTee:preferLowestCompressionTee(seed,target.row)}:options;
     const alternate=usingUnlockedMod&&!options.usingAceEquipmentMod?{rng:mulberry32(seed^0x484f4f44^target.row)}:undefined;
-    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,alternate);
+    const waistRng=target.position==='QB'&&options.usingVanillaPool&&options.automaticWaistPlaycalls!==false?mulberry32((seed^0x57414953^target.row)>>>0):rng;
+    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,alternate,waistRng);
     if(kickerJerseyPool){
       pools.unlocked=[];
       generated.options=lowestOptions;

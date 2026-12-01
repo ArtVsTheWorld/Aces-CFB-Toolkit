@@ -189,6 +189,9 @@ function quickstartCustomizeMarkup(prepared) {
     <details class="ui-config-review" name="quickstart-customize"><summary>Face Paint</summary><div>
       ${quickstartPoolCategoryMarkup(prepared, 'facepaint', category => category.id === 'facepaint')}</div>
     </details>
+    <details class="ui-config-review" name="quickstart-customize"><summary>Waist Playcall Bands · QBs Only</summary><div>
+      ${quickstartPoolCategoryMarkup(prepared, 'waist-playcalls', category => category.id === 'waistPlaycalls')}</div>
+    </details>
     ${qaExtra ? `<details class="ui-config-review" name="quickstart-customize"><summary>Elbow Bands & Shoulder Pads</summary><div>${qaExtra}</div></details>` : ''}
     <details class="ui-config-review" name="quickstart-customize"><summary>Accessory Colors</summary><div>
       <p class="muted">These settings apply when Unlocked is enabled in Quickstart.</p>

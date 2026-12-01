@@ -76,8 +76,14 @@ function buildCatalog(mods){
    const presentationOnly=linkedLegs&&slot!==slots[0];
    if(!presentationOnly)variants.push(id);
    if(linkedLegs)element.itemInstanceTag=known.itemName;
-   const dependent=known.itemName===ACE_PANTS_STRINGS?{WaistWearOverride:null}:{};
+   const stockPlaycall=known.category==='Waist Playcall Band'&&known.origin==='vanilla';
+   const dependent=known.itemName===ACE_PANTS_STRINGS||stockPlaycall?{WaistWearOverride:null}:{};
    items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||assignmentIssue?{legacy:true}:{}),...(assignmentIssue?{assignmentIssue}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
+  }
+  if(mods.eljax&&known.category==='Waist Playcall Band'&&known.origin==='vanilla'){
+   const canonical=items.find(item=>item.id==='catalog:WaistWear:'+known.itemName);
+   items.push({...canonical,id:'catalog:HeadBand:'+known.itemName,slot:'HeadBand',element:{...canonical.element,slotType:'HeadBand'},
+    context:{},origin:'eljax',legacy:true});
   }
   // Keep persisted IDs resolvable, but never offer the old incorrect slot.
   // Saved cap rules now target the verified GuardianCap slot.

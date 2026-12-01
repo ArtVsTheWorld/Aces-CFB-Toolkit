@@ -11,7 +11,8 @@
     "existing-mod-catalog": "Existing exact-name/slot equipped-save, user/menu and decoded mod catalog evidence retained.",
     "unmodded-menu-turtlenecks-2026-10-29": "User explicitly confirmed Scrunched and Tight Turtlenecks are vanilla. Applies to their four standard color variants; branded Battle/NXTRND variants remain Unlocked.",
     "unmodded-menu-full-families-2026-10-29": "User explicitly identified these jersey, undershirt, neck-roll, sleeve, wrist, sock-height, guardian-cap and pacifier families in the unmodded menu. Exact IDs/labels/slots matched against stock ItemInfo. User clarified leg layers are one entry each; colored and variant-2 Unlocked leg layers are distinct.",
-    "user-underlip-and-towels-20261030": "User explicitly confirms Unlocked under-lip balaclavas and all eight unmodded directional towels; names/IDs already recorded in the catalog."
+    "user-underlip-and-towels-20261030": "User explicitly confirms Unlocked under-lip balaclavas and all eight unmodded directional towels; names/IDs already recorded in the catalog.",
+    "stock-waist-playcalls-27.1": "Three names match decoded stock ItemInfo and are equipped under WaistWear in both original vanilla fixtures."
   },
   "vanillaItems": {
     "ElbowGear_armBraceSmall": {
@@ -2850,6 +2851,21 @@
       "poolCategory": "undershirts",
       "newPoolEntry": true
     },
+    "Waist_PlaycallSheet_White": {
+      "displayName": "Waist Playcall Band White",
+      "poolCategory": "waistPlaycalls",
+      "evidence": ["stock-waist-playcalls-27.1"]
+    },
+    "Waist_PlaycallSheet_Black": {
+      "displayName": "Waist Playcall Band Black",
+      "poolCategory": "waistPlaycalls",
+      "evidence": ["stock-waist-playcalls-27.1"]
+    },
+    "Waist_PlaycallSheet_TeamColor": {
+      "displayName": "Waist Playcall Band Team Color",
+      "poolCategory": "waistPlaycalls",
+      "evidence": ["stock-waist-playcalls-27.1"]
+    },
     "Towel_North": {
       "displayName": "Towel - North",
       "poolCategory": "towels",
@@ -4438,6 +4454,7 @@
     "socks": "Sock Heights",
     "guardianCaps": "Guardian Caps",
     "mouthpieces": "Mouthpieces",
-    "towels": "Towels"
+    "towels": "Towels",
+    "waistPlaycalls": "Waist Playcall Bands — QBs Only"
   }
 }

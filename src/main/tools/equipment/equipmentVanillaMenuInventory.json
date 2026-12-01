@@ -3,6 +3,33 @@
   "defaultPolicy": "Fresh CFB 27 Equipment defaults include quarter/half sleeves, long/short arm tape, and the selected wrist-tape/band families. All eight directional towels default to a 1% category chance. Other newly confirmed choices stay opt-in. Existing explicit item selections and category chances are preserved.",
   "items": [
     {
+      "itemName": "Waist_PlaycallSheet_White",
+      "displayName": "Waist Playcall Band White",
+      "category": "Waist Playcall Band",
+      "slots": ["WaistWear"],
+      "tags": [],
+      "allowedPositions": ["QB"],
+      "origin": "vanilla"
+    },
+    {
+      "itemName": "Waist_PlaycallSheet_Black",
+      "displayName": "Waist Playcall Band Black",
+      "category": "Waist Playcall Band",
+      "slots": ["WaistWear"],
+      "tags": [],
+      "allowedPositions": ["QB"],
+      "origin": "vanilla"
+    },
+    {
+      "itemName": "Waist_PlaycallSheet_TeamColor",
+      "displayName": "Waist Playcall Band Team Color",
+      "category": "Waist Playcall Band",
+      "slots": ["WaistWear"],
+      "tags": [],
+      "allowedPositions": ["QB"],
+      "origin": "vanilla"
+    },
+    {
       "itemName": "Gear_JerseyStyle_SleeveStandard",
       "displayName": "Loose Sleeves",
       "category": "Jersey Style",

@@ -96,7 +96,7 @@ export function modPoolDefinitions(options) {
     const additions=Object.entries(STOCK).filter(([,entry])=>entry.poolCategory===id).map(([name,entry])=>({...equipmentItem(name,{usingUnlockedMod:false}),disabledWithUnlocked:Boolean(entry.disabledWithUnlocked),replacedByRaw:RAW_314.jamoItems.some(item=>item.itemName===name)})).filter(canGenerateItem);
     const existing=vanilla.find(c=>c.id===id);
     if(existing){existing.items=unique([...existing.items,...additions]);existing.label=label;}
-    else if(additions.length)vanilla.push(category(id,label,additions,id==='towels'?{defaultChance:1,defaultItems:additions.map(item=>item.itemName)}:{defaultChance:0,defaultItems:[]}));
+    else if(additions.length)vanilla.push(category(id,label,additions,['towels','waistPlaycalls'].includes(id)?{defaultChance:1,defaultItems:additions.map(item=>item.itemName)}:{defaultChance:0,defaultItems:[]}));
   }
   const sleeves=vanilla.find(c=>c.id==='armSleeves'),wrists=vanilla.find(c=>c.id==='wristGear');
   sleeves.defaultItems=[...new Set([...sleeves.defaultItems,...sleeves.items.filter(i=>/^Arm Sleeve (Quarter|Half) |^Arm Tape (Long|Short) /.test(i.displayName)).map(i=>i.itemName)])];

@@ -42,7 +42,7 @@ export function quickstartOptions(input={}){
   return {unlocked:input.unlocked===true,raw:input.raw===true,gameday:input.gameday===true,...(ace?{ace}:{}),...(input.specter?{specter:true}:{}),...(input.specterPool?{specterPool:true}:{}),protectOriginalEaPlayers:input.protectOriginalEaPlayers!==false,...(includedTeams.length?{includedTeams:[...new Set(includedTeams)]}:{})};
 }
 const QUICKSTART_CUSTOM_POOLS = Object.freeze({
-  vanilla: ['neckwear','facepaint'],
+  vanilla: ['neckwear','facepaint','waistPlaycalls'],
   unlocked: ['neckwear','facepaint'],
   raw: ['neckwear','necklaces','facepaint'],
   ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads']
