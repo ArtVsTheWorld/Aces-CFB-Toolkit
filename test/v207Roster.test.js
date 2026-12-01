@@ -21,8 +21,12 @@ test('Standard surname pools retain names from the observations and allow suffix
  let i=0;const surname=makeSurname(['Alpha','Beta'],()=>[0,.9][i++%2],{hyphen:true,suffix:'III'},{Alpha:2,Beta:2});assert.equal(surname.value,'Alpha-Beta III');
  for(const [bucket,pool]of Object.entries(catalog.names.lastByTone)){assert.ok(Object.keys(pool).length>300,bucket);assert.ok(Object.keys(pool).every(name=>catalog.names.last.includes(name)));}
 });
-test('HB and CB have modest darker-tone adjustments without excluding tone 8',()=>{
- for(const position of ['HB','CB'])for(const preset of ['standard','big-sky']){const weights=toneWeights(preset,position,[]),base=toneWeights(preset,'QB',[]);assert.equal(Object.values(weights).reduce((a,b)=>a+b,0),100);assert.equal(weights[6]+weights[7]+weights[8],base[6]+base[7]+base[8]+10);assert.ok(weights[8]>0);assert.equal(weights[5],0);}
+test('Standard HB and CB use the requested tone buckets and Big Sky retains its existing mix',()=>{
+ for(const position of ['HB','CB']){
+  const {1:one,2:two,3:three,4:four,5:five,6:six,7:seven,8:eight}=toneWeights('standard',position,[]);
+  assert.deepEqual([six+seven+eight,four+five,one+two+three],[85,13,2]);
+  assert.deepEqual(Object.values(toneWeights('big-sky',position,[])),[17,21,15,11,0,16,14,6]);
+ }
  assert.deepEqual(toneWeights('hbcu','K',[]),toneWeights('hbcu','QB',[]));
 });
 test('team overrides are independent, compose with shared settings and reject unknown keys',()=>{

@@ -64,7 +64,7 @@ export const TONE_WEIGHTS=Object.freeze({
   hbcu:Object.freeze({1:0,2:1,3:1,4:4,5:0,6:14,7:60,8:20})
 });
 const SKILL_TONE_WEIGHTS=Object.freeze({
-  standard:Object.freeze({1:5,2:7,3:6,4:7,5:0,6:23,7:37,8:15}),
+  standard:Object.freeze({1:0.6,2:0.8,3:0.6,4:13,5:0,6:26,7:42,8:17}),
   'big-sky':Object.freeze({1:17,2:21,3:15,4:11,5:0,6:16,7:14,8:6})
 });
 export function toneWeights(preset,position,appearances) {
