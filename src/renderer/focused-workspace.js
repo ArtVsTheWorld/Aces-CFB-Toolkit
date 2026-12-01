@@ -61,7 +61,13 @@ const ToolkitWorkspace = (() => {
     directory.innerHTML = `<div class="focused-directory-inner">
       <div data-tools-loading hidden></div>
       <header class="focused-directory-heading">
-        <h1 tabindex="-1">Tools</h1>
+        <div class="focused-directory-title">
+          <h1 tabindex="-1">Tools</h1>
+          <div class="focused-directory-team" data-tools-team hidden>
+            <span class="focused-directory-crest"><img data-team-logo width="34" height="34" alt=""></span>
+            <span data-tools-team-name></span>
+          </div>
+        </div>
         <button type="button" class="button secondary" data-open-installed-mods>Installed Mods</button>
       </header>
       <div class="focused-directory-tabs" role="tablist" aria-label="Tool categories">

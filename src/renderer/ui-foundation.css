@@ -492,8 +492,8 @@
 .focused-directory[data-team-artwork] {
   color: #fff;
   background-color: #12171a;
-  background-image: linear-gradient(180deg, #0b0f15a6, #0b0f15d9 68%, #0b0f15ed),
-    var(--directory-team-artwork), url('assets/team-headers/tbak_Default.webp');
+  background-image: linear-gradient(180deg, #0b0f1599, #0b0f15d9 68%, #0b0f15ed),
+    var(--directory-team-artwork);
   background-position: center top;
   background-repeat: no-repeat;
   background-size: cover;
@@ -535,6 +535,39 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--ui-space-4);
+}
+.focused-directory-title,
+.focused-directory-team {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--ui-space-3);
+}
+.focused-directory-title {
+  flex-wrap: wrap;
+}
+.focused-directory-team {
+  padding-inline-start: var(--ui-space-3);
+  border-inline-start: 1px solid #ffffff40;
+  color: #fff;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.focused-directory-team[hidden] {
+  display: none;
+}
+.focused-directory-crest {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  block-size: 44px;
+  border: 1px solid #ffffff55;
+  border-radius: 8px;
+  background-color: #cbd0d8;
+}
+.focused-directory-crest img {
+  object-fit: contain;
+  filter: drop-shadow(0 0 1px #27304080);
 }
 .experimental-ui .focused-directory-heading h1 {
   font: 800 clamp(1.65em,3.2vw,2.5em)/1.2 Inter,"Segoe UI",system-ui,sans-serif;

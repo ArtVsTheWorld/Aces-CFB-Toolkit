@@ -133,6 +133,7 @@ const teamHeaderFallback = "assets/team-headers/tbak_Default.webp";
 function toolIcon(icon) { const paths = { "player-dna": `<path d="M4 4c10 0 6 16 16 16M20 4C10 4 14 20 4 20M8 6h8M10 10h4M10 14h4M8 18h8"/>`, "equipment-quickstart": `<path d="m13 2-8 12h6l-1 8 9-12h-6l1-8Z"/>`, "jersey-number": `<path d="m8 3-5 3-2 5 4 2 2-3v11h10V10l2 3 4-2-2-5-5-3-4 3-4-3ZM10 10h4l-3 7"/>`, "ratings-trend": `<path d="M5 20v-5M11 20v-8M17 20V9M3 10l6-6 4 3 7-5M15 2h5v5"/>`, "equipment-map": `<rect x="2" y="3" width="7" height="7" rx="1"/><rect x="15" y="14" width="7" height="7" rx="1"/><path d="M9 6h9v5m-3-3 3 3 3-3M15 18H6v-5m3 3-3-3-3 3"/>`, "roster-create": `<circle cx="9" cy="7" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M18 9v8M14 13h8"/>`, banknote: `<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M5 9h1M18 15h1"/>`, "equipment-repair": `<path d="M14 5a5 5 0 0 0-6 6L3 16l5 5 5-5a5 5 0 0 0 6-6l-3 3-4-4 3-3ZM17 2l5 5"/>`, "shield-check": `<path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3ZM8 12l3 3 5-6"/>`, trophy: `<path d="M8 3h8v7a4 4 0 0 1-8 0V3ZM8 5H4v3a4 4 0 0 0 4 4M16 5h4v3a4 4 0 0 1-4 4M12 14v6M8 21h8"/>`, microphone: `<path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm-6-3a6 6 0 0 0 12 0M12 17v4M9 21h6"/>`, shuffle: `<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>`, "shoulder-pads": `<path d="M5 7 9 4h6l4 3 2 5-4 2-1-3v9H8v-9l-1 3-4-2 2-5Zm4-3 3 4 3-4M8 11h8"/>`, cleats: `<path d="M3 5h5l2 5 5 2 4 1a3 3 0 0 1 3 3v2H2V9l1-4ZM2 15h20M4 18v3h2v-3M11 18v3h2v-3M18 18v3h2v-3M10 10l-2 2M13 11l-2 2"/>`, helmet: `<path d="M4 13a8 8 0 0 1 16 0v2h-7v-3H4v1Zm9 2v4h5v-4M4 12v5h4"/>`, "long-snap": `<path d="M19 5c-4-2-8 0-11 3s-5 7-3 11c4 2 8 0 11-3s5-7 3-11ZM8 16l8-8M10 10l4 4M7 4v4M5 6h4"/>` }; const key = icon === "WH" ? "helmet" : icon; return paths[key] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[key]}</svg>` : escapeHtml(icon); }
 function applyTeamLogoFallback(image) { if (!image?.matches?.("img[data-team-logo]") || image.dataset.fallbackApplied === "true") return; image.dataset.fallbackApplied = "true"; image.classList.add("team-logo-fallback"); image.src = teamLogoFallback; }
 content.addEventListener("error", event => applyTeamLogoFallback(event.target), true);
+document.getElementById("tool-directory").addEventListener("error", event => applyTeamLogoFallback(event.target), true);
 content.addEventListener("error", event => { const image = event.target; if (!image?.matches?.("img[data-team-header]") || image.dataset.fallbackApplied === "true") return; image.dataset.fallbackApplied = "true"; image.src = teamHeaderFallback; }, true);
 function bindTeamLogoFallbacks(root = content) { root.querySelectorAll("img[data-team-logo]").forEach(image => { if (image.complete && image.naturalWidth === 0) applyTeamLogoFallback(image); }); }
 function toast(message) { const node = document.querySelector("#toast"); node.textContent = message; node.classList.add("show"); setTimeout(() => node.classList.remove("show"), 2600); }
@@ -201,13 +202,26 @@ function releaseArtworkUrls() { for (const url of state.artworkUrls) URL.revokeO
 function loadedArtwork(artwork,urls=state.artworkUrls) { return Object.fromEntries(Object.entries(artwork ?? {}).map(([team, entry]) => [team, Object.fromEntries(Object.entries(entry).map(([kind, image]) => [kind, artworkObjectUrl(image,urls)]))])); }
 function updateToolsArtwork() {
   const directory = document.getElementById('tool-directory');
-  const team = state.homeContext?.controlledTeams?.[0]?.name ??
-    (state.homeContext?.teams?.length === 1 ? state.homeContext.teams[0].name : null);
-  const header = state.artwork[team?.trim().toLowerCase()]?.header ?? (team ? teamHeaderUrl(team) : teamHeaderFallback);
-  const visible = Boolean(state.activeSave?.exists && state.activeSave?.schema?.supported && state.homeContext);
-  directory.toggleAttribute('data-team-artwork',visible);
-  if (visible) directory.style.setProperty('--directory-team-artwork',`url(${JSON.stringify(header)})`);
+  const active = state.activeSave?.exists && state.activeSave?.schema?.supported;
+  const context = active ? state.homeContext : null;
+  const team = context?.controlledTeams?.[0]?.name ?? (context?.teams?.length === 1 ? context.teams[0].name : null);
+  const artwork = state.artwork[team?.trim().toLowerCase()];
+  const header = artwork?.header ?? teamHeaderUrl(team);
+  directory.toggleAttribute('data-team-artwork', Boolean(active));
+  if (active) directory.style.setProperty('--directory-team-artwork', `url(${JSON.stringify(header)})`);
   else directory.style.removeProperty('--directory-team-artwork');
+  const identity = directory.querySelector('[data-tools-team]');
+  if (!identity) return;
+  identity.hidden = !team;
+  identity.querySelector('[data-tools-team-name]').textContent = team ?? '';
+  const logo = identity.querySelector('img');
+  const source = team ? artwork?.logo ?? bundledTeamLogoUrl(team) : null;
+  if (logo.dataset.teamSource === (source ?? '')) return;
+  logo.dataset.teamSource = source ?? '';
+  delete logo.dataset.fallbackApplied;
+  logo.classList.remove('team-logo-fallback');
+  if (source) logo.src = source;
+  else logo.removeAttribute('src');
 }
 let homeContextRequest=0;
 async function refreshHomeContext({when=()=>true}={}) {
@@ -1072,8 +1086,14 @@ function equipmentSafeguardNotice(result) {
 }
 const forceLogoAliases = { "appst": "AppalachianState", "ccarolina": "CoastalCarolina", "ccoastal": "CoastalCarolina", "cmichigan": "CentralMichigan", "california": "CAL", "emichigan": "EasternMichigan", "eastcarolina": "ECU", "floridainternational": "FIU", "flaatlantic": "FloridaAtlantic", "gasouthern": "GeorgiaSouthern", "jaxstate": "JacksonvilleState", "kennesawst": "KennesawState", "massachusetts": "UMass", "miamioh": "MiamiUniversity", "mississippist": "MississippiState", "middletennessee": "MidTennState", "middletennesseestate": "MidTennState", "middletenn": "MidTennState", "mtennessee": "MidTennState", "midtennstate": "MidTennState", "mtsu": "MidTennState", "ndsu": "NorthDakotaState", "newmexicost": "NewMexicoState", "niu": "NorthernIllinois", "sacstate": "SacramentoState", "samhouston": "SamHoustonState", "sandiegost": "SanDiegoState", "southernmississippi": "SouthernMiss", "texasaandm": "TexasAM", "texasandm": "TexasAM", "uconn": "Connecticut", "washingtonst": "WashingtonState", "wkentucky": "WesternKentucky", "wmichigan": "WesternMichigan" };
 const forceLogoOverrides = { navy: "Navy_OL.png" };
-function forceLogoUrl(name) { const artwork=state.page==="saved-review"?state.savedReview?.artwork??{}:state.artwork;const custom = artwork[String(name ?? "").trim().toLowerCase()]?.logo; if (custom) return custom; const normalized = String(name ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, ""); if (forceLogoOverrides[normalized]) return `assets/team-logos/${forceLogoOverrides[normalized]}`; const key = forceLogoAliases[normalized] ?? String(name ?? "").replace(/&/g, "And").replace(/[^A-Za-z0-9]/g, ""); return `assets/team-logos/${encodeURIComponent(key)}_OL.webp`; }
-function teamHeaderUrl(name) { const normalized = String(name ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, ""); const key = forceLogoAliases[normalized] ?? String(name ?? "").replace(/&/g, "And").replace(/[^A-Za-z0-9]/g, ""); return `assets/team-headers/tbak_${encodeURIComponent(key)}.webp`; }
+function teamArtworkSlug(name) { return String(name ?? "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, ""); }
+function bundledTeamLogoUrl(name) { const normalized = teamArtworkSlug(name); if (forceLogoOverrides[normalized]) return `assets/team-logos/${forceLogoOverrides[normalized]}`; const key = forceLogoAliases[normalized] ?? String(name ?? "").replace(/&/g, "And").replace(/[^A-Za-z0-9]/g, ""); return `assets/team-logos/${encodeURIComponent(key)}_OL.webp`; }
+function forceLogoUrl(name) { const artwork=state.page==="saved-review"?state.savedReview?.artwork??{}:state.artwork; return artwork[String(name ?? "").trim().toLowerCase()]?.logo ?? bundledTeamLogoUrl(name); }
+function teamHeaderUrl(name) {
+  const slug = teamArtworkSlug(name);
+  const key = dynastyHubTeamHeaders.get(slug) ?? dynastyHubTeamHeaders.get(forceLogoAliases[slug]?.toLowerCase());
+  return key ? `assets/team-headers/tbak_${key}.webp` : teamHeaderFallback;
+}
 function forceTeamMarkup(team, fallbackName) { const name = team?.name ?? fallbackName ?? "Unknown", ratings = team ? `${displayRating(team.overall)} OVR · ${displayRating(team.offense)} OFF · ${displayRating(team.defense)} DEF` : "Ratings unavailable"; return `<div class="force-team"><img data-team-logo src="${forceLogoUrl(name)}" alt=""><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(ratings)}</small></div></div>`; }
 const forceSigned = value => Number.isFinite(Number(value)) ? `${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(2)}` : "—";
 const forceMoneyline = value => Number.isFinite(Number(value)) ? `${Number(value) > 0 ? "+" : ""}${Math.round(Number(value))}` : "—";
