@@ -501,6 +501,9 @@
 .focused-directory[data-team-artwork] .focused-directory-tabs button {
   color: #fff;
 }
+.focused-directory[data-team-artwork] .focused-directory-tabs button:is(:hover, :focus-visible) {
+  background-color: #252936;
+}
 .experimental-ui .focused-directory[data-team-artwork] .focused-directory-heading h1 {
   color: #fff;
 }

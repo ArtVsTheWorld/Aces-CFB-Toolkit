@@ -28,7 +28,7 @@ test("v0.8 user-facing copy, themes, versions, review scope, and report schemas 
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8"), registry = fs.readFileSync(new URL("../src/shared/toolRegistry.js", import.meta.url), "utf8"), settings = fs.readFileSync(new URL("../src/main/services/settings.js", import.meta.url), "utf8"), commentary = fs.readFileSync(new URL("../src/main/tools/commentary/runner.js", import.meta.url), "utf8"), equipment = fs.readFileSync(new URL("../src/main/tools/equipment/runner.js", import.meta.url), "utf8"), layout = fs.readFileSync(new URL("../src/renderer/layout-fixes.css", import.meta.url), "utf8"), index = fs.readFileSync(new URL("../src/renderer/index.html", import.meta.url), "utf8");
   assert.match(renderer, /Dynasty Operations Center/); assert.doesNotMatch(renderer, /Because the little details matter\./);
   assert.doesNotMatch(renderer, /\bCLI\b|command line|terminal|original script behavior/i);
-  assert.match(settings, /theme: "light"/); assert.match(renderer, /theme-select/); assert.match(renderer, /On-screen previews display up to 1,000 rows/);
+  assert.match(settings, /theme: "dark"/); assert.match(renderer, /theme-select/); assert.match(renderer, /On-screen previews display up to 1,000 rows/);
   for (const id of ["jersey-renumber", "freshman-equipment", "equipment-patcher", "automatic-force-win", "team-boost"]) assert.match(registry, new RegExp(`id: "${id}"`));
   assert.doesNotMatch(registry, /version:/);
   assert.match(registry, /icon: "long-snap"/); assert.match(registry, /icon: "shield-check"/); assert.match(registry, /icon: "trophy"/);
