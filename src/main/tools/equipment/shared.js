@@ -93,17 +93,19 @@ export function equipmentTeamColors(records) {
   return result;
 }
 export function buildRosterPlayerRows(players, teams, rosters) { const rows = new Set(), playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId); if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return rows; for (const team of teams?.records ?? []) { if (!team || team.isEmpty) continue; const rosterRef = parseRef(sf(team, "Roster")); if (!rosterRef || rosterRef.tableId !== rosterTableId) continue; const roster = rosters.records[rosterRef.row]; if (!roster || roster.isEmpty) continue; const size = Number.isInteger(Number(roster.arraySize)) ? Number(roster.arraySize) : Object.keys(roster._fields ?? {}).length; for (let index = 0; index < size; index += 1) { const playerRef = parseRef(sf(roster, `Player${index}`)); if (playerRef?.tableId === playerTableId) rows.add(playerRef.row); } } return rows; }
-export function buildRosterTeamNames(players, teams, rosters) {
+export function buildRosterTeamNames(players, teams, rosters, activeRows) {
   const names = new Map(), playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId);
   if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return names;
   for (const team of teams?.records ?? []) {
     if (!team || team.isEmpty) continue;
     const name = String(sf(team, "DisplayName") || sf(team, "LongName") || sf(team, "ShortName") || "").trim(), rosterRef = parseRef(sf(team, "Roster"));
-    if (!name || rosterRef?.tableId !== rosterTableId) continue;
+    if ((!name && !activeRows) || rosterRef?.tableId !== rosterTableId) continue;
     const roster = rosters.records[rosterRef.row]; if (!roster || roster.isEmpty) continue;
     const size = Number.isInteger(Number(roster.arraySize)) ? Number(roster.arraySize) : Object.keys(roster._fields ?? {}).length;
     for (let index = 0; index < size; index++) {
       const playerRef = parseRef(sf(roster, `Player${index}`)); if (playerRef?.tableId !== playerTableId) continue;
+      activeRows?.add(playerRef.row);
+      if (!name) continue;
       names.set(playerRef.row, names.has(playerRef.row) && names.get(playerRef.row) !== name ? null : name);
     }
   }

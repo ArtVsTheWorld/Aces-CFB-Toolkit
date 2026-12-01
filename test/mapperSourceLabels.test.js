@@ -55,3 +55,17 @@ test('Mapper preview renders escaped source summaries and remains compatible wit
  assert.doesNotThrow(()=>context.mapperPreviewExplanation({details:{ruleSummaries:details.ruleSummaries}}));
  assert.match(context.mapperPreviewExplanation({details:{...details,ruleSources:[[['Existing','<unsafe>']]]}}),/&lt;unsafe>/);
 });
+
+
+test('verified menu labels follow the selected catalog without changing the saved item ID', async () => {
+  const {equipmentDisplayName, equipmentModContext} = await import('../src/main/tools/equipment/catalog.js');
+  const {mapperCatalog} = await import('../src/main/tools/equipmentMapper/catalog.js');
+  const mask = 'GearFaceMask_F7Pro3BarRB';
+  const base = mapperCatalog({confirmed:true});
+  const ace = mapperCatalog({confirmed:true,unlocked:true,ace:true});
+  const item = catalog => catalog.items.find(row => row.asset === mask);
+  assert.equal(item(base).id, item(ace).id);
+  assert.equal(item(base).name, 'Schutt F7 Pro 3 Bar RB');
+  assert.equal(item(ace).name, 'Schutt F7 Pro Myles Garrett Custom');
+  assert.equal(equipmentDisplayName(mask, equipmentModContext({unlocked:true,ace:true})), item(ace).name);
+});

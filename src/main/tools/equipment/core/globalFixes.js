@@ -11,7 +11,7 @@ import { mulberry32, preferLowestCompressionTee } from "./patcher.js";
 import { enforceArmSleeveCompatibility, enforceMouthpieceCompatibility, equippedMask } from "./compatibility.js";
 import { applyUnlockedTattooPlan, buildUnlockedTattooPopulationPlan, clearPlayerTattoos, repairUnlockedTattooLoadout, UNLOCKED_TATTOO_ELIGIBLE_POSITIONS } from "./tattoos.js";
 import { buildHelmetBalancePlan, canUseVicis, helmetFamily, VICIS_HELMET } from "./helmetBalance.js";
-import { chooseFacemaskWithRareCages, conflictingFacemask, effectiveHelmetWeights, facemaskAllowedForPositions, facemaskPoolForPosition, facemaskPositionAllowed, helmetAllowed, helmetAllowedInMix, helmetModel, isCageFacemask, isDisabledFacemask, normalizeHelmetDistribution, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
+import { chooseFacemaskWithRareStyles, conflictingFacemask, effectiveHelmetWeights, facemaskAllowedForPositions, facemaskPoolForPosition, facemaskPositionAllowed, fitAxiomVisor, helmetAllowed, helmetAllowedInMix, helmetModel, isRareFacemask, normalizeHelmetDistribution, OAKLEY_CLEAR_VISOR, rollCompatibleFacemask, rollCustomHelmet } from "./helmets.js";
 import { SPECTER_ITEMS, specterBaseHelmet, specterItem } from '../specterInventory.js';
 import { POSITION_GROUPS, UNDERSHIRT_ASSETS, normalizeUndershirtWeights, normalizeVisorFrequencies, positionGroup } from "./passSettings.js";
 import { normalizeFacemaskPools } from "./helmets.js";
@@ -26,7 +26,7 @@ export const APPROVED_SKILL_HELMETS = ["GearHelmet_Axiom", "GearHelmet_SchuttF7"
 const APPROVED_HELMET_SET = new Set(APPROVED_SKILL_HELMETS);
 const OFFENSIVE_LINE_POSITIONS = new Set(["LT", "LG", "C", "RG", "RT"]);
 const VISOR_POSITIONS = new Set(["WR", "CB", "FS", "SS", "LOLB", "MLB", "ROLB", "LB", "TE", "HB", "RB", "LE", "RE", "DT", "EDGE"]);
-export const OAKLEY_CLEAR_VISOR = "GearVisor_visorOakley_clear";
+export {OAKLEY_CLEAR_VISOR};
 export const OAKLEY_VISOR_REPLACEMENTS = Object.freeze({ GearVisor_visorClear: OAKLEY_CLEAR_VISOR, GearVisor_visorClearReflective: "GearVisor_visorOakley_clearreflective", GearVisor_visorDark: "GearVisor_visorOakley_Dark", GearVisor_visorDarkLight: "GearVisor_visorOakley_DarkLight" });
 export const GAMEDAY_CLEAR_VISORS=Object.freeze(['GearVisor_visorTeamOakley_clear','gearvisor_visorbrandvisors_clear']);
 const QUICKSTART_GAMEDAY_VISORS=Object.freeze([OAKLEY_CLEAR_VISOR,...GAMEDAY_CLEAR_VISORS]);
@@ -136,11 +136,11 @@ export function rollApprovedHelmet(rng, allowVicis = false, position = "") {
 
 export function rollFacemask(helmet, position, rng) {
   const group = position === "QB" ? "qb" : /^(?:LOLB|MLB|ROLB|LB)$/.test(position) ? "lb" : "skill";
-  const normal = MASKS[specterBaseHelmet(helmet)]?.[group]?.filter(([mask])=>!isDisabledFacemask(mask)&&!isCageFacemask(mask));
+  const normal = MASKS[specterBaseHelmet(helmet)]?.[group]?.filter(([mask])=>!isRareFacemask(mask));
   if (!normal?.length) return rollCompatibleFacemask(helmet, position, rng);
-  const extra = helmetModel(helmet)?.observedMasks.filter(mask => !isCageFacemask(mask)&&!normal.some(([id])=>id===mask) && (!/Kicker/i.test(mask) || positionGroup(position)==='K/P')) ?? [];
-  const cages=facemaskPoolForPosition(helmet,position).filter(isCageFacemask);
-  return chooseFacemaskWithRareCages(cages,rng,roll=>weightedChoice([...normal,...extra.map(mask=>[mask,5])],()=>roll));
+  const extra = helmetModel(helmet)?.observedMasks.filter(mask => !isRareFacemask(mask)&&!normal.some(([id])=>id===mask) && (!/Kicker/i.test(mask) || positionGroup(position)==='K/P')) ?? [];
+  return chooseFacemaskWithRareStyles(facemaskPoolForPosition(helmet,position),rng,
+    roll=>weightedChoice([...normal,...extra.map(mask=>[mask,5])],()=>roll));
 }
 
 export function rollRolledJerseyUndershirt(rng, colorMode = "weighted", bodyType = "", customWeights) {
@@ -430,7 +430,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
 
   const tattooEntries = { fbs: [], fcs: [] };
   if (unlockedTattooFix) for (const [visualsRow, players] of playersByVisualRow) {
-    if (players.length !== 1 || allPlayerReferences.get(visualsRow) !== 1) continue;
+    if (options.protectedTattoos?.has(visualsRow) || players.length !== 1 || allPlayerReferences.get(visualsRow) !== 1) continue;
     const player = players[0];
     if ((protectOriginalEaPlayers && player.eaProtected) || player.excluded) continue;
     if (activePlayerRows instanceof Set && !activePlayerRows.has(player.row)) continue;
@@ -472,7 +472,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
 
   let pantsPlayersChanged = 0;
   let helmetPlayersChanged = 0;
-  let visualsChanged = 0;
+  const changedVisualRows = new Set();
   const helmetChanges = [];
   const pantsChanges = [];
   const rolledJerseyChanges = [];
@@ -490,7 +490,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   const unlockedTattooChanges = [];
   const clearedTattooChanges = [];
   let clearedTattooPlayers = 0;
-  let sleeveCompatibilityPlayersChanged = 0;
+  const sleeveCompatibilityPlayersChanged = new Set();
   let nikeThighPadPlayersChanged = 0;
   let sockPlayersChanged = 0;
   let visorPlayersChanged = 0;
@@ -525,6 +525,90 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     uniformPlan = buildUniformStylePlan(uniformEntries.map(entry => ({
       ...entry, raw:projected.get(entry.visualsRow) ?? entry.raw
     })), options, uniformRng, uniformPlan.lower);
+  }
+  const deferredRecolorRows = new Map();
+  const deferRecolor = options.deferAccessoryRecolor && unlockedRecolorFix && !options.removeEquipment;
+  function recolorFinalOutfits(loadouts, visualsRow, players) {
+    if (!unlockedRecolorFix || allPlayerReferences.get(visualsRow) !== players.length ||
+        (activePlayerRows instanceof Set && !players.every(player => activePlayerRows.has(player.row)))) {
+      return {changed:false,cleatChanges:[]};
+    }
+    const recolorTeams = players.map(player => {
+      if (options.recolorTeamNames?.has(player.row)) return options.recolorTeamNames.get(player.row);
+      const teamIndex = sf(player.record, 'TeamIndex');
+      return teamNames.get(Number(teamIndex)) ?? `Team ${teamIndex}`;
+    });
+    const [team] = recolorTeams;
+    if (typeof team !== 'string' || !recolorTeams.every(name => name === team)) {
+      return {changed:false,cleatChanges:[]};
+    }
+    const theme = unlockedColorTheme === 'team' ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(team, accessoryTeamColors))
+      : unlockedColorTheme === 'weighted' ? rollAccessoryColorTheme(recolorRng, colorWeights)
+      : unlockedColorTheme === 'random' ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)] : unlockedColorTheme;
+    const tapeColor = (options.tapeColorMode ?? 'accessory') === 'accessory' ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(team, tapeColors));
+    const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? 'accessory') === 'accessory'
+      ? defaultTeamTapeSlotColors(team) : {};
+    const replacements = recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors, options);
+    if (replacements.size) {
+      unlockedRecolorPlayersChanged += players.length;
+      const names = {...ACCESSORY_RECOLOR_CONTEXT,usingAceEquipmentMod:options.usingAceEquipmentMod};
+      const oldItem = [...replacements.keys()].map(item => equipmentDisplayName(item,names)).join(', ');
+      const newItem = [...replacements.values()].map(item => equipmentDisplayName(item,names)).join(', ');
+      for (const player of players) unlockedRecolorChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {
+        team, oldItem, newItem, colorTheme:theme, tapeColor,
+        ...(Object.keys(tapeSlotColors).length ? {tapeSlotColors} : {}), displayValues:true
+      }));
+    }
+    // Explicit cleat colors take priority over the regional tape colors.
+    const cleatChanges = cleatColorMode === 'override' ? applyCleatColorOverride(loadouts,teamCleatColor(team,cleatColors)) : [];
+    return {changed:replacements.size > 0 || cleatChanges.length > 0, cleatChanges};
+  }
+  function repairAccessoryFit(loadouts, players) {
+    if (sleeveCompatibilityFix) {
+      const corrections = loadouts.flatMap(loadout => enforceArmSleeveCompatibility(loadout.loadoutElements, {
+        usingUnlockedMod: options.usingUnlockedMod || unlockedMouthpieceFix || unlockedTattooFix || options.cutoffPantsFix || options.unlockedSocksFix,
+        usingRawAccessoriesMod: options.usingRawAccessoriesMod === true,
+        usingAceEquipmentMod: options.usingAceEquipmentMod === true
+      }));
+      if (corrections.length) {
+        for (const player of players) sleeveCompatibilityPlayersChanged.add(player.row);
+        for (const player of players) for (const correction of corrections) {
+          const details=correction.kind==='arm'
+            ? {oldItem:`${correction.side}: ${correction.sleeve}`,newItem:loadouts.every(l=>[`${correction.side}WristWear`,`${correction.side}ElbowWear`].every(slot=>/(?:^|_)None$/i.test(l.loadoutElements.find(e=>e.slotType===slot)?.itemAssetName??'')))?'Wrist None + Elbow None':'Compatible arm gear'}
+            : correction.kind==='mask-mouthpiece'
+              ? {oldItem:correction.oldMouthpiece,newItem:correction.newMouthpiece??'GearMouthpiece_None'}
+              : correction;
+          sleeveCompatibilityChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, details));
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+  function finalizeAccessoryRecolor() {
+    for (const [row,players] of deferredRecolorRows) {
+      const record = visualsRecords[row], raw = sf(record,'RawData');
+      let parsed;
+      try { parsed = JSON.parse(raw); } catch { continue; }
+      const loadouts = parsed?.loadouts?.filter(loadout => loadout?.loadoutType === 'PlayerOnField' && Array.isArray(loadout.loadoutElements)) ?? [];
+      if (!loadouts.length) continue;
+      const {changed,cleatChanges} = recolorFinalOutfits(loadouts,row,players);
+      if (changed) {
+        repairAccessoryFit(loadouts,players);
+        record.RawData = JSON.stringify(parsed);
+        changedVisualRows.add(row);
+      }
+      for (const correction of cleatChanges) for (const player of players) {
+        cleatColorChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
+      }
+    }
+    deferredRecolorRows.clear();
+    return {
+      unlockedRecolorPlayersChanged,
+      cleatColorPlayersChanged: new Set(cleatColorChanges.map(change => change.row)).size,
+      sleeveCompatibilityPlayersChanged: sleeveCompatibilityPlayersChanged.size,
+      visualsChanged: changedVisualRows.size,
+    };
   }
   let progressRows = 0;
   for (const [visualsRow, players] of frequencyOrder) {
@@ -764,7 +848,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       for (const player of players) for (const correction of corrections) handwarmerChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, correction));
       if (corrections.length) changed = true;
     }
-    if (options.clearTattoos) {
+    const protectTattoos = options.protectedTattoos?.has(visualsRow);
+    if (options.clearTattoos && !protectTattoos) {
       const correction = clearPlayerTattoos(parsed);
       if (correction) {
         clearedTattooPlayers += players.length;
@@ -782,7 +867,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
         for (const player of players) unlockedTattooChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, tattooChange));
         changed = true;
       }
-    } else if (unlockedTattooFix && players.length === 1 && allPlayerReferences.get(visualsRow) === 1
+    } else if (!protectTattoos && unlockedTattooFix && players.length === 1 && allPlayerReferences.get(visualsRow) === 1
       && (!activePlayerRows || activePlayerRows.has(players[0].row))
       && UNLOCKED_TATTOO_ELIGIBLE_POSITIONS.has(String(players[0].position).toUpperCase())
       && repairUnlockedTattooLoadout(parsed)) {
@@ -807,62 +892,36 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       log.push(playerLogInfo(player, teamNames, fcsTeamIndexes, correction.midriffCoverage ? {...correction,visualsRow} : correction));
     }
     if (uniformChanges.length) changed = true;
-    const recolorTeams = players.map(player => options.recolorTeamNames?.has(player.row) ? options.recolorTeamNames.get(player.row) : teamNames.get(Number(sf(player.record, "TeamIndex"))) ?? `Team ${sf(player.record, "TeamIndex")}`);
-    if (unlockedRecolorFix && allPlayerReferences.get(visualsRow) === players.length && recolorTeams.every(name => typeof name === "string") && new Set(recolorTeams).size === 1
-      && (!(activePlayerRows instanceof Set) || players.every(player => activePlayerRows.has(player.row)))) {
-      const theme = unlockedColorTheme === "team" ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(recolorTeams[0], accessoryTeamColors)) : unlockedColorTheme === "weighted" ? rollAccessoryColorTheme(recolorRng, colorWeights) : unlockedColorTheme === "random" ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)] : unlockedColorTheme;
-      const tapeColor = (options.tapeColorMode ?? "accessory") === "accessory" ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(recolorTeams[0], tapeColors));
-      const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? "accessory") === "accessory" ? defaultTeamTapeSlotColors(recolorTeams[0]) : {};
-      const replacements = recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors,options);
-      if (replacements.size) {
-        unlockedRecolorPlayersChanged += players.length;
-        const names = {...ACCESSORY_RECOLOR_CONTEXT,usingAceEquipmentMod:options.usingAceEquipmentMod};
-        const oldItem = [...replacements.keys()].map(item => equipmentDisplayName(item, names)).join(", ");
-        const newItem = [...replacements.values()].map(item => equipmentDisplayName(item, names)).join(", ");
-        for (const player of players) unlockedRecolorChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, { team: recolorTeams[0], oldItem, newItem, colorTheme: theme, tapeColor, ...(Object.keys(tapeSlotColors).length ? {tapeSlotColors} : {}), displayValues: true }));
-        changed = true;
+    // Gear-producing fixes and fit corrections complete before recoloring.
+    if (!options.removeEquipment && repairAccessoryFit(loadouts, players)) changed = true;
+    if (deferRecolor) {
+      deferredRecolorRows.set(visualsRow,players);
+    } else {
+      const recolored = recolorFinalOutfits(loadouts, visualsRow, players);
+      if (recolored.changed) changed = true;
+      // Removal still matches both the original item and the recolored result.
+      if(options.removeEquipment){
+        const removals=removeSelectedEquipment(parsed,removalItems,{originalItems:originalRemovalItems,protectTattoos});
+        for(const player of players)for(const removal of removals)removeEquipmentChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,removal));
+        if(removals.length)changed=true;
       }
+      if ((recolored.changed || options.removeEquipment) && repairAccessoryFit(loadouts, players)) changed = true;
+      // Only report overrides still present after explicitly requested removal.
+      for(const correction of recolored.cleatChanges)if(loadouts[correction.loadout].loadoutElements.some(e=>slotOf(e)===correction.slot&&e.itemAssetName===correction.newItem))
+        for(const player of players)cleatColorChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
     }
-    // Recolor first, then replace both spats. Explicit removal remains the final say.
-    let cleatChanges=[];
-    if(unlockedRecolorFix && cleatColorMode==='override' && allPlayerReferences.get(visualsRow)===players.length
-      && recolorTeams.every(name=>typeof name==='string') && new Set(recolorTeams).size===1
-      && (!(activePlayerRows instanceof Set)||players.every(player=>activePlayerRows.has(player.row)))) {
-      cleatChanges=applyCleatColorOverride(loadouts,teamCleatColor(recolorTeams[0],cleatColors));
-      if(cleatChanges.length)changed=true;
-    }
-    if(options.removeEquipment){
-      const removals=removeSelectedEquipment(parsed,removalItems,{originalItems:originalRemovalItems});
-      for(const player of players)for(const removal of removals)removeEquipmentChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,removal));
-      if(removals.length)changed=true;
-    }
-    // Only report overrides still present after explicitly requested removal.
-    for(const correction of cleatChanges)if(loadouts[correction.loadout].loadoutElements.some(e=>slotOf(e)===correction.slot&&e.itemAssetName===correction.newItem))
-      for(const player of players)cleatColorChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
-    // Validate the final outfit after the passes that can change its fit.
-    if (sleeveCompatibilityFix) {
-      const corrections = loadouts.flatMap(loadout => enforceArmSleeveCompatibility(loadout.loadoutElements, {
-        usingUnlockedMod: options.usingUnlockedMod || unlockedMouthpieceFix || unlockedTattooFix || options.cutoffPantsFix || options.unlockedSocksFix,
-        usingRawAccessoriesMod: options.usingRawAccessoriesMod === true,
-        usingAceEquipmentMod: options.usingAceEquipmentMod === true
-      }));
-      if (corrections.length) {
-        sleeveCompatibilityPlayersChanged += players.length;
-        for (const player of players) for (const correction of corrections) {
-          const details=correction.kind==='arm'
-            ? {oldItem:`${correction.side}: ${correction.sleeve}`,newItem:loadouts.every(l=>[`${correction.side}WristWear`,`${correction.side}ElbowWear`].every(slot=>/(?:^|_)None$/i.test(l.loadoutElements.find(e=>e.slotType===slot)?.itemAssetName??'')))?'Wrist None + Elbow None':'Compatible arm gear'}
-            : correction.kind==='mask-mouthpiece'
-              ? {oldItem:correction.oldMouthpiece,newItem:correction.newMouthpiece??'GearMouthpiece_None'}
-              : correction;
-          sleeveCompatibilityChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, details));
-        }
-        changed = true;
+    if (helmetFix || visorFix || options.oakleyVisorFix || options.removeEquipment) {
+      for (const loadout of loadouts) {
+        const correction=fitAxiomVisor(loadout.loadoutElements);
+        if (!correction) continue;
+        changed=true;
+        for(const player of players)helmetAccessoryChanges.push(playerLogInfo(player,teamNames,fcsTeamIndexes,correction));
       }
     }
     helmetAfter.set(visualsRow, loadouts[0]?.loadoutElements.find(element => slotOf(element) === 'HeadWear')?.itemAssetName);
     if (changed) {
       visual.RawData = JSON.stringify(parsed);
-      visualsChanged++;
+      changedVisualRows.add(visualsRow);
     }
   }
   const lowestMidriffOptions = { rng:mulberry32((seed^0x4d494452)>>>0), usingAceEquipmentMod:options.usingAceEquipmentMod };
@@ -906,7 +965,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
   };
   const fbsSafeguards = summarize("fbs"), fcsSafeguards = summarize("fcs");
   const populationSafeguards = { scope: "team", teams: teamSafeguards, ...fbsSafeguards, fbs: fbsSafeguards, fcs: fcsSafeguards };
-  return { ...(options.deferLowestMidriff?{lowestEntries,lowestMidriffOptions}:{}), cleatColorChanges, cleatColorPlayersChanged:new Set(cleatColorChanges.map(change=>change.row)).size, removeEquipmentChanges, lowerJerseyChanges, cutoffPantsChanges, uniformPopulation: uniformPlan.stats, clearedTattooPlayers, clearedTattooChanges, helmetPopulation: helmetFix ? helmetPopulationAudit(helmetEntries, helmetAfter, options) : null, unlockedSockPlayersChanged, unlockedSockChanges, bearsPadsChanges, handwarmerChanges, helmetAccessoryChanges, helmetBalance: helmetBalance?.diagnostics ?? null, oakleyVisorPlayersChanged, oakleyVisorChanges, pantsPlayersChanged, helmetPlayersChanged, rolledJerseyPlayersChanged, sockPlayersChanged, sleeveCompatibilityPlayersChanged, nikeThighPadPlayersChanged, visorPlayersChanged, unlockedRecolorPlayersChanged, unlockedMouthpiecePlayersChanged, existingMouthpieceColorsChanged, existingMouthpieceColorChanges, unlockedTattooPlayersChanged, unlockedTattooPlayersRepaired, visualsChanged, helmetChanges, pantsChanges, rolledJerseyChanges, sockChanges, sleeveCompatibilityChanges, nikeThighPadChanges, visorChanges, unlockedRecolorChanges, unlockedMouthpieceChanges, unlockedTattooChanges, unlockedTattooPopulation:removeEquipmentChanges.length?null:unlockedTattooPopulation, populationSafeguards:removeEquipmentChanges.length?null:populationSafeguards };
+  return { ...(options.deferAccessoryRecolor?{finalizeAccessoryRecolor}:{}), ...(options.deferLowestMidriff?{lowestEntries,lowestMidriffOptions}:{}), cleatColorChanges, cleatColorPlayersChanged:new Set(cleatColorChanges.map(change=>change.row)).size, removeEquipmentChanges, lowerJerseyChanges, cutoffPantsChanges, uniformPopulation: uniformPlan.stats, clearedTattooPlayers, clearedTattooChanges, helmetPopulation: helmetFix ? helmetPopulationAudit(helmetEntries, helmetAfter, options) : null, unlockedSockPlayersChanged, unlockedSockChanges, bearsPadsChanges, handwarmerChanges, helmetAccessoryChanges, helmetBalance: helmetBalance?.diagnostics ?? null, oakleyVisorPlayersChanged, oakleyVisorChanges, pantsPlayersChanged, helmetPlayersChanged, rolledJerseyPlayersChanged, sockPlayersChanged, sleeveCompatibilityPlayersChanged:sleeveCompatibilityPlayersChanged.size, nikeThighPadPlayersChanged, visorPlayersChanged, unlockedRecolorPlayersChanged, unlockedMouthpiecePlayersChanged, existingMouthpieceColorsChanged, existingMouthpieceColorChanges, unlockedTattooPlayersChanged, unlockedTattooPlayersRepaired, visualsChanged:changedVisualRows.size, helmetChanges, pantsChanges, rolledJerseyChanges, sockChanges, sleeveCompatibilityChanges, nikeThighPadChanges, visorChanges, unlockedRecolorChanges, unlockedMouthpieceChanges, unlockedTattooChanges, unlockedTattooPopulation:removeEquipmentChanges.length?null:unlockedTattooPopulation, populationSafeguards:removeEquipmentChanges.length?null:populationSafeguards };
 }
 
 export function omitUnwornLowestCoverage(fixes,bareRows) {

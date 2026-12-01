@@ -4,8 +4,11 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const source = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
+const operations = fs.readFileSync(new URL("../src/renderer/operations.js", import.meta.url), "utf8");
 const stateDefinition = source.match(/^const state = .*;$/m)?.[0];
 const chooseActiveSaveDefinition = source.slice(source.indexOf("async function chooseActiveSave()"),source.indexOf("function saveLoadingPage()"));
+const resetLinesDefinition = operations.slice(operations.indexOf('function resetSeasonLinesState('),operations.indexOf('function homeSupportsSeasonLines('));
+const selectScript = `${stateDefinition}\nlet historyOpenRequest=0,savePickerOpen=false,saveSettingsNeedRefresh=null;\n${source.match(/^function releaseSavedReviewArtwork\(\).*$/m)[0]}\n${resetLinesDefinition}\n${chooseActiveSaveDefinition}`;
 
 test("every renderer state collection used by a collection method is initialized", () => {
   assert.ok(stateDefinition);
@@ -26,27 +29,31 @@ test("choosing an Active Save clears preview caches and completes without an und
     window: { cfbToolkit: { chooseSave: async () => selected.path, setActiveSave: async () => selected } },
     captureToolSettings: () => {},
     discardReviewAllowed: () => true,
-    saveSpecificSetting: () => false,
+    isScopedLastUsedSetting: id => id === 'selected-players',
+    seedToolLastUsed: () => {},
     updateActiveSave: () => {},
     refreshHistory: async () => {},
     refreshHomeContext: async () => {},
     render: () => { rendered = true; },
-    toast: () => {},
+    toast: () => {},readableError: error => error,
     showError: error => { throw error; }
   });
-  vm.runInContext(`${stateDefinition}\nlet historyOpenRequest=0,savePickerOpen=false;\n${source.match(/^function releaseSavedReviewArtwork\(\).*$/m)[0]}\n${chooseActiveSaveDefinition}`, context);
-  vm.runInContext('state.equipmentPreviews.set("equipment-patcher", { planId: "old" }); state.prepared.set("old", {});state.savedReview={artworkUrls:new Set(["blob:old"])};', context);
+  vm.runInContext(selectScript, context);
+  vm.runInContext('state.equipmentPreviews.set("equipment-patcher", { planId: "old" }); state.prepared.set("old", {});state.savedReview={artworkUrls:new Set(["blob:old"])};state.seasonLines={rows:["old"]};state.toolSettings.set("tool",{"selected-players":["30"],minimum:0});', context);
   await vm.runInContext("chooseActiveSave()", context);
   const state = vm.runInContext("state", context);
   assert.equal(state.activeSave.path, selected.path);
   assert.equal(state.equipmentPreviews.size, 0);
   assert.equal(state.prepared.size, 0);
+  assert.equal(state.seasonLines,null);
+  assert.equal(state.toolSettings.get('tool')['selected-players'],undefined);
+  assert.equal(state.toolSettings.get('tool').minimum,0);
   assert.equal(rendered, true);assert.deepEqual(revoked,["blob:old"]);assert.equal(state.savedReview,null);
 });
 
 function selectionFixture(api){
-  const frames=[],errors=[],context=vm.createContext({Map,Set,URL:{revokeObjectURL:()=>{}},window:{cfbToolkit:api},captureToolSettings:()=>{},discardReviewAllowed:()=>true,saveSpecificSetting:()=>false,updateActiveSave:()=>{},refreshHistory:async()=>{},refreshHomeContext:async()=>{},render:()=>{frames.push(vm.runInContext('state.saveLoading',context));},toast:()=>{},readableError:e=>e,showError:e=>errors.push(e.message)});
-  vm.runInContext(`${stateDefinition}\nlet historyOpenRequest=0,savePickerOpen=false;\n${source.match(/^function releaseSavedReviewArtwork\(\).*$/m)[0]}\n${chooseActiveSaveDefinition}`,context);
+  const frames=[],errors=[],context=vm.createContext({Map,Set,URL:{revokeObjectURL:()=>{}},window:{cfbToolkit:api},captureToolSettings:()=>{},discardReviewAllowed:()=>true,isScopedLastUsedSetting:()=>false,seedToolLastUsed:()=>{},updateActiveSave:()=>{},refreshHistory:async()=>{},refreshHomeContext:async()=>{},render:()=>{frames.push(vm.runInContext('state.saveLoading',context));},toast:()=>{},readableError:e=>e,showError:e=>errors.push(e.message)});
+  vm.runInContext(selectScript,context);
   return {context,frames,errors,run:()=>vm.runInContext('chooseActiveSave()',context),state:()=>vm.runInContext('state',context)};
 }
 

@@ -5,6 +5,7 @@ import path from 'node:path';
 // on every request; no mutable Franchise or preview state is reused here.
 const reader=new SaveReader();
 export const readSaveMetadata=(savePath,schemaDirectory,options)=>reader.read(savePath,schemaDirectory,options);
+export const cachedSaveSchema=(savePath,schemaDirectory)=>reader.cachedSchema(savePath,schemaDirectory);
 
 export async function readToolHomeContext(savePath,schemaPath){
   const value=await readSaveMetadata(savePath,path.dirname(schemaPath));

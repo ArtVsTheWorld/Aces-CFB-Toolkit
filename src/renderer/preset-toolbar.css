@@ -1,0 +1,22 @@
+.config-presets { flex: 1 1 580px; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--ui-radius); background: var(--surface); }
+.tool-ui .ui-presets-bar .config-presets { flex: 1 1 580px; padding: 9px 12px; border: 1px solid var(--line); max-height: none; overflow: visible; }
+.ui-presets-bar { margin-block-start: var(--ui-space-3); flex-wrap: wrap; }
+.preset-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preset-toolbar-title { font-weight: 700; text-transform: uppercase; display: inline-flex; align-items: center; gap: 5px; }
+.preset-toolbar select { flex: 1 1 150px; min-width: 0; }
+.preset-toolbar button { margin: 0; }
+.preset-overflow[popover] { position: fixed; inset: var(--preset-menu-top, auto) var(--preset-menu-right, 8px) auto auto; margin: 0; padding: 6px; max-height: min(320px, 48vh); overflow: auto; border: 1px solid var(--line); border-radius: var(--ui-radius); background: var(--surface); color: var(--ink); }
+.preset-overflow.opens-up { inset-block: auto var(--preset-menu-bottom, 8px); }
+.preset-overflow:popover-open { display: grid; gap: 5px; }
+.preset-overflow .button { margin: 0; text-align: start; }
+.preset-save-dialog .configuration-body { display: grid; gap: 8px; align-content: start; }
+.preset-save-dialog .configuration-description:empty, .preset-save-dialog [data-config-dirty]:empty { display: none; }
+
+.config-presets .preset-toolbar-title.field-caption { margin: 0; }
+.preset-toolbar [popovertarget] { min-width: 44px; }
+.preset-overflow [hidden] { display: none !important; }
+.preset-save-dialog:not(.focused-inline-editor) { width: min(460px,calc(100vw - 32px)); }
+#focused-workspace:has(> .preset-save-dialog[open]) { width: min(520px,calc(100vw - 2 * var(--focused-edge))); }
+.ui-presets-bar:has(.preset-toolbar) { align-items: stretch; }
+.ui-presets-bar:has(.preset-toolbar) > .ui-tool-commands { align-self: stretch; display: flex; margin-block: 0; }
+.ui-presets-bar:has(.preset-toolbar) #reset-tool-defaults { align-self: stretch; min-height: var(--focused-control); }

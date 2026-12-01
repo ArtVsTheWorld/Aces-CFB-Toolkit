@@ -1,16 +1,18 @@
 import { sf } from './openSave.js';
+import {isDeepStrictEqual} from 'node:util';
+import {isTattooElement, tattooLayers} from './realTattooProtection.js';
 import { prepareVisualWrite, tryPreparedVisualWrite } from './visualStorage.js';
 import { toolProgressCount } from '../../services/toolProgress.js';
 import { allowRareMidriffs } from './core/lowestJerseyFit.js';
 import { applyLowestPromotion, lowestHoodieAllowance, makeLowestHoodiePlan } from './core/lowestHoodies.js';
 
 export const isNonePlaceholder = element => typeof element?.itemAssetName === 'string' && /(?:^|_)None$/i.test(element.itemAssetName);
-export function removeNonePlaceholders(parsed) {
+export function removeNonePlaceholders(parsed, protectTattoos = false) {
   let removed = 0;
   for (const loadout of parsed?.loadouts ?? []) {
     if (!Array.isArray(loadout?.loadoutElements)) continue;
     loadout.loadoutElements = loadout.loadoutElements.filter(element => {
-      if (!isNonePlaceholder(element)) return true;
+      if (!isNonePlaceholder(element) || protectTattoos && isTattooElement(element)) return true;
       removed++; return false;
     });
   }
@@ -19,7 +21,7 @@ export function removeNonePlaceholders(parsed) {
 
 // Passes share drafts, not the fixed native pool. A player's complete proposed
 // appearance is either accepted once or left entirely unchanged.
-export function createVisualDraft(table) {
+export function createVisualDraft(table, protectedTattoos = new Set()) {
   const pending = new Map();
   const records = table.records.map(record => !record ? record : new Proxy(record, {
     get(target, key) { return key === 'RawData' && pending.has(target.index) ? pending.get(target.index) : Reflect.get(target, key, target); },
@@ -28,17 +30,25 @@ export function createVisualDraft(table) {
       pending.set(target.index, value); return true;
     }
   }));
-  return { table: new Proxy(table, { get(target, key) { return key === 'records' ? records : Reflect.get(target, key, target); } }), original: table, pending };
+  return { table: new Proxy(table, { get(target, key) { return key === 'records' ? records : Reflect.get(target, key, target); } }), original: table, pending, protectedTattoos };
 }
 
 export function finalizeVisualDraft(draft, lowestPlan) {
   const proposals = [], skippedRows = new Set(), assignments = [];
   const deferred = [];
   let removed = 0, visited = 0;
+  const checkTattoos = (row, before, after) => !draft.protectedTattoos.has(row) ||
+    isDeepStrictEqual(tattooLayers(JSON.parse(before)), tattooLayers(after));
   for (const [row, raw] of draft.pending) {
     const promotion=lowestPlan?.regular.get(row), hoodie=lowestPlan?.hoodies.get(row);
-    const parsed = JSON.parse(promotion?.raw??raw); removed += removeNonePlaceholders(parsed);
+    const parsed = JSON.parse(promotion?.raw??raw);
+    removed += removeNonePlaceholders(parsed, draft.protectedTattoos.has(row));
     const value = JSON.stringify(parsed), record = draft.original.records[row], oldValue = sf(record, 'RawData');
+    if (!checkTattoos(row, oldValue, parsed)) {
+      skippedRows.add(row);
+      draft.pending.delete(row);
+      continue;
+    }
     draft.pending.set(row, value);
     if (hoodie) deferred.push({row,record,oldValue,value,hoodie});
     else if (value !== oldValue) proposals.push({ ...prepareVisualWrite(record, value), oldValue, promotion });
@@ -67,8 +77,8 @@ export function finalizeVisualDraft(draft, lowestPlan) {
   let hoodieSlots=lowestHoodieAllowance(acceptedCovered);
   for(const {row,record,oldValue,value,hoodie} of deferred){
     if(hoodieSlots>0){
-      const parsed=JSON.parse(hoodie.raw);removed+=removeNonePlaceholders(parsed);
-      if(accept({...prepareVisualWrite(record,JSON.stringify(parsed)),oldValue},hoodie)){
+      const parsed=JSON.parse(hoodie.raw);removed+=removeNonePlaceholders(parsed,draft.protectedTattoos.has(row));
+      if(checkTattoos(row,oldValue,parsed)&&accept({...prepareVisualWrite(record,JSON.stringify(parsed)),oldValue},hoodie)){
         hoodieSlots--;
         continue;
       }

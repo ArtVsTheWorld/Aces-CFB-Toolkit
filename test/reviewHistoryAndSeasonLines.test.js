@@ -68,7 +68,8 @@ test("Home season lines read the full current schedule, match Smart Force Win pr
   }
   assert.ok(matched > 100);
   assert.ok(lines.rows.length > 100);
-  assert.ok(lines.rows.every(row => row.week >= 1 && row.week <= 14));
+  assert.ok(lines.rows.some(row => row.week === 0));
+  assert.ok(lines.rows.every(row => row.week >= 0 && row.week <= 14));
   assert.ok(lines.rows.some(row => row.bettingLines !== null || Number.isFinite(row.total)));
   assert.ok(lines.rows.every(row => Number.isFinite(row.favoriteSpread) && Number.isFinite(row.total) && Number.isFinite(row.favoriteMoneyline) && Number.isFinite(row.underdogMoneyline)));
   const after = crypto.createHash("sha256").update(fs.readFileSync(savePath)).digest("hex");

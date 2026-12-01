@@ -120,7 +120,7 @@ test("projected spread produces paired American moneylines and an over/under", (
 
 test("Force Win Apply uses the exact cached Preview plan without rerolling", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "force-option-a-"));
-  const source = path.resolve("../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEWEEK0");
+  const source = path.resolve(process.env.CFB_FORCE_WIN_WEEK_ZERO_FIXTURE ?? "../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEWEEK0");
   const savePath = path.join(directory, "DYNASTY-FORCE-PLAN");
   fs.copyFileSync(source, savePath);
   const reports = new ReportService(path.join(directory, "reports"));
@@ -130,7 +130,7 @@ test("Force Win Apply uses the exact cached Preview plan without rerolling", asy
     schemaPath,
     reports,
     mode: "preview",
-    options: { scope: "next", involvement: "protect", modelProfile: "balanced", seed: "cached-plan", skippedTeamIds: [] }
+    options: { scope: "week", week: 1, involvement: "protect", modelProfile: "balanced", seed: "cached-plan", skippedTeamIds: [] }
   });
   const applied = await runForceWin({ savePath, schemaPath, reports, mode: "apply", options: { planId: preview.planId } });
   assert.deepEqual(applied.details.changes, preview.details.changes);

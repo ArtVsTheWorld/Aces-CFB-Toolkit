@@ -18,9 +18,11 @@
   const retiredItem=value=>retiredEquipment[String(value??'').split(':').pop()];
   const retiredItemMessage=value=>retiredItem(value)?.message??'';
   const retiredItemLabel=value=>retiredItem(value)?'Removed: '+retiredItem(value).label:'';
+  function ruleIds(rule){
+    return [...(rule.action==='copy'?[]:[rule.sourceId]),...assignments(rule),...conditions(rule).map(item=>item.id),...(rule.pairSides&&rule.action!=='copy'?[rule.sourcePairId]:[])].filter(Boolean);
+  }
   function retiredRuleMessage(rule){
-    const ids=[...(rule.action==='copy'?[]:[rule.sourceId]),...assignments(rule),...conditions(rule).map(item=>item.id),...(rule.pairSides&&rule.action!=='copy'?[rule.sourcePairId]:[])];
-    return ids.map(retiredItemMessage).find(Boolean)??'';
+    return ruleIds(rule).map(id=>retiredItemMessage(id)||rule.unavailableEquipmentChoices?.[id]).find(value=>typeof value==='string'&&value)??'';
   }
   const emptyAsset=(asset,slot)=>!asset||/(?:^|_)None$/i.test(asset)||
     slot==='FaceWear'&&asset==='FaceGear_BalaclavaNone'||
@@ -116,8 +118,8 @@
     const operation=action+(rule.pairSides?' on both sides':'')+(added.length?' + '+added.join(' + '):'');
     const color=rule.colorMode==='accessory'?', matching accessory colors':rule.preserveColor&&!empty(replacement)?", keeping each player's current color":'';
     const wearing=conditions(rule).map(({id,matchMode})=>{const item=get(id);return (ruleItemLabel(item)??'unavailable item')+(matchMode==='item'&&!empty(item)&&!item?.categorySelection?' (any color)':'');});
-    return {operation,sentence:operation+color+(wearing.length?(rule.wearingConditions?.length?', only when wearing ':`, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `)+wearing.join(' and '):'')+'.',filters,
-      condition:wearing.length?'Only when wearing '+wearing.join(' and '):'',frequency:rule.frequency??rule.replacementCap??100};
+    return {operation,sentence:operation+color+(wearing.length?(rule.wearingConditions?.length?', only when wearing ':`, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `)+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'')+'.',filters,
+      condition:wearing.length?'Only when wearing '+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'',frequency:rule.frequency??rule.replacementCap??100};
   }
-  return Object.freeze({empty,emptyAsset,conditions,assignments,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
+  return Object.freeze({empty,emptyAsset,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
 });

@@ -1,4 +1,34 @@
 // Additional pages reuse the shared session, preview, history and logo helpers.
+const operationalPreparationRequests = new Map();
+
+function prepareOperationalPage(tool) {
+  const activeSave = state.activeSave;
+  const fingerprint = activeSave.fingerprint;
+  const key = `${tool.id}|${activeSave.path}`;
+  const request = (operationalPreparationRequests.get(tool.id) ?? 0) + 1;
+  operationalPreparationRequests.set(tool.id, request);
+  const current = () => state.activeSave === activeSave && state.activeSave.fingerprint === fingerprint && state.page === tool.id && !state.saveLoading
+    && operationalPreparationRequests.get(tool.id) === request;
+  const prepare = async () => {
+    const cached = state.prepared.get(key);
+    if (cached) return cached;
+    const prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: activeSave.path });
+    if (!current()) return null;
+    state.prepared.set(key, prepared);
+    return prepared;
+  };
+  const showFailure = (error, retry) => {
+    if (!current()) return;
+    const readable = readableError(error);
+    const changed = /save changed|save.*refresh/i.test(readable.message);
+    const incompatible = /manual Dynasty|supported (?:Dynasty|save)|select a (?:Dynasty|Road To Glory)/i.test(readable.message);
+    const action = changed ? ['Refresh Save', refreshActiveSaveSettings] : incompatible ? ['Choose Another Save', chooseActiveSave] : ['Retry Preparation', retry];
+    content.innerHTML = toolHeader(tool) + `<section class="card"><p class="notice warning" role="alert">${escapeHtml(readable.message)}</p><button type="button" class="button" id="retry-tool-preparation">${action[0]}</button></section>`;
+    document.getElementById('retry-tool-preparation').onclick = action[1];
+  };
+  return { current, prepare, showFailure };
+}
+
 function syncNilTargetChoices() {
   const control = document.getElementById('nil-target');
   if (!control) return;
@@ -12,20 +42,37 @@ function bindNilTargetChoices() {
   }));
   control.addEventListener('change', syncNilTargetChoices); syncNilTargetChoices();
 }
+function nilLoadingWorkspace(tool) {
+  const target = state.toolSettings.get(tool.id)?.['nil-target'] === 'true';
+  const options = [
+    ['false', 'Allow In-Game Editing', 'Clear the NIL flag.'],
+    ['true', 'Restrict In-Game Editing', 'Set the NIL flag.']
+  ];
+  const choices = options.map(([value, label, description]) =>
+    `<label class="ui-option-row tool-tactile-choice"><input type="radio" data-ephemeral-setting disabled ${target === (value === 'true') ? 'checked' : ''}><span class="ui-option-copy"><strong>${label}</strong><span class="muted">${description}</span></span></label>`
+  ).join('');
+  return `${toolHeader(tool)}<div class="standard-config-workspace tool-ui ui-other-workspace" data-nil-loading aria-busy="true">
+    <section class="ui-setup-flow">
+      <div class="ui-flow-pages">
+        ${ToolkitUI.section('In-Game Editing', '<div class="tool-choice-list tool-field-grid">' + choices + '</div>')}
+        ${ToolkitUI.section('Players & Teams', '<div class="configuration-entry"><div><strong>Player Filters</strong>' + toolLoading('Reading active player rosters…') + '</div><button type="button" class="button secondary" disabled>Choose Players</button></div>')}
+      </div>
+      <footer class="ui-flow-actions"><button type="button" class="button" disabled>Preview NIL Changes</button></footer>
+    </section>
+  </div>`;
+}
 async function nilTogglePage(tool) {
   if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}`; bindCommon(); return; }
-  const savePath = state.activeSave.path;
-  content.innerHTML = `${toolHeader(tool)}<section class="card">${toolLoading(`Reading active player rosters…`)}</section>`;
+  const lifecycle = prepareOperationalPage(tool);
+  content.innerHTML = nilLoadingWorkspace(tool);
   try {
-    const key = `${tool.id}|${savePath}`;
-    let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || state.activeSave?.path !== savePath) return;
+    const prepared = await lifecycle.prepare();
+    if (!prepared || !lifecycle.current()) return;
     content.innerHTML = `${toolHeader(tool)}<div class="standard-config-workspace nil-toggle-workspace"><section class="ops-section"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Target NIL Value</h2><p>Choose the value to write to matching players.</p></div></header><div class="ops-section-body"><strong>New NIL Flag</strong><div class="mode-choice-grid nil-flag-choices" role="group" aria-label="New NIL Flag"><label class="mode-card"><input type="radio" name="nil-target-choice" value="false" checked><span><strong>NIL = False</strong><small>Allow In-Game Editing</small></span></label><label class="mode-card"><input type="radio" name="nil-target-choice" value="true"><span><strong>NIL = True</strong><small>Restrict In-Game Editing</small></span></label></div><select id="nil-target" hidden aria-hidden="true" tabindex="-1"><option value="false">NIL = False</option><option value="true">NIL = True</option></select></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Player Scope</h2><p>Leave every filter empty to target the entire active dynasty roster, or combine filters to narrow it down.</p></div></header><div class="ops-section-body"><div class="compact-grid">${teamPicker("nil-teams", "Teams", prepared.teams, "Empty means all teams.")}${multiSelect("nil-players", "Specific Players", prepared.players, "Empty means all players who match the other filters.")}</div><div class="compact-grid selector-grid">${multiSelect("nil-positions", "Positions", [...prepared.positions].sort(positionCompare).map(value => ({ value, label: localizedPosition(value) })))}${multiSelect("nil-classes", "Class Years", prepared.classes)}${redshirtScopeMarkup("nil-redshirts")}${skinToneScopeMarkup('nil')}</div></div></section><div class="actions"><button class="button" id="preview">Preview NIL Changes →</button></div></div>${standardPreviewWorkspace("NIL Flag Preview", "Every matching player is shown, including players already at the requested value. Only different NIL flags are written.", "apply")}`;
-    bindCommon(); bindRun(tool.id); restoreToolSettings(); bindNilTargetChoices();
+    bindCommon(); bindRun(tool.id); restoreToolSettings(); bindNilTargetChoices(); mountRemainingToolFlow();
     const cached = state.genericPreviews.get(tool.id);
     if (cached) { renderResult(document.querySelector("#run-output"), cached); document.querySelector("#apply").disabled = !cached.planId; showStandardPreviewStage(true); }
-  } catch (error) { showError(readableError(error)); }
+  } catch (error) { lifecycle.showFailure(error, () => nilTogglePage(tool)); }
 }
 function nilToggleResults(result) {
   const rows = previewChanges(result), view = state.genericResultViews.get("nil-toggle") ?? "cards";
@@ -52,21 +99,53 @@ function notableWeekMatchups(rows, week) {
     return count(b) - count(a) || rating(b) - rating(a) || Math.abs(a.favoriteSpread) - Math.abs(b.favoriteSpread) || a.row - b.row;
   }).slice(0, 3);
 }
+function seasonLinesSaveIdentity(save=state.activeSave) {
+  return save?.path && save.fingerprint ? JSON.stringify([save.path,save.fingerprint]) : null;
+}
+function currentSeasonLines() {
+  const key=seasonLinesSaveIdentity();
+  return key&&state.seasonLinesSave===key?state.seasonLines:null;
+}
+function resetSeasonLinesState() {
+  state.seasonLines=null;
+  state.seasonLinesSave=null;
+  state.seasonLinesError=null;
+  state.homeLinesLoading=false;
+  state.seasonLinesRequest=(state.seasonLinesRequest??0)+1;
+}
+function homeSupportsSeasonLines() {
+  return Boolean(seasonLinesSaveIdentity() && state.activeSave.schema?.supported && state.homeContext?.season && state.homeContext.fileKind !== 'roster' && !homeIsPreseason());
+}
 function homeMatchupLines() {
-  if (!state.activeSave?.schema?.supported || homeIsPreseason()) return "";
+  if (!homeSupportsSeasonLines()) return "";
   const season = state.homeContext?.season, week = season?.weekType === "RegularSeason" ? season.week : null;
-  const rows = state.seasonLinesSave === state.activeSave.path ? notableWeekMatchups(state.seasonLines?.rows ?? [], week) : [];
-  return `<section class="home-matchups"><div class="home-section-heading"><div><span class="home-section-icon">◇</span><h2>Season Matchup Lines</h2><p>${week !== null ? `Top Matchups · Week ${week}` : "Explore this season's projected matchups"}</p></div><button class="button" id="open-season-lines">View Season Lines →</button></div>${rows.length ? `<div class="home-matchup-grid">${rows.map(seasonLineGameMarkup).join("")}</div><p class="muted home-matchup-note">Ranked matchups first, then stronger paired rosters and closer projected spreads.</p>` : `<p class="muted">${state.homeLinesLoading ? "Reading this season's matchup projections…" : state.seasonLinesError ? "Home projections are unavailable for this save. Open Season Lines for details." : week !== null ? "No projected matchups are available for the active week." : "Spread, moneyline, and over/under projections are available without running Smart Force Win."}</p>`}</section>`;
+  return `<section class="home-matchups"><div class="home-section-heading"><div><span class="home-section-icon">◇</span><h2>Season Matchup Lines</h2><p>${week !== null ? `Top Matchups · Week ${week}` : "Explore this season’s projected matchups"}</p></div><button class="button secondary" id="open-season-lines">View Season Lines →</button></div><div data-home-line-results>${homeMatchupResults()}</div></section>`;
+}
+function homeMatchupResults() {
+  const season = state.homeContext?.season, week = season?.weekType === "RegularSeason" ? season.week : null;
+  const rows = notableWeekMatchups(currentSeasonLines()?.rows ?? [], week);
+  return rows.length ? `<div class="home-matchup-grid">${rows.map(seasonLineGameMarkup).join("")}</div><p class="muted home-matchup-note">Ranked matchups appear first, followed by stronger rosters and closer projected spreads.</p>` : `<p class="muted">${state.homeLinesLoading ? "Reading matchup projections…" : state.seasonLinesError ? "Open Season Lines to retry matchup projections." : week !== null ? "No projections are available for the active week." : "View projected spread, moneyline and total for each game."}</p>`;
+}
+function refreshHomeMatchupResults() {
+  const target = content.querySelector('[data-home-line-results]');
+  if (!target) return;
+  target.innerHTML = homeMatchupResults();
+  bindTeamLogoFallbacks(target);
 }
 async function ensureHomeLines() {
-  const savePath = state.activeSave?.path;
-  if (homeIsPreseason() || !state.activeSave?.schema?.supported || !savePath || state.homeLinesLoading || state.seasonLinesSave === savePath || state.seasonLinesError) return;
+  const activeSave = state.activeSave, key = seasonLinesSaveIdentity(activeSave);
+  if (!homeSupportsSeasonLines() || state.homeLinesLoading || currentSeasonLines() || state.seasonLinesError || saveSettingsNeedRefresh?.path===activeSave.path) return;
   state.homeLinesLoading = true;
+  refreshHomeMatchupResults();
   const requestId = state.seasonLinesRequest ?? 0;
+  const current = () => state.activeSave === activeSave && seasonLinesSaveIdentity(activeSave) === key && (state.seasonLinesRequest ?? 0) === requestId;
   try {
     const data = await window.cfbToolkit.homeLines({});
-    if (state.activeSave?.path !== savePath || (state.seasonLinesRequest ?? 0) !== requestId) return;
-    state.seasonLines = data; state.seasonLinesSave = savePath;
-  } catch (error) { if (state.activeSave?.path === savePath && (state.seasonLinesRequest ?? 0) === requestId) state.seasonLinesError = readableError(error).message; }
-  finally { if((state.seasonLinesRequest??0)===requestId){state.homeLinesLoading = false; if (state.page === "home"&&!state.saveLoading) { content.innerHTML = homePage(); bindCommon(); }} }
+    if (!current()) return;
+    state.seasonLines = data; state.seasonLinesSave = key;
+  } catch (error) { if (current()) state.seasonLinesError = readableError(error).message; }
+  finally {
+    if ((state.seasonLinesRequest ?? 0) === requestId) state.homeLinesLoading = false;
+    if (current() && state.page === 'home' && !state.saveLoading) refreshHomeMatchupResults();
+  }
 }

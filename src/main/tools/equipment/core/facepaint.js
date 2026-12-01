@@ -8,6 +8,9 @@ export const VANILLA_FACE_PAINT_OPTIONS = Object.freeze(["FaceMarks_EyePaint", "
 // decide whether an installed mod's catalog is available for generation.
 const modItems = Object.fromEntries(Object.entries(inventory.mods).map(([id, mod]) => [id, Object.freeze([...new Set([...mod.facepaintItemNames, ...(id === "raw" ? offline.rawFacepaintItems : [])])])]));
 export const MOD_FACE_PAINT_ITEMS = Object.freeze(modItems);
+export const UNLOCKED_DEFAULT_FACE_PAINT_ITEMS = Object.freeze(MOD_FACE_PAINT_ITEMS.unlocked.filter(
+  asset => asset !== "FaceMarks_NoseTape_C7" && asset !== "FaceMarks_NoseTape_C10"
+));
 const positionRules = new Map(inventory.facepaintPositionRules.map(rule => [rule.itemName, new Set(rule.positions)]));
 
 export function buildFacePaintPool(_donors, { usingUnlockedMod = false, usingRawAccessoriesMod = false, modPools } = {}) {
@@ -15,7 +18,8 @@ export function buildFacePaintPool(_donors, { usingUnlockedMod = false, usingRaw
   // independently rather than copied from an equipment donor.
   const enabled = { unlocked: usingUnlockedMod, raw: usingRawAccessoriesMod }, options = [...VANILLA_FACE_PAINT_OPTIONS], diagnostics = {};
   for (const [id, values] of Object.entries(modItems)) {
-    const selected = modPools?.[id]?.facepaint?.items ?? values, chance = modPools?.[id]?.facepaint?.chance ?? 100;
+    const selected = modPools?.[id]?.facepaint?.items ?? (id === "unlocked" ? UNLOCKED_DEFAULT_FACE_PAINT_ITEMS : values);
+    const chance = modPools?.[id]?.facepaint?.chance ?? 100;
     const assets = values.filter(value => selected.includes(value));
     const resourceKeys = [...inventory.mods[id].facepaintResourceKeys, ...(id === "raw" ? offline.rawFacepaintItems.map(value => value.toLowerCase()) : [])];
     diagnostics[id] = { enabled: enabled[id], chance, available: values.length, assets, inventoryCount: new Set(resourceKeys).size, source: "catalog" };

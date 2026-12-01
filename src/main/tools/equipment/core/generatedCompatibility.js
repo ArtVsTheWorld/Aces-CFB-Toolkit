@@ -1,15 +1,19 @@
 import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
 import { canGenerateItem, equipmentItem, equipmentSemantics, equipmentDisplayName, equipmentTags } from "../catalog.js";
 import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeJerseyConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
+import {ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,usesAceQa} from '../aceInventory.js';
 
 const active = value => typeof value === "string" && !/(?:^|_)None$/i.test(value) && value !== "FaceGear_BalaclavaNone";
 const get = (elements, slot) => elements.find(element => element.slotType === slot)?.itemAssetName;
+export const QA_NECKLACE_CONFLICT='A Neck Pad necklace and a legacy Neck Wear necklace overlap. Equip one necklace.';
 
 
 export function generatedItemConflict(elements, item, slots = item.slots, position = "", options={}) {
   if (!canGenerateItem(item)) return "Item is not eligible for pool generation";
   const semantic = item.semantic;
   const proposed=elements.filter(element=>!slots.includes(element.slotType)).concat(slots.map(slotType=>({slotType,itemAssetName:item.itemName})));
+  if(usesAceQa(options)&&slots.some(slot=>slot==='Neckpad'||slot==='NeckWear')&&
+    get(proposed,'Neckpad')?.startsWith(ACE_QA_NECKLACE)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,get(proposed,'NeckWear')))return QA_NECKLACE_CONFLICT;
   if(slots.some(slot=>slot==='InnerShirt'||slot==='OuterShirt')&&stockSleevelessConflict(get(proposed,'InnerShirt'),get(proposed,'OuterShirt')))return STOCK_SLEEVELESS_CONFLICT;
   if (slots.some(slot => KNEE_BRACE_SLOTS.includes(slot)) && active(item.itemName) && isCutoffPants(get(proposed, 'OuterPants'))) return CUTOFF_KNEE_BRACE_CONFLICT;
   if(!options.usingAceEquipmentMod){

@@ -1,0 +1,281 @@
+{
+  "source": {
+    "file": "Ace's Equipment Additions 1.55.fbmod",
+    "sha256": "d753e98dbbbd438a1d9ec4537b120bee4720cfea8dcbe10207cfc181319d7399",
+    "rowCount": 10431
+  },
+  "items": [
+    {
+      "itemName": "Ace_Low_Profile_Pads",
+      "displayName": "Low Profile Pads",
+      "category": "Shoulder Pads",
+      "slots": [
+        "Shoulderpads"
+      ],
+      "menuSlots": [
+        25
+      ],
+      "itemId": 54884046,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "ElbowGear_Ace_FullLogo_Black",
+      "displayName": "Full Elbow Sweat Band Team Logo Black",
+      "category": "Elbow Wear",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 13855638,
+      "origin": "ace",
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoElbowBand",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_FullLogo_SecondaryColor",
+      "displayName": "Full Elbow Sweat Band Team Logo Secondary Color",
+      "category": "Elbow Wear",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 39552734,
+      "origin": "ace",
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoElbowBand",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_FullLogo_TeamColor",
+      "displayName": "Full Elbow Sweat Band Team Logo Team Color",
+      "category": "Elbow Wear",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 27293104,
+      "origin": "ace",
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoElbowBand",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_FullLogo_White",
+      "displayName": "Full Elbow Sweat Band Team Logo White",
+      "category": "Elbow Wear",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 42244243,
+      "origin": "ace",
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoElbowBand",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_castellanos",
+      "displayName": "Castellanos Eye Black",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 30115276,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_diamondtennis",
+      "displayName": "Diamond Tennis Chain",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 44365914,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_goldcuban",
+      "displayName": "Gold Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 49135464,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_goldropecross",
+      "displayName": "Gold Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 54504588,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_icedcuban",
+      "displayName": "Iced Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 59785319,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_pearls",
+      "displayName": "Pearl Necklace",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 24037053,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_sharktooth",
+      "displayName": "Shark Tooth Necklace",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 45480743,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_silverropecross",
+      "displayName": "Silver Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 43078910,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_steel_ropecross",
+      "displayName": "Steel Rope Cross",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 2807992,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_thickdiamondtennis",
+      "displayName": "Thick Diamond Tennis Chain",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 3455903,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_thingoldcuban",
+      "displayName": "Thin Gold Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 66927605,
+      "origin": "ace",
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearNeckpad_Ace_NP_thinicedcuban",
+      "displayName": "Thin Iced Cuban Link",
+      "category": "Neckwear",
+      "slots": [
+        "Neckpad"
+      ],
+      "menuSlots": [
+        29
+      ],
+      "itemId": 7162010,
+      "origin": "ace",
+      "requiresAceQa": true
+    }
+  ],
+  "legacyNecklaces": {
+    "GearNeckpad_OriginalDiamondTennis": "GearNeckpad_Ace_NP_diamondtennis",
+    "GearNeckpad_OriginalGoldCuban": "GearNeckpad_Ace_NP_goldcuban",
+    "GearNeckpad_OriginalGoldRopeCross": "GearNeckpad_Ace_NP_goldropecross",
+    "GearNeckpad_OriginalIcedCuban": "GearNeckpad_Ace_NP_icedcuban",
+    "GearNeckpad_OriginalSilverRopeCross": "GearNeckpad_Ace_NP_silverropecross",
+    "GearNeckpad_OriginalSteelRopeCross": "GearNeckpad_Ace_NP_steel_ropecross",
+    "GearNeckpad_Ace_pearls": "GearNeckpad_Ace_NP_pearls",
+    "GearNeckpad_Ace_sharktooth": "GearNeckpad_Ace_NP_sharktooth"
+  }
+}

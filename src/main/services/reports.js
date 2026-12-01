@@ -3,6 +3,7 @@ import path from "node:path";
 import { auditReport, parseCsv } from "./reportAudit.js";
 import { writeCsv } from "./files.js";
 import {toolProgress} from './toolProgress.js';
+import dynastyIdentity from '../../shared/dynastyIdentity.cjs';
 
 export class ReportService {
   constructor(directory, audit = null) { this.directory = directory; this.audit = audit; }
@@ -20,6 +21,27 @@ export class ReportService {
   createRaw({ toolId, toolName, prefix, content, mode }) { if (this.audit) { const [headings, ...rows] = parseCsv(content); return this.create({ toolId, toolName, prefix, headings, rows }); } const createdAt = new Date().toISOString(); const suffix=['preview','apply'].includes(mode)?`-${mode}`:''; const reportPath = path.join(this.directory, `${prefix}${suffix}-${createdAt.replaceAll(":", "-").replace(".", "-")}.csv`); fs.mkdirSync(this.directory, { recursive: true }); fs.writeFileSync(reportPath, content, "utf8"); fs.writeFileSync(`${reportPath}.meta.json`, JSON.stringify({ toolId, toolName, createdAt }), "utf8"); return reportPath; }
   list() {
     if (!fs.existsSync(this.directory)) return [];
-    return fs.readdirSync(this.directory).filter(name => name.endsWith(".csv")).map(name => { const filePath = path.join(this.directory, name); const stat = fs.statSync(filePath); let metadata = {}; try { metadata = JSON.parse(fs.readFileSync(`${filePath}.meta.json`, "utf8")); } catch {} return { name, path: filePath, toolId: metadata.toolId ?? null, tool: metadata.toolName ?? "Unknown", createdAt: metadata.createdAt ?? stat.birthtime.toISOString() }; }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const entries = [];
+    for (const name of fs.readdirSync(this.directory)) {
+      if (!name.toLowerCase().endsWith('.csv')) continue;
+      const filePath = path.join(this.directory, name);
+      const stat = fs.statSync(filePath, { throwIfNoEntry: false });
+      if (!stat?.isFile()) continue;
+      let metadata;
+      try { metadata = JSON.parse(fs.readFileSync(`${filePath}.meta.json`, 'utf8')); } catch {}
+      const audit = metadata?.audit;
+      entries.push({
+        name,
+        path: filePath,
+        toolId: metadata?.toolId ?? null,
+        tool: metadata?.toolName ?? 'Unknown tool',
+        createdAt: typeof metadata?.createdAt === 'string' ? metadata.createdAt : stat.birthtime.toISOString(),
+        // Standalone reports may outlive their history row. The audit still identifies their save.
+        inputPath: typeof audit?.savePath === 'string' ? audit.savePath : null,
+        dynastyId: dynastyIdentity.validDynastyId(audit?.dynastyId) ? audit.dynastyId : null,
+        mode: ['preview', 'apply'].includes(audit?.mode) ? audit.mode : null
+      });
+    }
+    return entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 }

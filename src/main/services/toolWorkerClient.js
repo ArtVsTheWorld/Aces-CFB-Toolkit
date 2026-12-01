@@ -4,9 +4,10 @@ import {randomUUID} from 'node:crypto';
 // One persistent worker owns cached previews. Serial dispatch keeps Apply,
 // tracking updates and memory resets in the same order as their requests.
 export class ToolWorkerClient {
-  constructor(configuration, {workerUrl = new URL('./toolWorker.js', import.meta.url)} = {}) {
+  constructor(configuration, {workerUrl = new URL('./toolWorker.js', import.meta.url), onFailure} = {}) {
     this.configuration = configuration;
     this.workerUrl = workerUrl;
+    this.onFailure = onFailure;
     this.pending = new Map();
     this.worker = null;
     this.closed = false;
@@ -33,6 +34,7 @@ export class ToolWorkerClient {
       this.worker = null;
       for (const pending of this.pending.values()) pending.reject(error);
       this.pending.clear();
+      this.onFailure?.(error);
     };
     worker.on('error', failed);
     worker.on('exit', () => failed(new Error('The background tool stopped. Run Preview again before Apply. Cached previews are no longer available.')));

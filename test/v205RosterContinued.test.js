@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {loadObservedCatalog} from '../src/main/tools/rosterGenerator/catalog.js';
-import {normalizeGenerationSettings,positionTalentTargets,archetypeWeight,toneWeights,observedFirstNames,standardFirstNamePool} from '../src/main/tools/rosterGenerator/settings.js';
+import {normalizeGenerationSettings,positionTalentTargets,archetypeWeight,toneWeights,observedFirstNames} from '../src/main/tools/rosterGenerator/settings.js';
+import {standardRosterNames} from '../src/main/tools/rosterGenerator/namePoolData.js';
 import {validateRosterGeneratorSeason} from '../src/main/tools/rosterGenerator/season.js';
 import {rosterPreset,modelForPreset} from '../src/main/tools/rosterGenerator/presets.js';
 import {generateRosterPreview,validateRosterPreview} from '../src/main/tools/rosterGenerator/core.js';
@@ -38,7 +39,7 @@ test('tone presets use verified 1–8 tones and preserve observed head names wit
   const base=loadObservedCatalog(),appearance=base.catalog.appearances.find(item=>observedFirstNames(base.catalog,item).length>1);assert.ok(appearance);assert.deepEqual(observedFirstNames(base.catalog,appearance),[...new Set(base.catalog.appearances.filter(item=>item.fields.GenericHeadAssetName===appearance.fields.GenericHeadAssetName).map(item=>item.firstToken))].sort());
   const big=build({skinTonePreset:'big-sky'}).preview,hbcu=build({skinTonePreset:'hbcu'}).preview;
   const light=big.players.filter(p=>p.provenance.skinTone<=4).length,dark=hbcu.players.filter(p=>[6,7,8].includes(p.provenance.skinTone)).length;assert.ok(light/big.players.length>.60);assert.ok(dark/hbcu.players.length>.85);
-  for(const p of [...big.players,...hbcu.players]){const face=base.catalog.appearances.find(a=>a.id===p.provenance.appearance);assert.ok(standardFirstNamePool(base.catalog,face).names.includes(p.fields.FirstName));assert.ok(p.provenance.skinTone>=1&&p.provenance.skinTone<=8);}
+  for(const p of [...big.players,...hbcu.players]){assert.ok(standardRosterNames(base.catalog,'first').includes(p.fields.FirstName));assert.ok(p.provenance.skinTone>=1&&p.provenance.skinTone<=8);}
 });
 test('development targets have seeded variation and are controlled only by Roster Potential',()=>{
   const base=loadObservedCatalog(),input=targets(),totals={};

@@ -67,3 +67,80 @@
 .mouthpiece-editor .mouthpiece-brand-field .input-suffix{max-width:180px}
 @media(max-width:600px){.mouthpiece-scope-bar{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.mouthpiece-scope-bar>.equipment-global-scope{display:flex}.mouthpiece-scope-bar>div:last-child:not(.equipment-global-scope){max-width:none}}
 @media(max-width:600px){.equipment-settings-card{padding:14px}.mouthpiece-limit-grid{grid-template-columns:1fr;gap:16px}.mouthpiece-style-grid{gap:10px}.mouthpiece-enabled-status{width:100%;margin:0 0 0 25px}.mouthpiece-editor .equipment-global-scope{display:flex}.mouthpiece-editor .equipment-global-scope>.button{flex:1;min-width:0}}
+
+/* Quickstart keeps one compact row per pool or category. */
+.quickstart-customize-dialog .quickstart-mod-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--ui-control-height);
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+}
+.configuration-dialog.quickstart-customize-dialog .configuration-draft .quickstart-mod-row label {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.quickstart-customize-dialog .quickstart-mod-row > strong { flex: 1; }
+.quickstart-customize-dialog .quickstart-mod-list { display: grid; gap: 6px; }
+.quickstart-customize-dialog .quickstart-mod-row:has(input:checked) { border-color: var(--action); background: var(--action-soft); }
+.quickstart-customize-dialog .quickstart-mod-row button.model-help-button { flex: 0 0 auto; }
+.quickstart-customize-dialog .quickstart-pool-category {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 0;
+}
+.quickstart-customize-dialog .quickstart-pool-category + .quickstart-pool-category { border-top: 1px solid var(--line); }
+.quickstart-customize-dialog .quickstart-pool-category h3 { margin: 0; }
+.configuration-dialog.quickstart-customize-dialog .configuration-draft label.quickstart-rate {
+  display: grid;
+  grid-template-columns: minmax(2.2em,1fr) minmax(4em,5.25em) auto;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.quickstart-customize-dialog .quickstart-rate input { width: 100%; min-width: 0; }
+.quickstart-customize-dialog .quickstart-item-list { grid-column: 1 / -1; margin: 0; }
+.quickstart-customize-dialog .quickstart-item-list .option-picker { padding: 8px; }
+.quickstart-customize-dialog .quickstart-item-list :is([data-multi-label-for], [data-option-summary], .model-help-button, .option-picker > p:last-child, .option-picker > .ui-field-caption),
+.quickstart-customize-dialog .quickstart-short-list [data-option-search] { display: none !important; }
+.quickstart-customize-dialog .quickstart-visor-rates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,13em),1fr));
+  gap: 6px 12px;
+}
+.quickstart-customize-dialog .quickstart-visor-rates .quickstart-rate {
+  border-bottom: 1px solid var(--line);
+  padding: 3px 2px;
+}
+.quickstart-customize-dialog .quickstart-visor-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quickstart-customize-dialog .quickstart-visor-copy label { display: grid; gap: 4px; }
+.quickstart-customize-dialog [data-copy-status]:empty { display: none; }
+
+.equipment-installation-status { color: var(--focused-caution); font-weight: 700; text-transform: uppercase; }
+.equipment-installation-status[data-installed] { color: var(--action); }
+.experimental-ui :is(.quickstart-mod-row,[data-randomizer-options] .ui-option-row):has(input:disabled) :is(label,strong,.ui-option-copy) { color: var(--muted); }
+.experimental-ui :is(.quickstart-mod-row,[data-randomizer-options] .ui-option-row):has(input:disabled) input { opacity: .45; cursor: not-allowed; }
+.equipment-recipient-controls { display: contents; }
+.equipment-recipient-controls > :is(.configuration-entry,.original-ea-protection) { margin: 0; }
+.quickstart-customize-dialog .quickstart-item-list > summary { background: var(--action); color: var(--action-ink); }
+.quickstart-customize-dialog .quickstart-item-list > summary:hover { filter: brightness(1.08); background: var(--action); }
+.quickstart-customize-dialog .quickstart-item-list > summary span,.quickstart-customize-dialog .quickstart-item-list > summary::after { color: inherit; }
+.quickstart-customize-dialog .quickstart-visor-copy > button { align-self: end; margin: 0; }
+.quickstart-customize-dialog .quickstart-visor-copy select,
+.quickstart-customize-dialog .quickstart-visor-copy > button { height: var(--focused-control); min-height: var(--focused-control); margin-block: 0; }
+.quickstart-customize-dialog .quickstart-visor-copy > label { margin-block: 0; }
+.compact-donor-editor .donor-pool-choices > :is(.configuration-field,[data-config-original="equipment-top-donors"]) { margin-block: 0; align-self: start; }
+.compact-donor-editor .donor-pool-choices > :is(.configuration-field,[data-config-original="equipment-top-donors"]) label { margin-block: 0 6px; }

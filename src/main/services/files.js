@@ -25,7 +25,7 @@ export function createBackup(savePath) {
   return backupPath;
 }
 
-const csvCell = value => { const text = String(value ?? ""); return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
+export const csvCell = value => { const text = String(value ?? ""); return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text; };
 export function writeCsv(filePath, headings, rows) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   // Write bounded chunks: a large dynasty report must not require one giant JS string.

@@ -16,7 +16,7 @@ export function projectSeasonLines({ records, teamTable, coachTable, context, ri
   for (const [row, record] of records.entries()) {
     if (!record || record.isEmpty || Number(sf(record, FORCE_WIN_SCHEMA.game.season)) !== context.currentSeasonRecord || sf(record, FORCE_WIN_SCHEMA.game.weekType) !== FORCE_WIN_SCHEMA.game.regularSeasonType) continue;
     const week = Number(sf(record, FORCE_WIN_SCHEMA.game.week));
-    if (week < 1 || week > 14) continue;
+    if (!Number.isInteger(week) || week < 0 || week > 14) continue;
     const homeRef = sf(record, FORCE_WIN_SCHEMA.game.homeTeam), awayRef = sf(record, FORCE_WIN_SCHEMA.game.awayTeam);
     const home = resolveTeamReference(homeRef, teamTable, rosterRatings), away = resolveTeamReference(awayRef, teamTable, rosterRatings);
     if (home.error || away.error || !home.team || !away.team) continue;

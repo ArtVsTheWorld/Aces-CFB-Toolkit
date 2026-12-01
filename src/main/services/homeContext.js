@@ -2,6 +2,7 @@ import { openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID, availableT
 import { FRANCHISE_USER_TABLE_UID, userControlledTeams } from "../tools/jersey/shared.js";
 import fs from 'node:fs';import zlib from 'node:zlib';import {isRosterContainer} from '../tools/equipment/rosterCodec.js';import {decodeRosterTdf} from '../tools/equipment/rosterTdf.js';
 import {equipmentDynastyId} from './quickstartMemory.js';
+import {ACTIVE_PLAYER_SETTINGS_FIELDS} from './settingsFields.js';
 
 const SEASON_INFO_TABLE_UID = 3123991521;
 
@@ -24,7 +25,7 @@ export async function readHomeContext(savePath, schemaPath) {
 
 // Accept a read-only session already opened by save selection. No franchise
 // object crosses the worker boundary or enters a tool's mutable preview cache.
-export async function homeContextFromFranchise(franchise) {
+export async function homeContextFromFranchise(franchise,{primeSettings=false}={}) {
   let dynastyId=null;try{dynastyId=await equipmentDynastyId(franchise);}catch{/* Non-dynasty saves do not share dynasty profiles. */}
   const { teams, players, franchiseUsers, seasonInfo } = await readTables(franchise, {
     teams: TEAM_TABLE_UID,
@@ -32,8 +33,9 @@ export async function homeContextFromFranchise(franchise) {
     franchiseUsers: FRANCHISE_USER_TABLE_UID,
     seasonInfo: SEASON_INFO_TABLE_UID
   },{
-    teams:['TeamIndex','DisplayName','LongName','ShortName','NickName','UserCharacter'],
-    players:['TeamIndex'],franchiseUsers:['UserEntity'],seasonInfo:['CurrentSeasonYear','CurrentWeek','CurrentWeekType']
+    teams:primeSettings ? undefined : ['TeamIndex','DisplayName','LongName','ShortName','NickName','UserCharacter'],
+    players:primeSettings ? ACTIVE_PLAYER_SETTINGS_FIELDS : ['TeamIndex'],
+    franchiseUsers:['UserEntity'],seasonInfo:['CurrentSeasonYear','CurrentWeek','CurrentWeekType']
   });
   const available = availableTeams(teams.records).map(team => {
     const record = teams.records.find(candidate => candidate && !candidate.isEmpty && Number(candidate.TeamIndex) === team.teamIndex && String(candidate.DisplayName ?? candidate.LongName ?? candidate.ShortName ?? "").trim() === team.name);

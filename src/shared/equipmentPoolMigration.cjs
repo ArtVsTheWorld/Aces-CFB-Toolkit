@@ -1,9 +1,17 @@
 (function(root,factory){const value=factory();if(typeof module==='object'&&module.exports)module.exports=value;else root.EquipmentPoolMigration=value;})(globalThis,()=>{
   const idOf=item=>item.itemName??item.value;
+  const remapItems=(ids,aliases)=>Array.isArray(ids)&&aliases ? [...new Set(ids.map(id=>Object.hasOwn(aliases,id)?aliases[id]:id))] : ids;
   function migrate(value,definitions,defaultPercent=10){
     if(!value||typeof value!=='object'||Array.isArray(value)||(value._version!==undefined&&value._version!==2))return value;
     const result=structuredClone(value),legacy=!Object.hasOwn(value,'vanilla');
     const category=(origin,id)=>definitions[origin]?.find(c=>c.id===id);
+    const aceNeckwear=result.ace?.neckwear,neckPadIds=category('ace','neckwear')?.legacyItemIds;
+    if(aceNeckwear&&typeof aceNeckwear==='object'&&!Array.isArray(aceNeckwear)&&neckPadIds){
+      if(Array.isArray(aceNeckwear.items))aceNeckwear.items=remapItems(aceNeckwear.items,neckPadIds);
+      if(Array.isArray(aceNeckwear.rollGroups))for(const group of aceNeckwear.rollGroups){
+        if(Array.isArray(group?.items))group.items=remapItems(group.items,neckPadIds);
+      }
+    }
     const rawNeckwear=result.raw?.neckwear,rawNecklaces=category('raw','necklaces');
     if(rawNecklaces&&rawNeckwear&&typeof rawNeckwear==='object'&&!Array.isArray(rawNeckwear)&&!Object.hasOwn(result.raw,'necklaces')){
       const necklaceIds=new Set(rawNecklaces.items.map(idOf));
@@ -86,5 +94,5 @@
     }
     result._version=2;return result;
   }
-  return {migrate};
+  return {migrate,remapItems};
 });

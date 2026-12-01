@@ -7,6 +7,7 @@ import {generateRosterPreview,validateRosterPreview,allocateRosterNumbers,buildA
 import {CATALOG_VERSION,RATING_FIELDS,CAP_FIELDS,CAP_BOUNDS,WRITE_FIELDS,validateFootballProfile} from '../src/main/tools/rosterGenerator/contract.js';
 import {calculateOverall,formulaIndex} from '../src/main/tools/rosterGenerator/ratings.js';
 import {renderRosterGeneratorReport,rosterGeneratorCsv} from '../src/main/tools/rosterGenerator/report.js';
+import {createNameHistory,drawStandardRosterName} from '../src/main/tools/rosterGenerator/names.js';
 import {getToolHandler} from '../src/main/tools/handlers.js';
 
 function catalog({ratings=[63,69,72,75,82],position='QB'}={}){
@@ -48,7 +49,8 @@ test('OVR uses complete formula vectors, bounded values and half-down rounding',
 test('seed, missing team/profile, oversized roster and exhausted names fail explicitly',()=>{
   for(const seed of [-1,.5,2**32,NaN,'1'])assert.throws(()=>make(catalog(),targets(),seed),/Seed/);
   assert.throws(()=>make(catalog(),[]),/populated/);assert.throws(()=>make(catalog(),targets(1,'LS')),/No observed/);assert.throws(()=>make(catalog(),targets(101)),/oversized/);
-  const model=catalog();model.catalog.names={first:['Only'],last:['Name']};assert.throws(()=>make(model,targets(2)),/exhausted/);
+  assert.throws(()=>drawStandardRosterName(['Only'],['Name'],new Set(['only name']),()=>0,
+    createNameHistory(),null,{hyphen:false,suffix:''}),/exhausted/);
 });
 test('unreachable averages are reported, never met by falsifying ratings or tiers',()=>{
   const p=make(catalog({ratings:[60]}),targets(3));assert.equal(p.summary.newAverage,60);assert.equal(p.summary.targetAchieved,false);assert.ok(p.blocking.some(item=>item.reason.includes('could not reach')));assert.ok(p.players.every(player=>player.fields.SpeedRating===60));

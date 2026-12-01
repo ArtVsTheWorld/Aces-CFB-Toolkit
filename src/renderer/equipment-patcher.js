@@ -22,110 +22,185 @@ const PATCHER_OPTION_GROUPS = Object.freeze([
     {id:'fix-remove-equipment',title:'Remove Specific Item(s)',field:'remove-equipment-field',help:'Choose items by name from the removable equipment categories. Remove them from your filtered players after other selected changes. Matches items they started with as well as items in their final outfit.'},
     {id:'fix-handwarmers',title:'Remove Handwarmers',help:'Remove existing handwarmers. Waist playcall bands and all other equipment stay.',summary:'Remove handwarmers while keeping waist playcall bands.'},
     {id:'fix-unlocked-tattoos',title:'Add Tattoos',field:'unlocked-tattoo-field',requirement:'Unlocked v0.99+',help:'Add tattoos from your selected designs. Choose the frequency, placement and arm pairing. Existing tattoos are kept. Cannot be combined with Clear Tattoos. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
-    {id:'fix-clear-tattoos',title:'Clear Tattoos',help:'Remove tattoos from eligible players without changing their equipment. Cannot be combined with Add Tattoos.',summary:'Remove existing tattoos without changing equipment.'},
-    {id:'fix-bears-pads',title:'Bear’s Pads Sleeve Fit',field:'bears-pads-style-field',requirement:'Bear’s Pads',help:'Fix affected Double, Padded and Compression sleeves on Standard body types. Choose a replacement that keeps the color, no sleeve, or a mix. Requires Bear’s Pads by Bear5.'}
+    {id:'fix-clear-tattoos',title:'Clear Tattoos',help:'Remove tattoos from eligible players without changing their equipment. Cannot be combined with Add Tattoos.',summary:'Remove existing tattoos without changing equipment.'}
   ]}
 ]);
 
-const PATCHER_MOD_CHOICES = Object.freeze([
-  {id:'patcher-uses-unlocked',title:'CFB27 Unlocked v0.99+',help:'Use the Unlocked hoodie when the undershirt pass chooses a hoodie. Select Unlocked 0.99 or newer to use Ace.'},
-  {id:'patcher-uses-ace',title:'Ace’s Equipment Additions',help:EquipmentCollisions.aceHelp+' Enables Ace hoodie recoloring and the Ace tattoo groups.',disabled:true},
-  {id:'patcher-uses-raw',title:'RAW Accessories v3.2.1+',help:'Allows Recolor Accessories to use the matching RAW black towel when black is picked. Requires RAW Accessories v3.2.1+.'},
-  {id:'patcher-uses-specter',title:'Specter’s Helmets & Visors',help:EquipmentCollisions.specterHelp}
-]);
+const PATCHER_SOURCES = Object.freeze({
+  'Unlocked v0.99+': 'unlocked'
+});
 
-function patcherWorkspaceMarkup({scope,rules,optional}) {
-  const choose=ToolkitUI.section('Players & Teams','<div data-patcher-scope></div>',{help:'Choose the teams and players these options can change. Player filters work together, and original EA player protection is on by default.'})+
-    ToolkitUI.section('Mods You Use',`<div class="ui-option-group" data-patcher-mods>
-      ${PATCHER_MOD_CHOICES.map(({id,disabled})=>`<input type="checkbox" id="${id}"${disabled?' disabled':''}>`).join('')}
-    </div><p class="notice warning" data-equipment-collisions role="status" hidden></p>`)+
-    ToolkitUI.section('Choose Your Changes','<div class="patcher-option-groups">'+PATCHER_OPTION_GROUPS.map((group,index)=>'<section class="ui-option-group"><h3>'+escapeHtml(group.title)+'</h3><div data-patcher-options="'+index+'"></div></section>').join('')+'</div>');
-  const configure=ToolkitUI.section('Configure Selected Options','<p class="ui-intro">Defaults are ready to use. Open only the settings you want to adjust.</p><div class="ui-settings-grid" data-patcher-settings></div><div class="ui-empty" data-patcher-empty hidden>Choose an option on the previous page to configure your changes.</div>');
-  return ToolkitUI.equipmentFlow({name:'patcher',choose,configure,controls:scope+rules+optional});
+function focusedEquipmentMarkup({ name, body, controls, previewLabel }) {
+  return `<div class="equipment-config-workspace tool-ui" id="equipment-config-workspace">
+    <section class="equipment-config ui-setup-flow ${name}-flow" id="equipment-wizard" data-equipment-flow="${name}" data-${name}-flow>
+      <div class="ui-flow-pages">${body}<div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div></div>
+      <div id="equipment-wizard-status" class="ui-flow-run-status" role="status" aria-live="polite"></div>
+      <footer class="ui-flow-actions actions">
+        <span id="equipment-step-progress" class="ui-flow-status" role="status"></span>
+        <button type="button" class="button" id="equipment-preview">${previewLabel}</button>
+      </footer>
+      <div hidden class="ui-control-bank">${controls}</div>
+    </section>
+  </div>`;
+}
+
+function mountEquipmentRecipientControls(root) {
+  const protection = root.querySelector('.original-ea-protection');
+  if (!protection) return;
+  const controls = document.createElement('div');
+  controls.className = 'equipment-recipient-controls';
+  protection.before(controls);
+  controls.append(protection);
+  controls.insertAdjacentHTML('beforeend', installedSourceSummaryMarkup({ summary: false }));
+}
+
+function patcherWorkspaceMarkup({scope, rules, optional}) {
+  const sources = ToolkitInstalledEquipmentSources.formControls['equipment-patcher'];
+  const controls = scope + rules + optional + Object.values(sources).map(id => `<input type="checkbox" id="${id}">`).join('');
+  const fixes = `<section class="ui-section">
+    <header class="ui-section-heading"><h2>Selected Fixes</h2><button type="button" class="button secondary" data-choose-patcher-fixes>Choose Fixes</button></header>
+    <p class="muted" data-patcher-empty hidden>Choose at least one fix to preview.</p>
+    <div data-patcher-settings></div></section>`;
+  const body = ToolkitUI.section('Players to Update', '<div data-patcher-scope></div>') + fixes;
+  return focusedEquipmentMarkup({ name: 'patcher', body, controls, previewLabel: 'Preview Fixes' });
+}
+
+function openPatcherFixPicker(cards) {
+  const dialog = createConfigurationDialog({
+    title: 'Choose Fixes', eyebrow: 'Equipment Patcher',
+    description: 'Select the fixes to run together. After saving, you can adjust passes that offer more settings.',
+    saveLabel: 'Use Selected Fixes'
+  });
+  if (!dialog) return;
+  const installed = installedEquipmentSources();
+  const inputs = new Map();
+  const body = dialog.querySelector('.configuration-body');
+  for (const group of PATCHER_OPTION_GROUPS) {
+    const section = document.createElement('section');
+    section.className = 'ui-section ui-option-group';
+    const heading = document.createElement('h3');
+    heading.textContent = group.title;
+    section.append(heading);
+    for (const option of group.options) {
+      const { control } = cards.find(card => card.option.id === option.id);
+      const source = PATCHER_SOURCES[option.requirement];
+      const available = !source || installed[source] === true;
+      const draft = document.createElement('input');
+      draft.type = 'checkbox';
+      draft.id = 'choose-' + option.id;
+      draft.checked = control.checked;
+      draft.disabled = !available && !draft.checked;
+      draft.addEventListener('change', () => {
+        if (!available) draft.disabled = !draft.checked;
+        const incompatible = { 'fix-clear-tattoos': 'fix-unlocked-tattoos', 'fix-unlocked-tattoos': 'fix-clear-tattoos' }[option.id];
+        if (draft.checked && incompatible) {
+          const other = inputs.get(incompatible);
+          other.checked = false;
+          other.dispatchEvent(new Event('change'));
+        }
+      });
+      inputs.set(option.id, draft);
+      section.append(ToolkitUI.choice(draft, {
+        ...option, requirement: available ? '' : 'Enable ' + option.requirement + ' in Installed Equipment Mods'
+      }));
+    }
+    body.append(section);
+  }
+  dialog.querySelector('[data-config-reset]').onclick = () => {
+    for (const { option, control } of cards) {
+      const draft = inputs.get(option.id);
+      const source = PATCHER_SOURCES[option.requirement];
+      draft.checked = control.defaultChecked;
+      draft.disabled = !!source && !installed[source] && !draft.checked;
+    }
+  };
+  dialog.querySelector('[data-config-save]').onclick = () => {
+    const changes = cards.filter(({ option, control }) => control.checked !== inputs.get(option.id).checked);
+    for (const { option, control } of changes) control.checked = inputs.get(option.id).checked;
+    dialog.closeEditor();
+    for (const { control } of changes) control.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  bindModelHelp(dialog);
+  dialog.showModal();
 }
 
 function mountPatcherFlow() {
-  const root=content.querySelector('[data-patcher-flow]');if(!root)return;
-  const scope=root.querySelector('.player-pool-layout');
-  root.querySelector('[data-patcher-scope]').append(scope);
-  const mods=root.querySelector('[data-patcher-mods]');
-  const modRows=PATCHER_MOD_CHOICES.map(choice=>ToolkitUI.choice(mods.querySelector('#'+choice.id),choice));
-  mods.replaceChildren(...modRows);
-  const unlocked=mods.querySelector('#patcher-uses-unlocked'),ace=mods.querySelector('#patcher-uses-ace'),raw=mods.querySelector('#patcher-uses-raw'),specter=mods.querySelector('#patcher-uses-specter');
-  bindAceModDependency(ace,unlocked);
-  const refreshMods=()=>{
-    showEquipmentCollisionWarning(root.querySelector('[data-equipment-collisions]'),{ace:ace.checked,unlocked:unlocked.checked,raw:raw.checked,specter:specter.checked});
-    const outfitControl=root.querySelector('[data-cutoff-fit-control]');
-    if(outfitControl)outfitControl.hidden=ace.checked;
-    const midLengthControl=root.querySelector('[data-cutoff-mid-length-control]');
-    if(midLengthControl)midLengthControl.hidden=!ace.checked;
+  const root = content.querySelector('[data-patcher-flow]');
+  if (!root) return;
+  root.querySelector('[data-patcher-scope]').append(root.querySelector('.player-pool-layout'));
+  mountEquipmentRecipientControls(root);
+  const refreshMods = () => {
+    const usesAce = root.querySelector('#patcher-uses-ace').checked;
+    const outfit = root.querySelector('[data-cutoff-fit-control]');
+    const midLength = root.querySelector('[data-cutoff-mid-length-control]');
+    if (outfit) outfit.hidden = usesAce;
+    if (midLength) midLength.hidden = !usesAce;
     configurationEntries.get(root.querySelector('#cutoff-uniform-settings'))?.refresh();
     configurationEntries.get(root.querySelector('#unlocked-tattoo-field'))?.refresh();
-    const tattooPool=root.querySelector('#unlocked-tattoo-pool');
-    if(tattooPool)updateMultiSelectCount(tattooPool);
+    const tattooPool = root.querySelector('#unlocked-tattoo-pool');
+    if (tattooPool) updateMultiSelectCount(tattooPool);
   };
-  ace.addEventListener('change',refreshMods);
-  raw.addEventListener('change',refreshMods);
-  unlocked.addEventListener('change',refreshMods);
-  specter.addEventListener('change',refreshMods);
+  for (const id of Object.values(ToolkitInstalledEquipmentSources.formControls['equipment-patcher'])) {
+    root.querySelector('#' + id).addEventListener('change', refreshMods);
+  }
   refreshMods();
-  const cards=[];
-  for(const [index,group] of PATCHER_OPTION_GROUPS.entries())for(const option of group.options){
-    const control=document.getElementById(option.id),old=control.closest('.toggle-card,.pass-row');
-    const row=ToolkitUI.choice(control,option);old.replaceWith(row);
-    root.querySelector(`[data-patcher-options="${index}"]`).append(row);
-    let body;
-    if(option.field==='helmet'){
-      body=root.querySelector('.helmet-settings-summary');
-      const button=body.querySelector('button');button.textContent='Configure';button.setAttribute('aria-label','Configure Helmets and Facemasks');
-    }else if(option.field){
-      body=configurationEntries.get(document.getElementById(option.field))?.entry;
-      if(!body)throw Error(`Missing Patcher settings editor: ${option.id}`);
-      body.querySelector('button').setAttribute('aria-label','Configure '+option.title);
-    }else{
-      body=document.createElement('p');body.textContent=option.summary;
+  const cards = [];
+  const installed = installedEquipmentSources();
+  for (const { options } of PATCHER_OPTION_GROUPS) for (const option of options) {
+    const control = root.querySelector('#' + option.id);
+    const old = control.closest('.toggle-card,.pass-row');
+    const source = PATCHER_SOURCES[option.requirement];
+    const row = ToolkitUI.choice(control, {
+      ...option, requirement: source && !installed[source] ? 'Requires ' + option.requirement : ''
+    });
+    old.remove();
+    row.dataset.displayOnly = '';
+    control.hidden = true;
+    const title = document.createElement('strong');
+    title.textContent = option.title;
+    row.querySelector('.ui-field-caption label').replaceWith(title);
+    const help = row.querySelector('.model-help-button');
+    if (help) row.append(help);
+    row.insertAdjacentHTML('afterbegin', '<span class="patcher-selected-mark" aria-hidden="true">✓</span>');
+    const card = document.createElement('div');
+    card.className = 'configuration-stack';
+    card.dataset.patcherSetting = option.id;
+    card.append(row);
+    const entry = option.field === 'helmet' ? root.querySelector('.helmet-settings-summary')
+      : option.field ? configurationEntries.get(document.getElementById(option.field))?.entry : null;
+    if (option.field && !entry) throw Error('Missing Patcher settings editor: ' + option.title);
+    const button = entry?.querySelector('button');
+    if (button) {
+      const adjust = document.createElement('button');
+      adjust.type = 'button';
+      adjust.className = 'button secondary';
+      adjust.textContent = 'Adjust';
+      adjust.setAttribute('aria-label', 'Adjust ' + option.title);
+      adjust.addEventListener('click', () => button.click());
+      row.insertBefore(adjust, help);
     }
-    const card=ToolkitUI.settingCard({...option,body});card.dataset.patcherSetting=option.id;
-    root.querySelector('[data-patcher-settings]').append(card);cards.push({option,control,card});
+    root.querySelector('[data-patcher-settings]').append(card);
+    cards.push({ option, control, card });
   }
-  root.patcherCards=cards;
-  root.addEventListener('change',()=>refreshPatcherFlow());
-  root.querySelectorAll('[data-ui-step]').forEach(button=>button.addEventListener('click',()=>setPatcherStep(Number(button.dataset.uiStep),true)));
-  document.getElementById('equipment-step-next').addEventListener('click',()=>setPatcherStep(1,true));
-  document.getElementById('equipment-step-back').addEventListener('click',()=>setPatcherStep(0,true));
-  document.getElementById('equipment-edit-settings').addEventListener('click',()=>{showEquipmentPreviewWorkspace(false);setPatcherStep(1,true);});
-  bindEquipmentReviewEdits('equipment-patcher');bindModelHelp(root);
-  setPatcherStep(equipmentWizardState('equipment-patcher').step===0?0:1);
+  root.patcherCards = cards;
+  root.querySelector('[data-choose-patcher-fixes]').onclick = () => openPatcherFixPicker(cards);
+  root.addEventListener('change', refreshPatcherFlow);
+  bindFocusedEquipmentReview();
+  bindModelHelp(root);
   refreshPatcherFlow();
-}
-
-function setPatcherStep(step,focus=false) {
-  const root=content.querySelector('[data-patcher-flow]');if(!root)return;
-  captureToolSettings();
-  const index=step===0?0:1;
-  equipmentWizardState('equipment-patcher').step=index;
-  ToolkitUI.showStep(root,index);
-  root.querySelector('.ui-flow-pages').scrollTop=0;
-  document.getElementById('equipment-step-back').hidden=index===0;
-  document.getElementById('equipment-step-next').hidden=index!==0;
-  document.getElementById('equipment-preview').hidden=index!==1;
-  refreshPatcherFlow();
-  if(focus){
-    const heading=root.querySelector(`[data-ui-page="${index}"] h2`);
-    heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});
-  }
 }
 
 function refreshPatcherFlow() {
-  const root=content.querySelector('[data-patcher-flow]');if(!root?.patcherCards)return;
-  const enabled=root.patcherCards.filter(({control,card})=>{card.hidden=!control.checked;return control.checked;});
-  const count=enabled.length,configure=equipmentWizardState('equipment-patcher').step!==0;
-  document.getElementById('equipment-step-next').disabled=count===0;
-  root.querySelector('[data-ui-step="1"]').disabled=count===0;
-  root.querySelector('[data-patcher-empty]').hidden=count!==0;
-  root.querySelector('.ui-config-review').hidden=count===0;
-  const status=count?`${count} ${count===1?'option':'options'} selected${configure?' · Your save stays unchanged until Apply.':''}`:'Choose at least one option to continue.';
-  const node=document.getElementById('equipment-step-progress');if(node.textContent!==status)node.textContent=status;
-  const preview=document.getElementById('equipment-preview');
-  if(!root.querySelector('.tool-progress'))preview.disabled=count===0;
+  const root = content.querySelector('[data-patcher-flow]');
+  if (!root?.patcherCards) return;
+  const count = root.patcherCards.filter(({ control, card }) => {
+    if (!control.checked && card.contains(document.activeElement)) root.querySelector('[data-choose-patcher-fixes]').focus();
+    card.hidden = !control.checked;
+    return control.checked;
+  }).length;
+  root.querySelector('[data-patcher-empty]').hidden = count > 0;
+  const status = count ? `${count} ${count === 1 ? 'fix' : 'fixes'} selected` : '';
+  const node = root.querySelector('#equipment-step-progress');
+  if (node.textContent !== status) node.textContent = status;
+  if (!root.querySelector('.tool-progress')) root.querySelector('#equipment-preview').disabled = count === 0;
 }

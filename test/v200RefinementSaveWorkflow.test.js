@@ -12,6 +12,7 @@ import { prepareCommentary, runCommentary } from '../src/main/tools/commentary/r
 import { runJerseyRenumber } from '../src/main/tools/jersey/standardRunner.js';
 import { runJerseyNoDuplicates } from '../src/main/tools/jersey/noDuplicatesRunner.js';
 import { runForceWin, TABLE_UIDS } from '../src/main/tools/forceWin/runner.js';
+import { WEEK_ZERO_RESET_FIELDS } from '../src/main/tools/forceWin/core/weekZero.js';
 import { takePlan } from '../src/main/tools/jersey/planStore.js';
 
 const schemaPath = path.resolve('resources/engine-data/C27_486_6.gz');
@@ -110,7 +111,10 @@ test('Force Win omitted matchups are never written, and all-omitted Apply leaves
   const applied = await runForceWin({ ...context, mode: 'apply', options: { planId: preview.planId, leaveUnchangedRows: [excluded] } });
   assert.equal(hash(applied.backupPath), context.sourceHash);
   const reopened = await openCfb27Save(context.savePath, schemaPath), after = await readTables(reopened.franchise, { games: TABLE_UIDS.seasonGame });
-  compareRecords(before.games.records, after.games.records, plan.assignments.filter(change => change.row !== excluded).map(change => ({ ...change, field: 'ForceWin' })));
+  compareRecords(before.games.records, after.games.records, plan.assignments.filter(change => change.row !== excluded).flatMap(change => {
+    const fields = { ...(change.resetWeekZero ? WEEK_ZERO_RESET_FIELDS : {}), ForceWin: change.newValue };
+    return Object.entries(fields).map(([field, newValue]) => ({ row: change.row, field, newValue }));
+  }));
   assert.equal(applied.summary.find(item => item.label === 'Games affected').value, plan.assignments.length - 1);
   assert.equal(hash(context.source), context.sourceHash);
 });

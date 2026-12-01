@@ -9,7 +9,7 @@ import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelCo
 import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
 import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
-import {conflictingFacemask,facemaskPositionAllowed,isDisabledFacemask} from '../equipment/core/helmets.js';
+import {AXIOM_VISOR_REASON,conflictingFacemask,facemaskPositionAllowed,fitAxiomVisor,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
 const clone=value=>structuredClone(value);
 const active=asset=>asset&&!/(?:^|_)none$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot)=>elements.find(item=>item?.slotType===slot);
@@ -27,7 +27,6 @@ function compatible(elements,changedSlots,player,originalElements,options={}){
   }
   if(changedSlots.some(slot=>slot==='HeadWear'||slot==='FaceMask')){
     const mask=get('FaceMask'), helmet=get('HeadWear');
-    if(isDisabledFacemask(mask))return {blocking:true,reason:'This Axiom facemask is disabled. Choose a different facemask.'};
     if(!facemaskPositionAllowed(mask,[player.position]))return {blocking:true,reason:'Cage facemasks can only be assigned to offensive linemen.'};
     if(conflictingFacemask(mask,helmet))return {blocking:true,reason:`${equipmentDisplayName(mask,options)} does not fit ${equipmentDisplayName(helmet,options)}. Choose a matching helmet and facemask.`};
   }
@@ -53,8 +52,9 @@ export function normalizeMapperRules(value){
     if(rule.pairSides!==undefined&&typeof rule.pairSides!=='boolean')throw new Error('Choose whether to copy one side or a pair.');
     if(rule.wearingItemId!==undefined&&(typeof rule.wearingItemId!=='string'||!rule.wearingItemId))throw new Error('Choose a Wearing Item from the equipment catalog.');
     if(rule.wearingMatchMode!==undefined&&!['asset','item'].includes(rule.wearingMatchMode))throw new Error('Choose selected color or all colors for Wearing Item.');
-    if(rule.wearingConditions!==undefined&&(!Array.isArray(rule.wearingConditions)||rule.wearingConditions.length>12||
+    if(rule.wearingConditions!==undefined&&(!Array.isArray(rule.wearingConditions)||rule.wearingConditions.length>13||
       rule.wearingConditions.some(item=>!item||typeof item.id!=='string'||!item.id||!['asset','item'].includes(item.matchMode))))throw Error('Choose valid Wearing Item conditions.');
+    if(rule.wearingOperator!==undefined&&!['all','any'].includes(rule.wearingOperator))throw Error('Choose Match All or Match Any for outfit conditions.');
     if(rule.additionalAssignments!==undefined&&(!Array.isArray(rule.additionalAssignments)||rule.additionalAssignments.length>12||
       rule.additionalAssignments.some(id=>typeof id!=='string'||!id)))throw Error('Choose valid additional assignments.');
     if(rule.colorMode!==undefined&&!['selected','current','accessory'].includes(rule.colorMode))throw Error('Choose a supported color option.');
@@ -84,6 +84,10 @@ export function buildMapperPreview(players,library,inputRules){
       }
       const source=items.get(rule.sourceId),selection=items.get(rule.replacementId),replacement=selection.categorySelection?categoryAssignments.get(rule)?.get(player.row):selection;
       if(!replacement){failure.push(`Mapping ${rule.reportRule}: this category has no supported item for the player's team brand and current colors. Choose another category or turn off Keep Current Colors.`);continue;}
+      if(player.tattoosProtected&&(mapperTattooItem(source)||mapperTattooItem(replacement))){
+        if(rule.additionalAssignments?.length)failure.push(`Mapping ${rule.reportRule}: Real CFB Player Tattoos protects part of this outfit bundle.`);
+        continue;
+      }
       const applicable=mapperRuleLoadouts(raw,replacement,!MapperEditor.empty(replacement)).filter(loadout=>raw.loadouts.includes(loadout));
       if(mapperTattooItem(replacement)&&applicable.length>1){failure.push('Multiple tattoo layers cannot be safely mapped.');continue;}
       for(const loadout of applicable){
@@ -154,10 +158,31 @@ export function buildMapperPreview(players,library,inputRules){
         }
       }
     }
-    if(!audits.length&&!failure.length)return {playerCounts};
+    if(!claims.size&&!failure.length)return {playerCounts};
     if(player.shared)failure.push('This player shares CharacterVisuals with another player. No shared row will be changed.');
     for(const [index,loadout]of (raw.loadouts??[]).entries()){
       const slots=[...touched].filter(key=>key.startsWith(`${index}|`)).map(key=>key.split('|')[1]);
+      if (['HeadWear','FaceMask','Visor'].some(slot=>claims.has(`${index}|${slot}`))) {
+        const elements=loadout.loadoutElements;
+        const equipped=mapperElements(elements,resolution);
+        const get=slot=>equipped.find(element=>element.slotType===slot);
+        if (requiresAxiomVisor(get('HeadWear')?.itemAssetName,get('FaceMask')?.itemAssetName) &&
+          get('Visor')?.itemAssetName!==OAKLEY_CLEAR_VISOR) {
+          const claimKey=`${index}|Visor`;
+          if (claims.has(claimKey)) failure.push(AXIOM_VISOR_REASON);
+          else {
+            const previous=clone(get('Visor')??null);
+            const change=fitAxiomVisor(elements);
+            if (change) {
+              const proposal={slotType:'Visor',itemAssetName:OAKLEY_CLEAR_VISOR};
+              const rule=(claims.get(`${index}|FaceMask`)??claims.get(`${index}|HeadWear`))?.rule;
+              claims.set(claimKey,{rule,proposal});
+              audits.push({rule,loadout:index,slot:'Visor',before:previous,after:proposal,compatibilityFix:true});
+              slots.push('Visor');
+            }
+          }
+        }
+      }
       if(slots.length){const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),modContext);if(issue){if(issue.blocking)failure.push(issue.reason);else outfitWarnings.push(issue);}}
     }
     if(failure.length)return {playerCounts,problem:[...new Set(failure)].join(' ')};

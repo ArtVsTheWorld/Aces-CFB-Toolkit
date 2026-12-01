@@ -7,6 +7,7 @@ import { prepareCommentary, runCommentary } from "./commentary/runner.js";
 import { prepareJerseyRenumber, runJerseyRenumber } from "./jersey/standardRunner.js";
 import { prepareJerseyNoDuplicates, runJerseyNoDuplicates } from "./jersey/noDuplicatesRunner.js";
 import { prepareEquipmentTool, runEquipmentPatcher, runFreshmanEquipment } from "./equipment/runner.js";
+import {runEquipmentReset} from './equipment/reset.js';
 import { prepareForceWin, runForceWin } from "./forceWin/runner.js";
 import { prepareDealbreaker, runDealbreaker } from "./dealbreaker/runner.js";
 import { prepareNilToggle, runNilToggle } from "./nilToggle/runner.js";
@@ -18,6 +19,7 @@ const handlers = new Map([
   ["player-dna", { prepare: preparePlayerDna, run: runPlayerDna }],
   ['equipment-quickstart',{prepare:prepareEquipmentQuickstart,run:runEquipmentQuickstart}],
   ['equipment-mapper',{prepare:prepareEquipmentMapper,run:runEquipmentMapper}],
+  ['equipment-reset',{run:runEquipmentReset}],
   ["roster-generator", { prepare: prepareRosterGenerator, run: runRosterGenerator }],
   ["long-snap", { run: runLongSnap }],
   ["nil-toggle", { prepare: prepareNilToggle, run: runNilToggle }],

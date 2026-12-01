@@ -149,13 +149,19 @@ export function mapperWearingMatches(raw,loadout,rule,items,resolution,sameColor
   const conditions=MapperEditor.conditions(rule);
   if(!conditions.length)return true;
   const matches=(candidate,item,matchMode)=>candidate&&mapperMatches(mapperElements(candidate.loadoutElements??[],resolution),item,{matchMode},resolution,sameColorFamily).length>0;
-  const matchesOutfit=candidate=>conditions.every(({id,matchMode})=>{
-    const item=items.get(id);
-    return mapperTattooItem(item)?mapperRuleLoadouts(raw,item).some(layer=>matches(layer,item,matchMode)):matches(candidate,item,matchMode);
-  });
+  function matchesOutfit(candidate) {
+    const matchesCondition = ({id,matchMode}) => {
+      const item = items.get(id);
+      return mapperTattooItem(item)
+        ? mapperRuleLoadouts(raw,item).some(layer => matches(layer,item,matchMode))
+        : matches(candidate,item,matchMode);
+    };
+    return rule.wearingOperator === 'any' ? conditions.some(matchesCondition) : conditions.every(matchesCondition);
+  }
   if(loadout?.loadoutCategory==='Base'&&loadout?.loadoutType!=='PlayerOnField'){
     if(conditions.every(({id})=>mapperTattooItem(items.get(id))))return matchesOutfit(null);
-    return mapperRuleLoadouts(raw,null).some(matchesOutfit);
+    const outfits=mapperRuleLoadouts(raw,null);
+    return outfits.length ? outfits.some(matchesOutfit) : matchesOutfit(null);
   }
   return matchesOutfit(loadout);
 }

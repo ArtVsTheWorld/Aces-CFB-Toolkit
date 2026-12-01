@@ -56,6 +56,19 @@ test('Mapper accepts an exact helmet and mask pair observed in the preseason sav
  assert.equal(s.groups.length,0);
  assert.equal(asset(s.preview.changes[0].newRawData,'FaceMask'),mask);
 });
+test('assigning a barless Axiom mask includes its required visor in the reviewed change',()=>{
+ const helmet='GearHelmet_Axiom',mask='GearFaceMask_Axiom3BarSingle',clear='GearVisor_visorOakley_clear';
+ const input=[player(1,[e('HeadWear',helmet),e('FaceMask','GearFaceMask_AxiomRobotStraight'),e('Visor','GearVisor_visorDark')])];
+ const rule=copy('FaceMask',mask);
+ const s=source(input,[rule]);
+ assert.equal(s.groups.length,0);
+ assert.equal(asset(s.preview.changes[0].newRawData,'FaceMask'),mask);
+ assert.equal(asset(s.preview.changes[0].newRawData,'Visor'),clear);
+ assert.ok(s.preview.changes[0].edits.some(edit=>edit.slot==='Visor'&&edit.compatibilityFix));
+ const invalid=source(input,[rule,copy('Visor','GearVisor_visorDark')]);
+ assert.equal(invalid.preview.changes.length,0);
+ assert.match(invalid.preview.blocked[0].reason,/clear Oakley visor/);
+});
 test('a requested wrong-brand item has no fake fix and structural blocks are never review choices',()=>{
  const shoe=lib.items.find(i=>i.slot==='LeftShoe'&&/adidas/i.test(i.name));assert.ok(shoe);const s=source([player(1,[])],[copy(shoe.slot,shoe.asset)]);assert.equal(s.groups[0].variants[0].available,false);
  const blocked=buildMapperPreview([player(2,[],{shared:true})],lib,[copy('InnerShirt',sleeveless)]);assert.equal(blocked.blocked.length,1);assert.equal(createMapperReviewSource(blocked,lib).groups.length,0);

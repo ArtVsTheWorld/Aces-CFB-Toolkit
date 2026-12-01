@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {CATALOG_VERSION,RATING_FIELDS,CAP_BOUNDS,validateFootballProfile} from './contract.js';
 import {formulaIndex,calculateOverall} from './ratings.js';
 import {homeCityData,observedHomeReference} from './homeCities.js';
-import {STANDARD_NAME_ADDITIONS} from './namePoolData.js';
+import {FBS_NAME_FREQUENCIES,STANDARD_NAME_ADDITIONS} from './namePoolData.js';
 import {STOCK_GENERIC_HEADS,UNIQUE_ROSTER_HEADS} from './appearanceHeads.js';
 import {loadUniquePortraits} from './appearancePortraits.js';
 
@@ -44,7 +44,8 @@ export function loadObservedCatalog() {
     cached=prepareObservedCatalog(catalog);
     cached.sha256=createHash('sha256').update(bytes).update(JSON.stringify(homeCityData))
       .update(JSON.stringify(STANDARD_NAME_ADDITIONS)).update(JSON.stringify(UNIQUE_ROSTER_HEADS))
-      .update(JSON.stringify(STOCK_GENERIC_HEADS)).update(JSON.stringify(catalog.uniquePortraits)).digest('hex');
+      .update(JSON.stringify(STOCK_GENERIC_HEADS)).update(JSON.stringify(catalog.uniquePortraits))
+      .update(JSON.stringify(FBS_NAME_FREQUENCIES)).digest('hex');
   }
   return cached;
 }

@@ -1,3 +1,4 @@
+import {openForPreparation} from "./preparationSession.js";
 import fs from "node:fs";
 import path from "node:path";
 import maddenPkg from "madden-franchise";
@@ -47,7 +48,11 @@ export function inspectSaveSchema(savePath, schemaDirectory) {
   catch (error) { return { version: /Save Version: ([^·]+)/.exec(error.message)?.[1]?.trim() ?? "Unknown", supported: false, error: error.message }; }
 }
 
-export async function openCfb27Save(savePath, schemaPath) {
+export function openCfb27Save(savePath, schemaPath) {
+  return openForPreparation(savePath, schemaPath, openFreshSave);
+}
+
+async function openFreshSave(savePath, schemaPath) {
   toolProgress(5, 'Reading save data…');
   const input = validateSavePath(savePath);
   const franchise=new Franchise(input,{autoParse:false,saveOnChange:false});
@@ -67,7 +72,15 @@ export function tableByUniqueId(franchise, uniqueId) {
 export async function readTables(franchise, uniqueIds, fields = {}) {
   const tables = Object.fromEntries(Object.entries(uniqueIds).map(([name, uid]) => [name, tableByUniqueId(franchise, uid)]));
   const values = Object.entries(tables); let completed = 0;
-  await Promise.all(values.map(async ([name,table]) => { await table.readRecords(fields[name]); completed++; toolProgress(15 + completed / values.length * 10, 'Reading player and team records…'); }));
+  await Promise.all(values.map(async ([name,table]) => {
+    // Absent optional aliases otherwise trigger a complete reread in the parser.
+    const requested=fields[name];
+    const known=table.recordsRead&&!table.isArray&&requested ? new Set(table.offsetTable.map(field=>field.name)) : null;
+    const previous=table.records;
+    await table.readRecords(known ? requested.filter(field=>known.has(field)) : requested);
+    completed++;
+    if (previous!==table.records) toolProgress(15 + completed / values.length * 10, 'Reading save records…');
+  }));
   return tables;
 }
 

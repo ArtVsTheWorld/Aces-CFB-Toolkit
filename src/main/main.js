@@ -1,19 +1,22 @@
 import path from "node:path";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
 import {UpdatePrompts} from './services/updatePrompts.js';
-import { UpdateService, updateAvailability } from "./services/updates.js";
+import { UpdateService } from "./services/updates.js";
 import { IPC, RUN_MODES } from "../shared/contracts.js";
 import { displayAppVersion } from "../shared/appVersion.js";
 import { getTool, registrySnapshot } from "../shared/toolRegistry.js";
 import {ToolWorkerClient} from './services/toolWorkerClient.js';
 import { validateReportLocation } from "./services/reportLocations.js";
+import { exportDiscordReport } from "./services/discordReport.js";
 import { appPaths, commentaryMapPath, schemaDirectory, schemaPath } from "./services/paths.js";
 import { SUPPORTED_SCHEMAS } from "./services/save.js";
 import { SettingsStore, normalizeAccentColor, validateRatingsDisplay } from "./services/settings.js";
 import { validatePresetConfiguration, ToolPresets } from "./services/toolPresets.js";
+import { FocusedToolPreferences, preferencesScope } from "./services/focusedToolPreferences.js";
+import InstalledEquipmentSources from "../shared/installedEquipmentSources.cjs";
 import { AppLogger } from "./services/logger.js";
 import { ReportService } from "./services/reports.js";
 import { HistoryStore } from "./services/history.js";
@@ -39,13 +42,16 @@ let paths;
 let reports;
 let history;
 let toolWorker;
-let saveReadWorker;
 let backgroundReadWorker;
 let recoveryTimer;
 let recoveryRunning=false;
 let closing=false;
 let selectingSaves=0;
 let sessionActiveSave = null;
+let activePreferencesScope = null;
+let activeSaveFingerprint = null;
+const preparedSaveFingerprints = new Map();
+const previewSourceSetups = new Map();
 let activeSaveGeneration=0;
 let dynastyProfiles;
 let updates;
@@ -60,8 +66,16 @@ async function toolOperation(action) {
   finally { activeToolOperations--; void updates.offer(); }
 }
 
+function reportToolWorkerFailure() {
+  preparedSaveFingerprints.clear();
+  previewSourceSetups.clear();
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send(IPC.workerSessionLost, sessionActiveSave);
+  }
+}
+
 function initializeUpdates() {
-  const disabledReason = updateAvailability({ packaged: app.isPackaged, platform: process.platform, portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE), configured: fs.existsSync(path.join(process.resourcesPath, "app-update.yml")) });
+  const disabledReason = "Updates are disabled in the focused preview.";
   updates = new UpdateService({
     updater: disabledReason ? null : electronUpdater.autoUpdater, currentVersion: app.getVersion(), disabledReason,
     savedNotes:settings.get().updateNotes,lastSeenRelease:settings.get().lastSeenRelease,
@@ -73,11 +87,11 @@ function initializeUpdates() {
   });
 }
 
-const readSave = (savePath,onProgress)=>saveReadWorker.request('snapshot',{savePath,schemaDirectory:schemaDirectory()},onProgress);
-const saveInfo = async (savePath,onProgress) => {
+const readSave = (savePath,onProgress,activate=false)=>toolWorker.request('snapshot',{savePath,schemaDirectory:schemaDirectory(),activate},onProgress);
+const saveInfo = async (savePath,onProgress,activate=false) => {
   if(!savePath)return null;
-  const exists=fs.existsSync(savePath),snapshot=exists?await readSave(savePath,onProgress):null,schema=snapshot?.schema??null,dynastyId=snapshot?.dynastyId??null;
-  return {path:savePath,name:path.basename(savePath),exists,modifiedAt:exists?fs.statSync(savePath).mtime.toISOString():null,schema,dynastyId};
+  const exists=fs.existsSync(savePath),snapshot=exists?await readSave(savePath,onProgress,activate):null,schema=snapshot?.schema??null,dynastyId=snapshot?.dynastyId??null;
+  return {path:savePath,name:path.basename(savePath),exists,modifiedAt:exists?fs.statSync(savePath).mtime.toISOString():null,schema,dynastyId,fingerprint:snapshot?.fingerprint??null};
 };
 
 function scheduleProfileRecovery(){
@@ -113,8 +127,13 @@ const assertToolSaveCompatibility = async (toolId, savePath) => {
 
 function createWindow() {
   const saved = settings.get().window;
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workAreaSize;
+  const minimumWidth = Math.min(640, area.width), minimumHeight = Math.min(440, area.height);
   const window = new BrowserWindow({
-    title: "Ace's CFB Toolkit", width: Math.max(1080, Number(saved?.width) || 1380), height: Math.max(700, Number(saved?.height) || 860), minWidth: 1040, minHeight: 680,
+    title: app.getName(),
+    width: Math.min(area.width, Math.max(minimumWidth, Number(saved?.width) || 1380)),
+    height: Math.min(area.height, Math.max(minimumHeight, Number(saved?.height) || 860)),
+    minWidth: minimumWidth, minHeight: minimumHeight,
     backgroundColor: settings.get().theme === "dark" ? "#141417" : "#f5f5f8", show: false,
     webPreferences: { preload: path.join(dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true }
   });
@@ -142,29 +161,49 @@ function registerIpc() {
   ipcMain.handle(IPC.downloadUpdate, () => updates.download());
   ipcMain.handle(IPC.installUpdate, () => updates.install());
   const presets = new ToolPresets(settings);
-  ipcMain.handle(IPC.setToolDefault, (_event, request) => { if (!getTool(request?.toolId)) throw new Error("Unknown tool."); const values = { ...(settings.get().toolDefaults ?? {}) }; if (request.configuration === null) delete values[request.toolId]; else values[request.toolId] = validatePresetConfiguration(request.configuration); return settings.update({ toolDefaults: values }); });
+  const preferences = new FocusedToolPreferences(settings);
+  const installedSources = () => InstalledEquipmentSources.confirmedSetup(settings.get().installedEquipmentSources);
+  let installedSetupRevision = 0;
+  ipcMain.handle(IPC.setInstalledEquipmentSources, (_event, value) => {
+    const before = InstalledEquipmentSources.setupStatus(settings.get().installedEquipmentSources);
+    const installed = preferences.setInstalled(value);
+    if (!before.confirmed || JSON.stringify(installed) !== JSON.stringify(before.active)) {
+      installedSetupRevision++;
+      previewSourceSetups.clear();
+    }
+    return installed;
+  });
+  ipcMain.handle(IPC.saveToolLastUsed, (_event, request) => {
+    if (!getTool(request?.toolId)) throw new Error("Unknown tool.");
+    return preferences.save(request, activePreferencesScope);
+  });
+  ipcMain.handle(IPC.resetToolLastUsed, (_event, toolId) => {
+    if (!getTool(toolId)) throw new Error("Unknown tool.");
+    return preferences.reset(toolId);
+  });
+  ipcMain.handle(IPC.setToolDefault, (_event, request) => { if (!getTool(request?.toolId)) throw new Error("Unknown tool."); const values = { ...(settings.get().toolDefaults ?? {}) }; if (request.configuration === null) delete values[request.toolId]; else values[request.toolId] = validatePresetConfiguration(request.configuration, request.toolId); return settings.update({ toolDefaults: values }); });
   ipcMain.handle(IPC.presetTransfer, async (_event, request) => {
     if (!getTool(request?.toolId)) throw new Error("Unknown tool.");
-    if (request.action === "read") { const chosen = await dialog.showOpenDialog({ title: "Import Toolkit Preset", properties: ["openFile"], filters: [{ name: "Toolkit Preset", extensions: ["json"] }] }); if (chosen.canceled) return null; const file = chosen.filePaths[0]; if (fs.statSync(file).size > 260000) throw new Error("Preset file is too large."); const input = JSON.parse(fs.readFileSync(file, "utf8")); if (input.format !== "aces-cfb-toolkit-preset" || input.toolId !== request.toolId) throw new Error("This preset belongs to another tool or is not a Toolkit preset."); return { name: String(input.name ?? "Imported Preset").slice(0, 80), configuration: validatePresetConfiguration(input.configuration) }; }
+    if (request.action === "read") { const chosen = await dialog.showOpenDialog({ title: "Import Toolkit Preset", properties: ["openFile"], filters: [{ name: "Toolkit Preset", extensions: ["json"] }] }); if (chosen.canceled) return null; const file = chosen.filePaths[0]; if (fs.statSync(file).size > 260000) throw new Error("Preset file is too large."); const input = JSON.parse(fs.readFileSync(file, "utf8")); if (input.format !== "aces-cfb-toolkit-preset" || input.toolId !== request.toolId) throw new Error("This preset belongs to another tool or is not a Toolkit preset."); return { name: String(input.name ?? "Imported Preset").slice(0, 80), configuration: validatePresetConfiguration(input.configuration, request.toolId) }; }
     if (request.action !== "export") throw new Error("Unknown preset action.");
-    const configuration = validatePresetConfiguration(request.configuration); const chosen = await dialog.showSaveDialog({ title: "Export Toolkit Preset", defaultPath: "Toolkit-Preset.json", filters: [{ name: "Toolkit Preset", extensions: ["json"] }] }); if (chosen.canceled) return null; fs.writeFileSync(chosen.filePath, JSON.stringify({ format: "aces-cfb-toolkit-preset", toolId: request.toolId, name: String(request.name ?? "Preset"), configuration }, null, 2)); return chosen.filePath;
+    const configuration = validatePresetConfiguration(request.configuration, request.toolId); const chosen = await dialog.showSaveDialog({ title: "Export Toolkit Preset", defaultPath: "Toolkit-Preset.json", filters: [{ name: "Toolkit Preset", extensions: ["json"] }] }); if (chosen.canceled) return null; fs.writeFileSync(chosen.filePath, JSON.stringify({ format: "aces-cfb-toolkit-preset", toolId: request.toolId, name: String(request.name ?? "Preset"), configuration }, null, 2)); return chosen.filePath;
   });
   ipcMain.handle(IPC.savePreset, (_event, request) => { if (!getTool(request?.toolId)) throw new Error("Unknown tool."); return presets.save(request); });
   ipcMain.handle(IPC.deletePreset, (_event, request) => { if (!getTool(request?.toolId)) throw new Error("Unknown tool."); return presets.delete(request); });
-  ipcMain.handle(IPC.bootstrap, async () => ({ app: { name: "Ace's CFB Toolkit", version: displayAppVersion(app.getVersion()), schemas: SUPPORTED_SCHEMAS.map(schema => schema.version) }, registry: registrySnapshot(), settings: settings.get(), activeSave: await saveInfo(sessionActiveSave), paths: { reports: paths.reports, logs: paths.logs } }));
+  ipcMain.handle(IPC.bootstrap, async () => ({ app: { name: app.getName(), version: displayAppVersion(app.getVersion()), schemas: SUPPORTED_SCHEMAS.map(schema => schema.version) }, registry: registrySnapshot(), settings: settings.get(), activeSave: await saveInfo(sessionActiveSave), paths: { reports: paths.reports, logs: paths.logs } }));
   ipcMain.handle(IPC.chooseSave, (_event,purpose)=>chooseGameSave(dialog,purpose));
   ipcMain.handle(IPC.chooseFile, async () => { const result = await dialog.showOpenDialog({ title: "Select a file", properties: ["openFile"], filters: [{ name: "All files", extensions: ["*"] }, { name: "Text files", extensions: ["txt"] }] }); return result.canceled ? null : result.filePaths[0]; });
   ipcMain.handle(IPC.setActiveSave, async (event,request)=>{
     const activeSave=validateSavePath(validatePickedSaveName(typeof request==='string'?request:request?.savePath,request?.toolId)),generation=++activeSaveGeneration;
     selectingSaves++;
     try{
-    const info=await saveInfo(activeSave,progressFor(event,request));
+    const info=await saveInfo(activeSave,progressFor(event,request),true);
     if(generation!==activeSaveGeneration)throw Error('Another save was selected.');
     const current=settings.get(),recentSaves=[activeSave,...current.recentSaves.filter(item=>item!==activeSave)].slice(0,8);
-    sessionActiveSave=activeSave;settings.update({activeSave:null,recentSaves});dynastyProfiles.prepareKnown(info.dynastyId,activeSave);scheduleProfileRecovery();logger.write('info','active-save-selected',{savePath:activeSave,dynastyId:info.dynastyId});return info;
+    sessionActiveSave=activeSave;activePreferencesScope=preferencesScope(info);activeSaveFingerprint=info.fingerprint;preparedSaveFingerprints.clear();info.preferencesScope=activePreferencesScope;settings.update({activeSave:null,recentSaves});dynastyProfiles.prepareKnown(info.dynastyId,activeSave);scheduleProfileRecovery();logger.write('info','active-save-selected',{savePath:activeSave,dynastyId:info.dynastyId});return info;
     }finally{selectingSaves--;}
   });
-  ipcMain.handle(IPC.clearActiveSave, () => { sessionActiveSave = null;activeSaveGeneration++; settings.update({ activeSave: null }); return null; });
+  ipcMain.handle(IPC.clearActiveSave, () => { sessionActiveSave = null;activePreferencesScope = null;activeSaveFingerprint = null;preparedSaveFingerprints.clear();activeSaveGeneration++; settings.update({ activeSave: null }); void toolWorker.request('clearPreparation',{}).catch(()=>{});return null; });
   ipcMain.handle(IPC.updateReadingSize, (_event, value) => { if (!["standard", "large", "extra"].includes(value)) throw new Error("Choose Standard, Large, or Extra Large text."); return settings.update({ textSize: value }); });
   ipcMain.handle(IPC.updateRatingsDisplay, (_event, value) => settings.update({ratingsDisplay: validateRatingsDisplay(value)}));
   ipcMain.handle(IPC.updateTheme, (_event, theme) => { if (!["light", "dark"].includes(theme)) throw new Error("Theme must be light or dark."); return settings.update({ theme }); });
@@ -223,8 +262,20 @@ function registerIpc() {
     if(tool?.status==='maintenance')throw new Error(tool.description);
     if (!tool || tool.status !== "available" || !handler?.prepare) return {};
     const savePath = validateSavePath(request.savePath || sessionActiveSave);
+    const inSession = savePath === sessionActiveSave;
+    const generation = activeSaveGeneration;
+    const installed = InstalledEquipmentSources.equipmentTools.includes(tool.id) ? installedSources() : null;
     const schema = await assertToolSaveCompatibility(tool.id, savePath);
-    return toolWorker.request('prepare', {toolId:tool.id, savePath, options:request.options ?? {}, schemaPath:schema.path, defaultMapPath:commentaryMapPath()}, progressFor(event,request));
+    if (inSession && (generation !== activeSaveGeneration || savePath !== sessionActiveSave)) throw new Error('The selected save changed while preparing this tool. Reopen the tool.');
+    const options = InstalledEquipmentSources.prepareOptions(tool.id, request.options ?? {}, installed);
+    const analysis = tool.id === 'commentary-id' && Object.hasOwn(options, 'showAll');
+    const expectedSaveFingerprint = inSession
+      ? analysis ? preparedSaveFingerprints.get(tool.id) ?? activeSaveFingerprint : activeSaveFingerprint
+      : null;
+    const prepared = await toolWorker.request('prepare', {toolId:tool.id, savePath, options, expectedSaveFingerprint, schemaPath:schema.path, defaultMapPath:commentaryMapPath()}, progressFor(event,request));
+    if (inSession && (generation !== activeSaveGeneration || savePath !== sessionActiveSave)) throw new Error('The selected save changed while preparing this tool. Reopen the tool.');
+    if (inSession) preparedSaveFingerprints.set(tool.id, prepared.preparedSaveFingerprint);
+    return prepared;
   }));
   ipcMain.handle(IPC.searchPreview, (_event, request) => toolWorker.request('search', request));
   ipcMain.handle(IPC.mapperTargets, (_event, request) => toolWorker.request('mapperTargets', {...request,savePath:validateSavePath(request?.savePath||sessionActiveSave)}));
@@ -235,12 +286,38 @@ function registerIpc() {
     if (!tool || tool.status !== "available" || !handler?.run) throw new Error("This tool has not been migrated yet.");
     if (!RUN_MODES.includes(request.mode)) throw new Error("Invalid run mode.");
     const savePath = validateSavePath(request.savePath || sessionActiveSave);
+    const generation = activeSaveGeneration;
     const schema = await assertToolSaveCompatibility(tool.id, savePath);
+    if (generation !== activeSaveGeneration || sessionActiveSave && sessionActiveSave !== savePath) throw new Error('The selected save changed. Reopen the tool before running it.');
+    const expectedSaveFingerprint = sessionActiveSave === savePath && request.mode === 'preview'
+      ? preparedSaveFingerprints.get(tool.id) ?? activeSaveFingerprint : null;
+    const modDependent = InstalledEquipmentSources.equipmentTools.includes(tool.id);
+    const installed = modDependent ? installedSources() : null;
+    const rosterTattooProtection = tool.id === 'roster-generator' &&
+      InstalledEquipmentSources.setupStatus(settings.get().installedEquipmentSources).active.realTattoos;
+    const checksInstalledSetup = modDependent || tool.id === 'roster-generator';
+    const sourceRevision = installedSetupRevision;
+    const sourceSignature = checksInstalledSetup && JSON.stringify([installed ?? rosterTattooProtection, sourceRevision]);
+    const requestedOptions = request.options ?? {};
+    if (checksInstalledSetup && request.mode === "apply" && previewSourceSetups.get(requestedOptions.planId) !== sourceSignature) throw new Error("Installed equipment mods changed or this preview expired. Run Preview again.");
+    if (tool.id === 'equipment-mapper' && requestedOptions.reviewPlanId && previewSourceSetups.get(requestedOptions.reviewPlanId) !== sourceSignature) throw new Error('Installed equipment mods changed or this conflict review expired. Run Preview again.');
+    const options = request.mode === "preview" ? InstalledEquipmentSources.previewOptions(tool.id, requestedOptions, installed) : requestedOptions;
+    const runOptions = tool.id === 'roster-generator' && request.mode === 'preview'
+      ? {...options,protectRealTattoos:rosterTattooProtection} : options;
     const runId = crypto.randomUUID();
     logger.write("info", "tool-started", { runId, toolId: tool.id, appVersion: app.getVersion(), mode: request.mode, savePath });
     try {
       const audit = { runId, appVersion: app.getVersion(), mode: request.mode, savePath, schemaVersion: schema.version };
-      const {result, reviewAvailable, reviewError} = await toolWorker.request('run', {toolId:tool.id, savePath, mode:request.mode, options:request.options ?? {}, schemaPath:schema.path, defaultMapPath:commentaryMapPath(), audit}, progressFor(event,request));
+      const {result, reviewAvailable, reviewError, appliedSaveFingerprint} = await toolWorker.request('run', {toolId:tool.id, savePath, mode:request.mode, options:runOptions, expectedSaveFingerprint, schemaPath:schema.path, defaultMapPath:commentaryMapPath(), audit}, progressFor(event,request));
+      if (appliedSaveFingerprint && generation === activeSaveGeneration && savePath === sessionActiveSave) {
+        activeSaveFingerprint = appliedSaveFingerprint;
+        activePreferencesScope = preferencesScope({ path: savePath, schema, dynastyId: result.dynastyId, fingerprint: appliedSaveFingerprint });
+        result.appliedSaveInfo = { fingerprint: activeSaveFingerprint, preferencesScope: activePreferencesScope };
+      }
+      if (checksInstalledSetup && request.mode === "preview" && result.planId && sourceRevision === installedSetupRevision) {
+        previewSourceSetups.set(result.planId, sourceSignature);
+        while (previewSourceSetups.size > 24) previewSourceSetups.delete(previewSourceSetups.keys().next().value);
+      }
       logger.write("info", "tool-completed", { runId, toolId: tool.id, status: result.status,dynastyId:result.dynastyId, outputPath: result.savePath, reportPath: result.reportPath, backupPath: result.backupPath, summary: result.historySummary });
       if (reviewError) logger.write("error", "review-snapshot-failed", {runId, toolId:tool.id, message:reviewError});
       const historyEntry = history.add({ id: runId, timestamp: new Date().toISOString(), toolId: tool.id, toolName: tool.name, appVersion: app.getVersion(), inputPath: result.savePath,dynastyId:result.dynastyId, mode: request.mode, status: result.status, summary: result.historySummary, backupPath: result.backupPath, reportPath: result.reportPath, reviewAvailable, logReference: runId });
@@ -250,6 +327,38 @@ function registerIpc() {
     } catch (error) { logger.write("error", "tool-failed", { runId, toolId: tool.id, message: error.message, stack: error.stack }); throw error; }
   }));
   ipcMain.handle(IPC.listReports, () => reports.list());
+  ipcMain.handle(IPC.exportReport, async (event, target) => {
+    const report = validateReportLocation(target, paths.reports);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: 'Export CSV Report',
+      defaultPath: path.join(app.getPath('documents'), path.basename(report)),
+      filters: [{ name: 'CSV report', extensions: ['csv'] }]
+    };
+    const chosen = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options));
+    if (chosen.canceled || !chosen.filePath) return null;
+    await fs.promises.copyFile(validateReportLocation(target, paths.reports), chosen.filePath);
+    return chosen.filePath;
+  });
+  let exportingDiscordReport = false;
+  ipcMain.handle(IPC.exportDiscordReport, async (event, target) => {
+    if (exportingDiscordReport) throw new Error('Finish the current Discord export first.');
+    validateReportLocation(target, paths.reports);
+    exportingDiscordReport = true;
+    try {
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: 'Choose a Folder for the Discord Export',
+        defaultPath: app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory']
+      };
+      const chosen = await (window ? dialog.showOpenDialog(window, options) : dialog.showOpenDialog(options));
+      if (chosen.canceled || !chosen.filePaths?.[0]) return null;
+      return await exportDiscordReport(target, paths.reports, chosen.filePaths[0]);
+    } finally {
+      exportingDiscordReport = false;
+    }
+  });
   ipcMain.handle(IPC.listHistory, () => history.list(250));
   ipcMain.handle(IPC.getHistory, (_event, id) => history.get(id));
   ipcMain.handle(IPC.getReview,async(event,request)=>{const entry=history.get(request?.id);if(!entry?.reviewAvailable)return null;const snapshot=await toolWorker.request('review',{id:request.id},progressFor(event,request));return snapshot?{...snapshot,dynastyArtwork:dynastyProfiles.readArtwork(entry.dynastyId,Object.keys(dynastyProfiles.profile(entry.dynastyId)))}:null;});
@@ -261,9 +370,9 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   if (!ownsInstance) return;
-  paths = appPaths(); saveReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); backgroundReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); toolWorker=new ToolWorkerClient({memoryFile:path.join(paths.data,'equipment-quickstart-memory.json'),reportsDirectory:paths.reports,reviewsDirectory:path.join(paths.data,'review-snapshots')}); settings = new SettingsStore(paths.settings); settings.load(); logger = new AppLogger(paths.logs); reports = new ReportService(paths.reports); history = new HistoryStore(paths.history); history.load(); dynastyProfiles=new DynastyProfiles({settings,history,dataDirectory:paths.data,reportsDirectory:paths.reports,resolveIdentity:recoverIdentity,log:(event,error)=>logger.write('error',event,{message:error.message})});if(settings.get().activeSave)settings.update({activeSave:null}); initializeUpdates(); registerIpc();
-  if (process.argv.includes("--smoke-test")) { const snapshot = registrySnapshot(); const available = snapshot.tools.filter(tool => tool.status === "available").map(tool => tool.id).sort(), schemasPresent = SUPPORTED_SCHEMAS.every(schema => fs.existsSync(schemaPath(schema.version))); if (snapshot.tools.length !== 14 || JSON.stringify(available) !== JSON.stringify(executableToolIds().sort()) || !schemasPresent || !fs.existsSync(commentaryMapPath())) process.exitCode = 1; app.quit(); return; }
+  paths = appPaths(); backgroundReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); toolWorker=new ToolWorkerClient({memoryFile:path.join(paths.data,'equipment-quickstart-memory.json'),reportsDirectory:paths.reports,reviewsDirectory:path.join(paths.data,'review-snapshots')}, {onFailure: reportToolWorkerFailure}); settings = new SettingsStore(paths.settings); settings.load(); logger = new AppLogger(paths.logs); reports = new ReportService(paths.reports); history = new HistoryStore(paths.history); history.load(); dynastyProfiles=new DynastyProfiles({settings,history,dataDirectory:paths.data,reportsDirectory:paths.reports,resolveIdentity:recoverIdentity,log:(event,error)=>logger.write('error',event,{message:error.message})});if(settings.get().activeSave)settings.update({activeSave:null}); initializeUpdates(); registerIpc();
+  if (process.argv.includes("--smoke-test")) { const snapshot = registrySnapshot(); const available = snapshot.tools.filter(tool => tool.status === "available").map(tool => tool.id).sort(), schemasPresent = SUPPORTED_SCHEMAS.every(schema => fs.existsSync(schemaPath(schema.version))); if (snapshot.tools.length !== 15 || JSON.stringify(available) !== JSON.stringify(executableToolIds().sort()) || !schemasPresent || !fs.existsSync(commentaryMapPath())) process.exitCode = 1; app.quit(); return; }
   createWindow(); app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-app.on('will-quit', () => { closing=true;clearTimeout(recoveryTimer);void toolWorker?.close();void saveReadWorker?.close();void backgroundReadWorker?.close(); });
+app.on('will-quit', () => { closing=true;clearTimeout(recoveryTimer);void toolWorker?.close();void backgroundReadWorker?.close(); });

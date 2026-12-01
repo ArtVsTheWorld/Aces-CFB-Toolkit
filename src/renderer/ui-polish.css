@@ -56,6 +56,36 @@
 .quickstart-workspace .quickstart-mod-grid>.toggle-card>span{min-width:0}
 .quickstart-workspace .ops-section+.ops-section{margin-top:18px}
 .quickstart-workspace .metric-grid{margin-block:0}
+.quickstart-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: stretch;
+  gap: var(--ui-space-4);
+}
+.quickstart-setup-grid > .configuration-entry {
+  margin: 0;
+  padding: var(--ui-space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+  background: var(--surface);
+}
+.quickstart-setup-grid > .configuration-entry > .button {
+  border-color: transparent;
+  color: var(--focused-info);
+}
+.quickstart-workspace label:has(> #quickstart-protect-ea) {
+  align-items: center;
+  min-height: var(--focused-control);
+  max-width: none;
+  margin: var(--ui-space-2) 0 0 !important;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  background: transparent;
+  border-color: transparent;
+}
+.quickstart-workspace #quickstart-protect-ea { margin: 0; }
+@media (max-width: 900px) {
+  .quickstart-setup-grid { grid-template-columns: minmax(0,1fr); }
+}
 @media(max-width:640px){.quickstart-workspace .quickstart-mod-grid{grid-template-columns:minmax(0,1fr)}}
 /* Only actual captions own help icons. A field title and its control form one
    group; independent settings and picker sections have breathing room. */
@@ -146,9 +176,6 @@
 .equipment-pass-editor [data-undershirt-custom] .percentage-total{margin:20px 0 0;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:16px}
 .equipment-pass-editor [data-undershirt-custom] .input-suffix{max-width:none;width:100%}
 .equipment-pass-editor [data-undershirt-custom] .input-suffix input{flex:1;max-width:none;min-width:0}
-.mapper-dialog .mapper-rule-form{gap:0}
-.mapper-dialog .mapper-rule-form>.configuration-page-tabs{margin-bottom:20px}
-.mapper-dialog .configuration-page-fields>.mapper-target-section{padding:0;border:0}
 .force-bottom-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
 .force-bottom-options>.check-row{margin:0;min-height:42px;align-items:center}
 .configuration-dialog .frequency-fill-setting{margin:0 0 18px;min-height:0}
@@ -159,3 +186,7 @@
 .configuration-dialog.equipment-pass-editor [id$="tattoo-placement"]>h3{margin:0}
 .configuration-dialog .configuration-body .frequency-fill-row{margin-bottom:20px}
 .configuration-dialog .configuration-body .frequency-fill-row .frequency-fill-setting{margin:0}
+
+/* Keep the setup actions and saved-settings controls aligned with recipient scope. */
+#focused-workspace .quickstart-setup-grid > .configuration-entry p { display: none; }
+#focused-workspace .quickstart-workspace .original-ea-protection { padding-inline-start: 0; margin-inline-start: 0; }

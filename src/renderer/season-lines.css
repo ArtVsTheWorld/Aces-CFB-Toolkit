@@ -21,7 +21,6 @@
 .season-line-tile strong>span{color:var(--subtle-ink);font-size:.8em}
 .library-pagination{justify-content:flex-end;align-items:center;gap:12px}
 .library-pagination [role=status]{color:var(--subtle-ink);font-size:12px;white-space:nowrap}
-.reports-library{overflow-x:auto}
 @media(max-width:760px){.season-line-game{--market-columns:minmax(146px,1.8fr) repeat(3,minmax(0,1fr))}.season-line-market-head,.season-line-team-row{gap:8px}.season-line-team{gap:8px}.season-line-team img{width:44px;height:44px}.season-line-team strong{font-size:16px}.season-line-tile strong{font-size:16px}.season-lines-heading{align-items:flex-start;flex-direction:column}.season-lines-heading label,.season-lines-heading select{width:100%}}
 @media(max-width:480px){.season-lines-games{padding:0 12px 12px}.season-line-game{--market-columns:minmax(130px,1.8fr) repeat(3,minmax(0,1fr))}.season-line-market-head,.season-line-team-row{gap:6px}.season-line-team img{width:36px;height:36px}.season-line-team{gap:6px}.season-line-team strong{font-size:16px}.season-line-tile{padding:8px 2px}.season-line-tile strong{font-size:14px}.season-line-market-head{font-size:8px;letter-spacing:0}}
 

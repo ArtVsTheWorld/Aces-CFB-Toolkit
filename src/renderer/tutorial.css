@@ -1,0 +1,76 @@
+.tutorial-guide[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.experimental-ui dialog.tutorial-guide::backdrop { background: transparent; }
+.tutorial-guide:has(.tutorial-spotlight[hidden]) { background: rgb(5 12 20 / 33%); }
+.tutorial-guide [hidden] { display: none !important; }
+
+.tutorial-spotlight {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid #55aaf3;
+  border-radius: 9px;
+  box-shadow: 0 0 0 100vmax rgb(5 12 20 / 33%);
+}
+
+.tutorial-panel {
+  position: absolute;
+  width: min(30rem, calc(100% - 24px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+  padding: clamp(12px, 3vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+}
+
+.tutorial-header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tutorial-header :is(h2, p), .tutorial-copy, .tutorial-sample p { margin: 0; }
+.tutorial-header h2 { font-size: 1.15rem; text-transform: uppercase; }
+.tutorial-header [data-tour-progress] { color: var(--muted); margin-block-end: 4px; }
+.tutorial-header .focused-close { flex: none; }
+.tutorial-copy { line-height: 1.5; }
+.tutorial-content { min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+.tutorial-content:has(.tutorial-sample:not([hidden])) { padding-inline-end: 4px; }
+
+.tutorial-sample {
+  margin-block-start: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.tutorial-sample [data-tour-preview] { margin-block-start: 8px; }
+.tutorial-sample fieldset { min-inline-size: 0; margin: 8px 0 0; padding: 8px; border: 1px solid var(--line); }
+.tutorial-sample label { display: flex; align-items: center; gap: 8px; min-block-size: 32px; cursor: pointer; }
+.tutorial-sample input { margin: 0; accent-color: var(--action); }
+.tutorial-sample p[role=status]:not(:empty) { margin-block-start: 8px; color: var(--focused-info); }
+
+.tutorial-actions { display: flex; flex: none; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.tutorial-guide .button { min-height: 44px; white-space: normal; text-transform: uppercase; }
+.tutorial-guide :is(button, input):focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }

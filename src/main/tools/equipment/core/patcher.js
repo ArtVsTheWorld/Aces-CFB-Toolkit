@@ -14,11 +14,11 @@ import { configuredCrossPositions, normalizeCrossDonorGroups } from './donorGrou
 import { enforceRandomizerPositionRestrictions,isEquipmentLineman } from './positionRestrictions.js';
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
-import {aceItem,ACE_PANTS_STRINGS} from '../aceInventory.js';
+import {aceItem,ACE_PANTS_STRINGS,usesAceQa} from '../aceInventory.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
 import {LOWEST_JERSEYS,LOWEST_UNTUCKED,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt,isSleevelessHoodie,fitLowestLoadouts} from './lowestJerseyFit.js';
 import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from './lowestHoodies.js';
-import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,helmetModel,isCageFacemask,rollCompatibleFacemask} from './helmets.js';
+import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,fitAxiomVisor,helmetModel,isRareFacemask,rollCompatibleFacemask} from './helmets.js';
 import {specterItem} from '../specterInventory.js';
 import {DEFAULT_VISOR_FREQUENCIES} from './passSettings.js';
 import {positionGroup} from '../../../../shared/positionGroups.js';
@@ -195,11 +195,13 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
     {...fitOptions,usingUnlockedMod:origin==='unlocked'||fitOptions.usingUnlockedMod,modPools:{[origin]:configuration}},[origin])[origin]??[];
   if(state)state.options={...state.options,usingUnlockedMod:origin==='unlocked'||Boolean(fitOptions.usingUnlockedMod),usingRawAccessoriesMod:Boolean(fitOptions.usingRawAccessoriesMod)};
   const definitions = modPoolDefinitions()[origin];
+  const installedUnlocked = fitOptions.installedSources?.unlocked ?? fitOptions.usingUnlockedMod;
+  const installedRaw = fitOptions.installedSources?.raw ?? fitOptions.usingRawAccessoriesMod;
   const selected = (key, pool) => {
     const category=definitions.find(entry=>entry.id===key),allowed=categoryItemMap(category);
     const configured=new Set(configuration?.[key]?.items??category?.defaultItems??[]);
     if(origin==='vanilla'){const existing=new Set(pool.map(item=>item.itemName));pool=[...pool,...(category?.items??[]).filter(item=>POOL_OWNERSHIP.vanillaItems[item.itemName]?.newPoolEntry&&!existing.has(item.itemName))];}
-    return pool.filter(item=>allowed.has(item.itemName)&&configured.has(item.itemName)&&!(origin==='vanilla'&&fitOptions.usingUnlockedMod&&(POOL_OWNERSHIP.replacements[item.itemName]||POOL_OWNERSHIP.vanillaItems[item.itemName]?.disabledWithUnlocked))&&!(origin==='vanilla'&&fitOptions.usingRawAccessoriesMod&&isRawJamoItem(item.itemName))).map(item=>allowed.get(item.itemName));
+    return pool.filter(item=>allowed.has(item.itemName)&&configured.has(item.itemName)&&!(origin==='vanilla'&&installedUnlocked&&(POOL_OWNERSHIP.replacements[item.itemName]||POOL_OWNERSHIP.vanillaItems[item.itemName]?.disabledWithUnlocked))&&!(origin==='vanilla'&&installedRaw&&isRawJamoItem(item.itemName))).map(item=>allowed.get(item.itemName));
   };
   const chance = key => modCategoryChance(configuration,key,perCategoryChance===0?0:["spats","balaclavas"].includes(key)?Math.min(perCategoryChance,.05):(definitions.find(c=>c.id===key)?.defaultChance??perCategoryChance*100)/100);
   const rollItem = (key, label, pool, slots) => {
@@ -412,19 +414,23 @@ function applySpecterEquipment(loadouts,target,rng,state,options){
 function applyAceEquipment(loadouts,target,rng,state,options){
   const changes=[],configuration=options.modPools?.ace;
   const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset);
-  for(const category of modPoolDefinitions().ace){
+  for(const category of modPoolDefinitions(options).ace){
     if(category.id==='tattoos'||category.id==='jerseys')continue;
-    const pool=configuredModItems(category.items,configuration,category.id);
+    const choice=configuration?.[category.id];
+    const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
+    if(category.id==='qaShoulderPads'&&!chance&&!choice?.rollGroups?.some(group=>group.chance))continue;
+    const selected=choice?.items??category.defaultItems;
+    const pool=category.items.filter(item=>selected.includes(item.itemName));
     // Jerseys and pants do not have an empty slot. Face paint already has a
     // base roll, so the add-on's own roll can replace that selection.
-    const canReplace=['jerseys','pants','facepaint'].includes(category.id);
+    const canReplace=['jerseys','pants','facepaint','qaShoulderPads'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
       const requiredFreeSlots=category.id==='waistGear'?[slot,'WaistWearOverride']:[slot];
       const occupied=!canReplace&&currentSlotItems(loadouts,requiredFreeSlots).some(active);
       return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options);
     });
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
-      rng,modCategoryChance(configuration,category.id,category.defaultChance/100),configuration?.[category.id]);
+      rng,chance,choice);
     if(!item)continue;
     const slots=availableSlots(item),slot=slots.length===1?slots[0]:slots[Math.floor(rng()*slots.length)];
     applyCatalogItem(loadouts,category.label,item,[slot],changes,state,true);
@@ -529,6 +535,7 @@ for(const [origin,items] of Object.entries(MOD_FACE_PAINT_ITEMS))for(const asset
   keys.push(donorModOptions[origin]);modFacePaint.set(asset,keys);
 }
 function canCopyDonorAsset(asset,options){
+  if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceQa(options)))return false;
   if(specterItem(asset)?.specterPending)return false;
   const paint=modFacePaint.get(asset);
   if(paint)return paint.some(key=>options[key]===true);
@@ -704,13 +711,17 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
       const elements=loadout.loadoutElements,helmet=elements.find(element=>slotOf(element)==='HeadWear')?.itemAssetName;
       const mask=elements.find(element=>slotOf(element)==='FaceMask')?.itemAssetName;
       const cagePositionFit=facemaskPositionAllowed(mask,[target.position]);
-      const newCage=isCageFacemask(mask)&&mask!==uniformItem(originalLoadouts[index]?.loadoutElements??[],'FaceMask');
-      if((!conflictingFacemask(mask,helmet)&&cagePositionFit&&!newCage)||!helmetModel(helmet))continue;
-      const replacement=rollCompatibleFacemask(helmet,target.position,helmetRng);
-      if(replacement===mask)continue;
-      setSlot(elements,'FaceMask',replacement);
-      generatedCorrections.push({slot:'FaceMask',oldItem:mask,newItem:replacement,
-        reason:!cagePositionFit?'Cage masks are limited to offensive linemen':newCage?'Cage masks are rare on offensive linemen':'Facemask must be enabled and match the helmet family'});
+      const newRare=isRareFacemask(mask)&&mask!==uniformItem(originalLoadouts[index]?.loadoutElements??[],'FaceMask');
+      if (helmetModel(helmet) && (conflictingFacemask(mask,helmet)||!cagePositionFit||newRare)) {
+        const replacement=rollCompatibleFacemask(helmet,target.position,helmetRng);
+        if (replacement!==mask) {
+          setSlot(elements,'FaceMask',replacement);
+          generatedCorrections.push({slot:'FaceMask',oldItem:mask,newItem:replacement,
+            reason:!cagePositionFit?'Cage masks are limited to offensive linemen':newRare?'This facemask style is rare':'Facemask must match the helmet family'});
+        }
+      }
+      const visor=fitAxiomVisor(elements);
+      if (visor) generatedCorrections.push(visor);
     }
     enforceRandomizerPositionRestrictions(targetVisuals.loadouts, target.position, sf(record,'PLYR_HANDEDNESS'));
     if(usingUnlockedMod)targetVisuals.loadouts.forEach(({loadoutElements:elements},index)=>{

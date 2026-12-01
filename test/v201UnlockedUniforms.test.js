@@ -145,7 +145,7 @@ test("lower jerseys and cutoffs plan compatible covered outfits before recolorin
   assert.equal(result.rolledJerseyChanges.length,0);
   assert.equal(result.lowerJerseyChanges.length,2);
   assert.equal(result.cutoffPantsChanges.length,1);
-  const source=fs.readFileSync(new URL('../src/main/tools/equipment/core/globalFixes.js',import.meta.url),'utf8');assert.ok(source.indexOf('if (rolledJerseyFix)')<source.indexOf('const uniformChanges ='));assert.ok(source.indexOf('const uniformChanges =')<source.indexOf('const recolorTeams ='));assert.ok(source.indexOf('const tattooChange = applyUnlockedTattooPlan')<source.indexOf('const uniformChanges ='));
+  const source=fs.readFileSync(new URL('../src/main/tools/equipment/core/globalFixes.js',import.meta.url),'utf8');assert.ok(source.indexOf('if (rolledJerseyFix)')<source.indexOf('const uniformChanges ='));assert.ok(source.indexOf('const uniformChanges =')<source.indexOf('const recolored = recolorFinalOutfits('));assert.ok(source.indexOf('const tattooChange = applyUnlockedTattooPlan')<source.indexOf('const uniformChanges ='));
 });
 test("repairing existing Lowest styles allows at most two bare players per hundred by eligible body type",()=>{
   for(const ace of [false,true]){

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { createBackup, nextBackupPath } from "../../services/files.js";
+import { createBackup, nextBackupPath, validateSavePath } from "../../services/files.js";
 import { openCfb27Save, readTables, availableTeams } from "../../services/save.js";
 import { completePlan, saveFingerprint, storePlan, takePlan } from "../jersey/planStore.js";
 import { CUSTOM_MODEL_FIELDS, normalizeCustomModel } from "./core/customModel.js";
@@ -10,6 +10,8 @@ import { buildCsvReport } from "./core/logger.js";
 import { createRandom } from "./core/probabilityEngine.js";
 import { buildPairSet } from "./core/protections.js";
 import { processSchedule } from "./core/scheduleProcessor.js";
+import { isActiveWeekZero, isWeekZeroGame, weekZeroGameState } from "./core/weekZero.js";
+import { writeScheduleCandidate } from "./scheduleWrites.js";
 import { FORCE_WIN_SCHEMA, validateTableSchema } from "./core/schema.js";
 import { availableTeamOptions, resolveSkippedTeamNames, resolveTeamRowIds } from "./core/userTeams.js";
 import { buildRosterRatings } from "./core/rosterRatings.js";
@@ -85,6 +87,7 @@ export async function prepareForceWin({ savePath, schemaPath }) {
     userControlledTeamIds: userControlledTeamIdsValue,
     userControlledTeams: teams.filter(team => userControlledTeamIdsValue.includes(team.value)).map(team => team.label),
     currentWeek: context.currentWeek,
+    weekZeroAvailable: isActiveWeekZero(context),
     season: context.currentSeasonDisplay,
     customModelFields: CUSTOM_MODEL_FIELDS, customModelPresets: customModelPresets(),
     fcsDisparityMultiplier: FORCE_WIN_CONFIG.fcs.disparityMultiplier,
@@ -123,7 +126,7 @@ export async function readSeasonLines({ savePath, schemaPath, modelProfile = FOR
 function normalized(options = {}) {
   const action = options.action === "clear" ? "clear" : "evaluate";
   const scope = String(options.scope ?? "regular");
-  const specificWeek = options.week === "" || options.week === undefined ? null : Number(options.week);
+  const specificWeek = options.week === "" || options.week == null ? null : Number(options.week);
   const involvement = String(options.involvement ?? FORCE_WIN_CONFIG.involvement.default);
   const modelProfile = String(options.modelProfile ?? FORCE_WIN_CONFIG.modelProfiles.default);
   const seed = options.seed === "" ? undefined : options.seed;
@@ -192,6 +195,7 @@ function stableGame(game, existing = FORCE_WIN_SCHEMA.game.noForceWin) {
     rule: reason,
     reason,
     status: game.status,
+    ...(game.assignment && game.week === 0 ? { resetWeekZero: game.resetWeekZero } : {}),
     existingForceWin: existing,
     proposedForceWin: game.assignment ?? existing,
     disparity: game.breakdown?.finalDisparity ?? null,
@@ -238,20 +242,31 @@ async function applyPlan(context) {
   const excludedRows = context.options?.leaveUnchangedRows ?? [];
   if (!Array.isArray(excludedRows) || excludedRows.some(row => !/^\d+$/.test(String(row)) || !Number.isSafeInteger(Number(row)) || !plan.assignments.some(change => change.row === Number(row)))) throw new Error("Choose unchanged matchups from this preview.");
   const excluded = new Set(excludedRows.map(Number)), assignments = plan.assignments.filter(change => !excluded.has(change.row));
-  const loaded = await load(context.savePath, context.schemaPath, ["seasonGame"]);
+  const hasWeekZero = assignments.some(change => change.week === 0);
+  const loaded = await load(context.savePath, context.schemaPath, hasWeekZero ? ["seasonGame", "seasonInfo"] : ["seasonGame"]);
+  const season = hasWeekZero ? seasonContext(loaded.tables.seasonInfo.records) : null;
   for (const change of assignments) {
     const record = loaded.tables.seasonGame.records[change.row];
     if (!record || record.isEmpty || sf(record, FORCE_WIN_SCHEMA.game.forceWin) !== change.oldValue) {
       throw new Error(`Schedule record ${change.row} changed after Preview. Run Preview again.`);
     }
+    if (change.week === 0) {
+      const current = weekZeroGameState(record);
+      if (!isWeekZeroGame(record, season) || !current.eligible || current.resetWeekZero !== change.resetWeekZero) {
+        throw new Error(`Week 0 schedule record ${change.row} changed after Preview. Run Preview again.`);
+      }
+    }
   }
   let backupPath = null;
   if (assignments.length) {
-    backupPath = createBackup(loaded.savePath);
-    for (const change of assignments) {
-      loaded.tables.seasonGame.records[change.row][FORCE_WIN_SCHEMA.game.forceWin] = change.newValue;
+    if (saveFingerprint(loaded.savePath) !== plan.saveFingerprint) {
+      throw new Error("The save changed after Preview. Run Preview again before Apply.");
     }
-    await loaded.franchise.save();
+    backupPath = createBackup(loaded.savePath);
+    if (saveFingerprint(backupPath) !== plan.saveFingerprint) {
+      throw new Error("The save changed after Preview. Run Preview again before Apply.");
+    }
+    await writeScheduleCandidate(loaded, context.schemaPath, assignments, plan.saveFingerprint);
   }
   const reportPath = context.reports.createRaw({
     toolId: TOOL_ID,
@@ -264,12 +279,13 @@ async function applyPlan(context) {
     ...plan.result,
     summary: plan.result.summary.map(item => {
       if (item.label === 'Games affected' || item.label === 'Assignments to clear') return { ...item, value: assignments.length };
+      if (item.label === 'Week 0 games to reset') return { label: 'Week 0 games reset', value: assignments.filter(change => change.resetWeekZero).length };
       if (item.label === 'Games left untouched') return { ...item, value: Number(item.value) + excluded.size };
       if (item.label === 'Force wins: Medium / High / Extreme') return { ...item, value: ['medium', 'high', 'extreme'].map(level => plan.previewRows.filter(row => row.affected && !excluded.has(row.row) && row.mismatch === level).length).join(' / ') };
       return item;
     }),
     historySummary: [{ label: 'Games changed', value: assignments.length }, { label: 'Left unchanged by user', value: excluded.size }],
-    details: { ...plan.result.details, leaveUnchangedRows: [...excluded], changes: plan.previewRows.map(row => excluded.has(row.row) ? { ...row, affected: false, forcedWinner: 'Unchanged', proposedForceWin: row.existingForceWin, status: 'Left unchanged by user' } : row).slice(0, 1000) },
+    details: { ...plan.result.details, leaveUnchangedRows: [...excluded], changes: plan.previewRows.map(row => excluded.has(row.row) ? { ...row, affected: false, forcedWinner: 'Unchanged', resetWeekZero: false, proposedForceWin: row.existingForceWin, status: 'Left unchanged by user' } : row).slice(0, 1000) },
     status: assignments.length ? "completed" : "no-changes",
     mode: "apply",
     backupPath,
@@ -339,7 +355,9 @@ function clearPreview(options, tables, season) {
 
 async function preview(context) {
   const options = normalized(context.options);
-  const loaded = await load(context.savePath, context.schemaPath);
+  const savePath = validateSavePath(context.savePath);
+  const previewFingerprint = saveFingerprint(savePath);
+  const loaded = await load(savePath, context.schemaPath);
   const tables = loaded.tables;
   const season = seasonContext(tables.seasonInfo.records);
   let assignments;
@@ -354,10 +372,10 @@ async function preview(context) {
     reportPrefix = "force-win-clear-report";
   } else {
     if (options.scope === "week") {
-      if (!Number.isInteger(options.specificWeek) || options.specificWeek < 1 || options.specificWeek > 14) {
-        throw new Error("Specific week must be a whole number from 1 through 14.");
+      if (!Number.isInteger(options.specificWeek) || options.specificWeek < 0 || options.specificWeek > 14) {
+        throw new Error("Specific week must be a whole number from 0 through 14.");
       }
-      if (options.specificWeek <= season.currentWeek) {
+      if (!(options.specificWeek === 0 && isActiveWeekZero(season)) && options.specificWeek <= season.currentWeek) {
         throw new Error(`Week ${options.specificWeek} is current or completed. Choose a week after ${season.currentWeek}.`);
       }
     }
@@ -382,6 +400,8 @@ async function preview(context) {
       skippedTeamIds,
       skippedTeamNames,
       random: createRandom(options.seed),
+      // Keep the same seeded model decisions for Weeks 1–14 when Week 0 is included.
+      weekZeroRandom: createRandom(options.seed == null ? undefined : JSON.stringify(["Week 0", options.seed])),
       involvement: options.involvement,
       modelProfile: options.modelProfile,
       customModel: options.customModel,
@@ -393,7 +413,9 @@ async function preview(context) {
     assignments = coreResult.changes.map(change => ({
       row: change.index,
       oldValue: sf(change.record, FORCE_WIN_SCHEMA.game.forceWin),
-      newValue: change.assignment
+      newValue: change.assignment,
+      week: change.week,
+      resetWeekZero: change.resetWeekZero
     }));
     rows = coreResult.results.map(game => stableGame(game, sf(game.record, FORCE_WIN_SCHEMA.game.forceWin)));
     const scopeLabel = options.scope === "week" ? `specific week ${options.specificWeek}` :
@@ -429,6 +451,7 @@ async function preview(context) {
         { label: "Games analyzed", value: coreResult.summary.gamesFound },
         ...(options.userScheduleOnly ? [{ label: "CPU-only games ignored", value: coreResult.summary.cpuGamesIgnored }] : []),
         { label: "Games affected", value: assignments.length },
+        ...(assignments.some(change => change.resetWeekZero) ? [{ label: "Week 0 games to reset", value: assignments.filter(change => change.resetWeekZero).length }] : []),
         { label: "Games left untouched", value: coreResult.summary.gamesFound - assignments.length },
         { label: "Force wins: Medium / High / Extreme", value: `${coreResult.changes.filter(game => game.level?.label === "medium").length} / ${coreResult.changes.filter(game => game.level?.label === "high").length} / ${coreResult.changes.filter(game => game.level?.label === "extreme").length}` }
       ];
@@ -462,11 +485,14 @@ async function preview(context) {
   const applyReportText = Array.isArray(applyReport?.headings)
     ? `${applyReport.headings.join(",")}\r\n${applyReport.rows.map(row => row.join(",")).join("\r\n")}\r\n`
     : applyReport;
+  if (saveFingerprint(loaded.savePath) !== previewFingerprint) {
+    throw new Error("The save changed during Preview. Run Preview again.");
+  }
   const planId = storePlan({
     toolId: TOOL_ID,
     toolName: TOOL_NAME,
     savePath: loaded.savePath,
-    saveFingerprint: saveFingerprint(loaded.savePath),
+    saveFingerprint: previewFingerprint,
     assignments,
     previewRows: sortedRows,
     reportPrefix,

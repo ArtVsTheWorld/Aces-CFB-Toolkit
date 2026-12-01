@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { POSITION_GROUPS, positionGroup } from '../src/shared/positionGroups.js';
-import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeHelmetDistribution, normalizeFacemaskPools, rollCompatibleFacemask, facemaskFitsHelmet, isCageFacemask, isDisabledFacemask } from '../src/main/tools/equipment/core/helmets.js';
+import { HELMET_MODELS, DEFAULT_HELMET_WEIGHTS, normalizeHelmetDistribution, normalizeFacemaskPools, rollCompatibleFacemask, facemaskFitsHelmet, isCageFacemask, isBarlessAxiomMask } from '../src/main/tools/equipment/core/helmets.js';
 import { normalizeEquipmentOptions } from '../src/main/tools/equipment/runner.js';
 import { applyGlobalEquipmentFixes, rollRolledJerseyUndershirt } from '../src/main/tools/equipment/core/globalFixes.js';
 import { DEFAULT_VISOR_FREQUENCIES, DEFAULT_UNDERSHIRT_WEIGHTS, UNDERSHIRT_ASSETS, normalizeUndershirtWeights, normalizeVisorFrequencies } from '../src/main/tools/equipment/core/passSettings.js';
@@ -57,7 +57,7 @@ test('all masks stay in compatible pools, with the observed same-family masks in
     for (const mask of model.masks) for (const position of POSITION_GROUPS) {
       const pool=normalizeFacemaskPools({[model.id]:[mask]});
       const cage=isCageFacemask(mask);
-      const rolled=rollCompatibleFacemask(model.id,position,()=>cage?0:.8,pool);
+      const rolled=rollCompatibleFacemask(model.id,position,()=>cage||isBarlessAxiomMask(mask)?0:.8,pool);
       if(cage&&position!=='OL')assert.ok(facemaskFitsHelmet(rolled,model.id)&&!isCageFacemask(rolled));
       else assert.equal(rolled,mask);
       assert.ok(facemaskFitsHelmet(mask,model.id));
@@ -129,8 +129,16 @@ test("large CSV reports use bounded writes and preserve every quoted row", t => 
   const parsed=parseCsv(fs.readFileSync(file,"utf8")); assert.equal(parsed.length,31); rows.forEach((row,i)=>assert.deepEqual(parsed[i+1],row.map(String)));
   assert.deepEqual(fs.readdirSync(directory),["report.csv"]);
 });
-test("new live-sourced optional masks never enter default selections or implicit rolls", () => {
+test("live-sourced optional masks stay opt-in except for the rare barless Axiom masks", () => {
   const inventory=JSON.parse(fs.readFileSync(new URL("../src/main/tools/equipment/equipmentLiveFacemasks.json",import.meta.url),"utf8"));
   assert.equal(inventory.items.length,20);
-  for(const item of inventory.items) { const models=HELMET_MODELS.filter(model=>model.masks.includes(item.itemName)); assert.equal(models.length>0,!isDisabledFacemask(item.itemName)); for(const model of models) { assert.ok(!model.defaultMasks.includes(item.itemName)); for(let i=0;i<=100;i++) assert.notEqual(rollCompatibleFacemask(model.id,"WR",()=>i/100),item.itemName); } }
+  for(const item of inventory.items) {
+    const models=HELMET_MODELS.filter(model=>model.masks.includes(item.itemName));
+    assert.ok(models.length > 0);
+    if (isBarlessAxiomMask(item.itemName)) continue;
+    for(const model of models) {
+      assert.ok(!model.defaultMasks.includes(item.itemName));
+      for(let i=0;i<=100;i++) assert.notEqual(rollCompatibleFacemask(model.id,"WR",()=>i/100),item.itemName);
+    }
+  }
 });

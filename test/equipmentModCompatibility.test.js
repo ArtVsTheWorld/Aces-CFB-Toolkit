@@ -154,11 +154,12 @@ test("vanilla facepaint uses the exact original options, probabilities, and seed
 test("catalog mod pools combine without equipped donors and cannot be polluted by donor values", () => {
   const donors = [observedDonor("FaceMarks_RawNoseTape_DontBlink"), observedDonor("FaceMarks_RawEarringsCombo_NoseTape_dontblink"), observedDonor("FaceMarks_Unknown"), observedDonor("FaceMarks_NoseTape_c1")];
   const both = buildFacePaintPool(donors, { usingUnlockedMod: true, usingRawAccessoriesMod: true });
-  assert.deepEqual(both.options.slice(10), [...MOD_FACE_PAINT_ITEMS.unlocked, ...MOD_FACE_PAINT_ITEMS.raw]);
-  assert.equal(both.options.length, 70); assert.equal(new Set(both.options).size, 70);
+  const unlockedDefaults = MOD_FACE_PAINT_ITEMS.unlocked.filter(asset => !["FaceMarks_NoseTape_C7", "FaceMarks_NoseTape_C10"].includes(asset));
+  assert.deepEqual(both.options.slice(10), [...unlockedDefaults, ...MOD_FACE_PAINT_ITEMS.raw]);
+  assert.equal(both.options.length, 68); assert.equal(new Set(both.options).size, 68);
   assert.equal(both.diagnostics.unlocked.available, 13); assert.equal(both.diagnostics.raw.available, 47);
   assert.deepEqual(buildFacePaintPool([], { usingUnlockedMod: true, usingRawAccessoriesMod: true }), both);
-  assert.equal(buildFacePaintPool([], { usingUnlockedMod: true }).options.length, 23);
+  assert.equal(buildFacePaintPool([], { usingUnlockedMod: true }).options.length, 21);
   assert.deepEqual(buildFacePaintPool([], { usingRawAccessoriesMod: true }).options.slice(10), MOD_FACE_PAINT_ITEMS.raw);
   for (const donor of donors) { const asset=donor.visuals.loadouts[0].loadoutElements[0].itemAssetName; if (!offline.rawFacepaintItems.includes(asset)) assert.ok(!both.options.includes(asset)); }
 });
@@ -167,7 +168,9 @@ test("every catalog ItemName matches the mod resource inventory, and save sample
   assert.equal(inventory.mods.unlocked.facepaintResourceKeys.length, 13); assert.equal(inventory.mods.raw.facepaintResourceKeys.length, 17);
   for (const [id, mod] of Object.entries(inventory.mods)) {
     assert.deepEqual(mod.facepaintItemNames.map(asset => asset.toLowerCase()).sort(), [...mod.facepaintResourceKeys].sort());
-    const result = buildFacePaintPool([], { usingUnlockedMod: id === "unlocked", usingRawAccessoriesMod: id === "raw" });
+    const result = buildFacePaintPool([], { usingUnlockedMod: id === "unlocked", usingRawAccessoriesMod: id === "raw",
+      modPools: { [id]: { facepaint: { items: MOD_FACE_PAINT_ITEMS[id] } } }
+    });
     for (const asset of mod.facepaintItemNames) assert.ok(result.options.includes(asset));
     for (const key of mod.excludedResourceKeys) if(!offline.rawFacepaintItems.some(asset=>asset.toLowerCase()===key)) assert.ok(!result.options.some(asset => asset.toLowerCase() === key));
   }

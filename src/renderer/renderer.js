@@ -1,15 +1,37 @@
-const state = { bootstrap: null, page: "home", activeSave: null, saveLoading: false, homeContext: null, homeContextError: null, artwork: {}, artworkUrls: new Set(), selectedArtworkTeam: null, selectedHomeTeam: null, history: [], savedReview: null, seasonLines: null, seasonLinesSave: null, seasonLinesError: null, toolSettings: new Map(), prepared: new Map(), commentaryReview: null, jerseyMode: "standard", jerseyPreviews: new Map(), jerseyView: "cards", equipmentPreviews: new Map(), equipmentView: "cards", equipmentWizard: new Map(), genericPreviews: new Map(), genericResultViews: new Map(), forceWinPreviews: new Map(), dealbreakerPreviews: new Map() };
+const state = { bootstrap: null, page: "tools", activeSave: null, saveLoading: false, homeContext: null, homeContextError: null, artwork: {}, artworkUrls: new Set(), selectedArtworkTeam: null, selectedHomeTeam: null, history: [], savedReview: null, seasonLines: null, seasonLinesSave: null, seasonLinesError: null, toolSettings: new Map(), prepared: new Map(), commentaryReview: null, jerseyMode: "standard", jerseyPreviews: new Map(), jerseyView: "cards", equipmentPreviews: new Map(), equipmentView: "cards", equipmentWizard: new Map(), genericPreviews: new Map(), genericResultViews: new Map(), forceWinPreviews: new Map(), dealbreakerPreviews: new Map() };
 const content = document.querySelector("#content");
 let toolSettingsRestoreDepth = 0;
 const escapeHtml = value => String(value ?? "").replace(/[&<>'"]/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" })[char]);
 const formatDate = value => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const saveSpecificSetting = id => /(?:team|included|excluded|skipped|donor)|(?:boost|commentary|db-protected|nil|dna)-players|^jersey-custom-json$/i.test(id);
-function captureToolSettings() { if(toolSettingsRestoreDepth)return; const tool=state.bootstrap?.registry?.tools?.find(item=>item.id===state.page); if(!tool||(tool.id==="commentary-id"&&state.commentaryReview))return; const values={}; content.querySelectorAll("input[id],select[id],textarea[id]").forEach(control=>{if(control.dataset.presetControl !== undefined || control.id.startsWith("preset-") || control.type==="file"||control.id.includes("result-filter")||control.id==="review-filter"||control.dataset.previewFacet)return;values[control.id]=control.multiple?[...control.selectedOptions].map(o=>o.value):control.type==="checkbox"||control.type==="radio"?control.checked:control.value;}); if(Object.keys(values).length)state.toolSettings.set(tool.id,values); }
+function captureToolSettings({ persist = false } = {}) {
+  if (toolSettingsRestoreDepth || state.saveLoading) return;
+  const tool = state.bootstrap?.registry?.tools?.find(item => item.id === state.page);
+  if (!tool || tool.id === 'commentary-id' && state.commentaryReview) return;
+  const values = { ...state.toolSettings.get(tool.id) }, labels = {};
+  let count = 0;
+  for (const control of content.querySelectorAll("input[id],select[id],textarea[id]")) {
+    if (!isSettingControl(control) || isSourceOnlyControl(tool.id, control.id)
+      || scopedSettingsProblems.get(tool.id)?.has(control.id)) continue;
+    const { id, type } = control;
+    values[id] = control.multiple ? [...control.selectedOptions].map(option => option.value)
+      : type === 'checkbox' || type === 'radio' ? control.checked : control.value;
+    if (isScopedLastUsedSetting(id) && control.options) {
+      labels[id] = [...control.selectedOptions].filter(option => option.value).map(option => option.dataset.preferenceIdentity ?? option.textContent.trim());
+    }
+    count++;
+  }
+  if (!count) return;
+  state.toolSettings.set(tool.id, values);
+  if (persist && validSettingsSnapshot()) persistToolLastUsed(tool.id, values, labels);
+}
 function restoreToolSettings() {
-  const tool = state.bootstrap?.registry?.tools?.find(item => item.id === state.page), values = tool && state.toolSettings.get(tool.id);
-  if (!values) return;
+  const tool = state.bootstrap?.registry?.tools?.find(item => item.id === state.page);
+  if (!tool) return;
+  const values = state.toolSettings.get(tool.id) ?? {};
   toolSettingsRestoreDepth++;
   try {
+  syncInstalledSourceControls(tool.id);
   migrateOriginalEaProtectionSettings(values);
   migrateRemovalSettings(values);
   if(typeof migrateEquipmentPoolSettings==='function')migrateEquipmentPoolSettings(values);
@@ -22,11 +44,14 @@ function restoreToolSettings() {
     delete values[id];
   }
   const valueOf = control => control.multiple ? [...control.selectedOptions].map(option => option.value) : ["checkbox","radio"].includes(control.type) ? control.checked : control.value;
-  for (const [id, value] of Object.entries(values)) {
+  for (const [id, saved] of Object.entries(values)) {
     const control = document.getElementById(id);
-    if (!control || control.dataset.sessionRestored === "true") continue;
+    if (!control || control.dataset.sessionRestored === "true" || isSourceOnlyControl(tool.id, id)) continue;
+    const selection = restoreVerifiedToolSelection(tool.id, control, saved);
+    if (selection.pending) continue;
+    const { value } = selection;
     const before = JSON.stringify(valueOf(control));
-    if (control.multiple) { const wanted = new Set(value); [...control.options].forEach(option => option.selected = wanted.has(option.value)); }
+    if (control.multiple) { const wanted = new Set(Array.isArray(value) ? value : []); [...control.options].forEach(option => option.selected = wanted.has(option.value)); }
     else if (["checkbox","radio"].includes(control.type)) control.checked = Boolean(value);
     else control.value = value;
     control.dataset.sessionRestored = "true";
@@ -34,16 +59,69 @@ function restoreToolSettings() {
     // restoration is not a user edit and must not cancel an in-flight tool.
     if (before !== JSON.stringify(valueOf(control))) control.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  syncInstalledSourceControls(tool.id);
   } finally { toolSettingsRestoreDepth--; }
 }
-function toolCommandActions() { return content.querySelector('.tool-command-bar.actions') ?? [...content.querySelectorAll('.actions')].find(node=>!node.closest('.configuration-entry,.configuration-source,.configuration-draft,.standard-preview-workspace,.config-presets,dialog')); }
-function addResetDefaults() { const tool=state.bootstrap?.registry?.tools?.find(item=>item.id===state.page); if(!tool||tool.id === "commentary-id" && state.commentaryReview||document.querySelector("#reset-tool-defaults"))return; const actions=toolCommandActions();if(!actions)return;const button=document.createElement("button");button.className="button secondary";button.id="reset-tool-defaults";button.textContent="Reset to Defaults";button.addEventListener("click",()=>{state.toolSettings.delete(tool.id);if(tool.id==="equipment-mapper")resetMapperSession();if(tool.id==="jersey-renumber")state.jerseyMode="standard";if(tool.id==="commentary-id")state.commentaryReview=null;state.equipmentWizard.delete(tool.id);state.jerseyPreviews.clear();state.equipmentPreviews.clear();state.genericPreviews.clear();state.forceWinPreviews.clear();state.dealbreakerPreviews.clear();state.prepared.delete(`${tool.id}|${state.activeSave?.path}`);render();});actions.prepend(button); }
+function toolCommandActions() { return state.page==='equipment-reset' ? null : content.querySelector('.tool-command-bar.actions') ?? [...content.querySelectorAll('.actions')].find(node=>!node.closest('.configuration-entry,.configuration-source,.configuration-draft,.standard-preview-workspace,.config-presets,dialog')); }
+function addResetDefaults() {
+  const tool = state.bootstrap?.registry?.tools?.find(item => item.id === state.page);
+  if (!tool || tool.id === 'commentary-id' && state.commentaryReview || document.querySelector('#reset-tool-defaults')) return;
+  const actions = toolCommandActions();
+  if (!actions) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button secondary';
+  button.id = 'reset-tool-defaults';
+  button.textContent = 'Reset to Defaults';
+  button.addEventListener('click', async () => {
+    const active = state.activeSave;
+    button.disabled = true;
+    try {
+      await window.cfbToolkit.resetToolLastUsed(tool.id);
+      lastUsedSignatures.delete(tool.id);
+      delete state.bootstrap.settings.toolLastUsed?.[tool.id];
+      (state.bootstrap.settings.retiredToolDefaults ??= {})[tool.id] = true;
+      state.toolSettings.delete(tool.id);
+      scopedLastUseSelections.delete(tool.id);
+      scopedSettingsProblems.delete(tool.id);
+      state.equipmentWizard.delete(tool.id);
+      for (const cache of [state.equipmentPreviews, state.genericPreviews, state.forceWinPreviews, state.dealbreakerPreviews]) cache.delete(tool.id);
+      if (tool.id === 'jersey-renumber') { state.jerseyMode = 'standard'; state.jerseyPreviews.clear(); }
+      if (state.page !== tool.id || state.activeSave !== active) return;
+      if (tool.id === 'equipment-mapper') resetMapperSession();
+      state.prepared.delete(tool.id + '|' + active?.path);
+      render();
+      toast('Toolkit defaults restored for this tool.');
+    } catch (error) {
+      button.disabled = false;
+      toast(readableError(error).message);
+    }
+  });
+  actions.prepend(button);
+}
 function multiSelectEmptyMeaning(id){if(/included|positions|classes|bodies|mapper-rule-teams|nil-teams|nil-players|dna-teams|dna-players|nil-redshirts|^(?:commentary|boost)-(?:players|redshirt)$/.test(id))return"All";if(/excluded|skipped/.test(id))return"None";return"None";}
 function updateMultiSelectCount(control){const label=document.querySelector(`[data-multi-label-for="${control.id}"]`);if(!label)return;const tattooPool=(control.dataset?.configOriginal??control.id)==="unlocked-tattoo-pool", visible=options=>tattooPool?[...options].filter(option=>isActivePatcherTattooChoice(option.value)).length:options.length;const count=visible(control.selectedOptions),total=visible(control.options),base=label.dataset.baseLabel,empty=label.dataset.emptyMeaning;const text=count===total&&total>0?`${base} (All selected)`:count===0?`${base} (0 selected — ${empty})`:`${base} (${count} selected)`;if(label.textContent!==text)label.textContent=text;}
 function refreshMultiSelectCounts(){content.querySelectorAll("select[multiple]").forEach(updateMultiSelectCount);}
-let restoreTimer; new MutationObserver(()=>{clearTimeout(restoreTimer);restoreTimer=setTimeout(()=>{restoreToolSettings();addResetDefaults();refreshMultiSelectCounts();addPresetControls();if(state.page==='roster-generator'&&typeof syncRosterGeneratorAccess==='function')syncRosterGeneratorAccess();},0);}).observe(content,{childList:true,subtree:true});
-content.addEventListener("change",event=>{if(event.target.matches("select[multiple]"))updateMultiSelectCount(event.target);;if(event.target.id && !event.target.closest(".config-presets") && !event.target.dataset.previewFacet){event.target.dataset.sessionRestored="true";captureToolSettings();}});
-content.addEventListener("click",event=>{if(event.target.closest("#preview,#apply,#jersey-preview,#jersey-apply,#equipment-preview,#equipment-apply,#force-preview,#force-apply,#db-preview,#db-apply,#analyze-commentary,#commentary-preview,#commentary-apply"))captureToolSettings();},true);
+let restoreTimer; new MutationObserver(()=>{clearTimeout(restoreTimer);restoreTimer=setTimeout(()=>{restoreToolSettings();addResetDefaults();refreshMultiSelectCounts();addPresetControls();refreshToolPreferencesNotice();if(state.page==='roster-generator'&&typeof syncRosterGeneratorAccess==='function')syncRosterGeneratorAccess();},0);}).observe(content,{childList:true,subtree:true});
+content.addEventListener('change', event => {
+  const control = event.target;
+  if (control.matches('select[multiple]')) updateMultiSelectCount(control);
+  if (toolSettingsRestoreDepth || !isSettingControl(control) || isSourceOnlyControl(state.page, control.id)) return;
+  control.dataset.sessionRestored = 'true';
+  reportPreferenceControlEdit(control);
+  captureToolSettings({ persist: true });
+});
+content.addEventListener('click', event => {
+  if (!event.target.closest(settingsPreviewActions)) return;
+  if (preferenceNoticeMessages().length) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    refreshToolPreferencesNotice();
+    content.querySelector('[data-tool-preferences-notice]')?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  captureToolSettings({ persist: true });
+}, true);
 
 const localizedPosition = value => ({ LE: "LEDG", RE: "REDG", MLB: "MIKE", ROLB: "WILL", LOLB: "SAM" }[value] ?? value);
 const POSITION_ORDER = ToolkitSelectionOrder.positionOrder;
@@ -61,7 +139,7 @@ function toast(message) { const node = document.querySelector("#toast"); node.te
 function readableError(error) { return { message: String(error?.message || "Ace's CFB Toolkit could not complete that action.").replace(/^Error invoking remote method '[^']+': Error: /, ""), details: error?.stack || String(error) }; }
 function showError(error, target = content) { target.querySelectorAll?.(".tool-progress,.status:has(.spinner),.card.section:has(.empty .spinner)").forEach(node => node.remove()); (target.querySelector?.("[data-run-attention]") ?? target).insertAdjacentHTML("beforeend", `<div class="notice warning section run-error"><strong>${escapeHtml(error.message)}</strong><details><summary>Show Details</summary><pre>${escapeHtml(error.details)}</pre></details></div>`); }
 
-function updateActiveSave() { const wrapper = document.querySelector("#active-save"); const label = document.querySelector("#active-save-label"), schema = document.querySelector("#active-save-schema"); wrapper.className = `active-save ${state.activeSave?.exists && state.activeSave?.schema?.supported ? "valid" : state.activeSave ? "invalid" : ""}`; label.textContent = state.activeSave ? `${state.activeSave.name}${state.activeSave.exists ? "" : " — missing"}` : "No save selected"; label.title = state.activeSave?.path || ""; schema.textContent = state.activeSave?.schema ? `SAVE ${state.activeSave.schema.version} · ${state.activeSave.schema.supported ? "SUPPORTED" : "UNSUPPORTED"}` : "SELECT A SAVE TO BEGIN"; }
+function updateActiveSave() { const wrapper = document.querySelector("#active-save"); const label = document.querySelector("#active-save-label"), schema = document.querySelector("#active-save-schema"); wrapper.className = `active-save ${state.activeSave?.exists && state.activeSave?.schema?.supported ? "valid" : state.activeSave ? "invalid" : ""}`; label.textContent = state.activeSave ? `${state.activeSave.name}${state.activeSave.exists ? "" : " — missing"}` : "No save selected"; label.title = state.activeSave?.path || ""; schema.textContent = state.activeSave?.schema ? `Save ${state.activeSave.schema.version} · ${state.activeSave.schema.supported ? "Supported" : "Unsupported"}` : "Select a save to begin"; document.querySelector("#change-save").textContent = state.activeSave ? "Change Save" : "Select Save"; ToolkitWorkspace.updateContext(state.activeSave); }
 function updateDynastySeasonContext(prepared) { const schema = document.querySelector("#active-save-schema"); if (!schema || !Number.isFinite(Number(prepared?.season)) || !Number.isFinite(Number(prepared?.currentWeek))) return; const controlled = prepared.userControlledTeams?.length === 1 ? ` · ${prepared.userControlledTeams[0].name ?? prepared.userControlledTeams[0]}` : prepared.userControlledTeams?.length > 1 ? ` · ${prepared.userControlledTeams.length} USER TEAMS` : ""; schema.textContent = `SEASON ${prepared.season} · WEEK ${prepared.currentWeek}${controlled}`; }
 function discardReviewAllowed() { return !state.commentaryReview?.dirty || window.confirm("You have Commentary ID review decisions that have not been applied. Discard them?"); }
 let savePickerOpen=false;
@@ -72,24 +150,45 @@ async function chooseActiveSave() {
   if(!candidate)return;
   captureToolSettings();state.saveLoading=true;
   try {
-    historyOpenRequest++;releaseSavedReviewArtwork();if(state.page==='saved-review')state.page='home';
-    state.commentaryReview=null;state.seasonLinesRequest=(state.seasonLinesRequest??0)+1;state.homeLinesLoading=false;state.seasonLines=null;state.seasonLinesSave=null;state.seasonLinesError=null;
+    historyOpenRequest++;releaseSavedReviewArtwork();if(state.page==='saved-review')state.page='tools';
+    state.commentaryReview=null;resetSeasonLinesState();
     state.jerseyPreviews.clear();state.equipmentPreviews.clear();state.equipmentWizard.clear();state.genericPreviews.clear();state.forceWinPreviews.clear();state.dealbreakerPreviews.clear();state.prepared.clear();
     render();
     state.activeSave=await window.cfbToolkit.setActiveSave(candidate);
-    for(const [toolId,values]of state.toolSettings)state.toolSettings.set(toolId,Object.fromEntries(Object.entries(values).filter(([id])=>id!=="mapper-rules"&&!saveSpecificSetting(id))));
+    saveSettingsNeedRefresh = null;
+    for (const [toolId, values] of state.toolSettings) state.toolSettings.set(toolId, Object.fromEntries(Object.entries(values).filter(([id]) => !isScopedLastUsedSetting(id))));
+    seedToolLastUsed();
     updateActiveSave();await Promise.all([refreshHistory(),refreshHomeContext()]);
     state.saveLoading=false;render();if(state.page==='season-lines')loadSeasonLines();toast('Active save updated');
   }catch(error){state.saveLoading=false;render();showError(readableError(error));}
 }
 function saveLoadingPage(){return `<section class="card section" data-save-loading><h1>Loading Save</h1><p class="muted">Reading your dynasty, teams, and season.</p>${toolLoading('Opening selected save…')}</section>`;}
-function navTool(toolId, extraClass = "") { const tool = state.bootstrap.registry.tools.find(item => item.id === toolId); if (!tool || tool.hidden) return ""; return `<button class="nav-link ${extraClass}" data-page="${tool.id}"><span class="nav-icon">${toolIcon(tool.icon)}</span><span class="nav-label">${escapeHtml(tool.shortName)}</span></button>`; }
 function buildNavigation() {
-  const nav = document.querySelector("#tool-navigation");
-  nav.innerHTML = `<div class="nav-group"><div class="category">Player &amp; Roster Tools</div>${navTool("jersey-renumber")}${navTool("commentary-id")}${navTool("player-dna")}<div class="nav-link nav-parent"><span class="nav-icon">${toolIcon("cleats")}</span><span class="nav-label">Equipment</span></div>${navTool("equipment-quickstart", "nav-child")}${navTool("freshman-equipment", "nav-child")}${navTool("equipment-patcher", "nav-child")}${navTool("equipment-mapper", "nav-child")}</div><div class="nav-group"><div class="category">Team Management</div>${navTool("roster-generator")}${navTool("team-boost")}${navTool("long-snap")}${navTool("nil-toggle")}</div><div class="nav-group"><div class="category">Dynasty Management</div>${navTool("dealbreaker-fixer")}${navTool("automatic-force-win")}</div>`;
+  ToolkitWorkspace.renderDirectory(state.bootstrap.registry.tools);
+  ToolkitTutorial.bind(navigate, () => !state.saveLoading && state.page);
   document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.page)));
 }
-function navigate(page) { if(state.saveLoading)return; captureToolSettings(); if (page !== "commentary-id" && state.page === "commentary-id" && !discardReviewAllowed()) return; if (page !== "commentary-id") state.commentaryReview = null;historyOpenRequest++;if(state.page==="saved-review"&&page!=="saved-review")releaseSavedReviewArtwork(); if(state.page === "history" || page === "history")historyFilters.page=0; state.page = page; document.querySelectorAll("[data-page]").forEach(node => node.classList.toggle("active", node.dataset.page === page)); render(); }
+function navigate(page) {
+  if (page === "long-snap" || state.saveLoading) return;
+  if (page === "help") {
+    ToolkitTutorial.open({ navigate, getPage: () => state.page });
+    return;
+  }
+  if (page === "reports") page = "history";
+  if (page === "home") page = "tools";
+  if (gateEquipmentNavigation(page)) return;
+  captureToolSettings();
+  if (page !== "commentary-id" && state.page === "commentary-id" && !discardReviewAllowed()) return;
+  if (page !== "commentary-id") state.commentaryReview = null;
+  historyOpenRequest++;
+  if (state.page === "saved-review" && page !== "saved-review") releaseSavedReviewArtwork();
+  if (state.page === "history" || page === "history") historyFilters.page = 0;
+  ToolkitWorkspace.noteNavigation(state.page, page);
+  state.page = page;
+  document.querySelectorAll("[data-page]").forEach(node => node.classList.toggle("active", node.dataset.page === page));
+  render();
+  if (page === "tools") ToolkitWorkspace.confirmEquipmentCategory();
+}
 async function refreshHistory() { state.history = await window.cfbToolkit.listHistory(); }
 function artworkObjectUrl(dataUrl,urls=state.artworkUrls) {
   const binary = atob(String(dataUrl).split(",")[1] ?? "");
@@ -100,15 +199,25 @@ function artworkObjectUrl(dataUrl,urls=state.artworkUrls) {
 }
 function releaseArtworkUrls() { for (const url of state.artworkUrls) URL.revokeObjectURL(url); state.artworkUrls.clear(); }
 function loadedArtwork(artwork,urls=state.artworkUrls) { return Object.fromEntries(Object.entries(artwork ?? {}).map(([team, entry]) => [team, Object.fromEntries(Object.entries(entry).map(([kind, image]) => [kind, artworkObjectUrl(image,urls)]))])); }
+function updateToolsArtwork() {
+  const directory = document.getElementById('tool-directory');
+  const team = state.homeContext?.controlledTeams?.[0]?.name ??
+    (state.homeContext?.teams?.length === 1 ? state.homeContext.teams[0].name : null);
+  const header = state.artwork[team?.trim().toLowerCase()]?.header ?? (team ? teamHeaderUrl(team) : teamHeaderFallback);
+  const visible = Boolean(state.activeSave?.exists && state.activeSave?.schema?.supported && state.homeContext);
+  directory.toggleAttribute('data-team-artwork',visible);
+  if (visible) directory.style.setProperty('--directory-team-artwork',`url(${JSON.stringify(header)})`);
+  else directory.style.removeProperty('--directory-team-artwork');
+}
 let homeContextRequest=0;
 async function refreshHomeContext({when=()=>true}={}) {
   const request=++homeContextRequest;
-  if (!state.activeSave?.exists || !state.activeSave?.schema?.supported) {releaseArtworkUrls();state.homeContext=null;state.homeContextError=null;state.artwork={};return;}
+  if (!state.activeSave?.exists || !state.activeSave?.schema?.supported) {releaseArtworkUrls();state.homeContext=null;state.homeContextError=null;state.artwork={};updateToolsArtwork();return;}
   const active=state.activeSave;
-  const savePath = state.activeSave.path;
+  const current=()=>state.activeSave===active&&request===homeContextRequest&&when();
   try {
     const context = await window.cfbToolkit.homeContext();
-    if (state.activeSave!==active||state.activeSave?.path !== savePath||request!==homeContextRequest||!when()) return;
+    if (!current()) return;
     releaseArtworkUrls();state.homeContextError=null;
     state.homeContext = context;
     state.activeSave.dynastyId=context?.dynastyId??null;
@@ -116,18 +225,23 @@ async function refreshHomeContext({when=()=>true}={}) {
     const preferred = context?.controlledTeams?.[0]?.name ?? context?.teams?.[0]?.name;
     if (!context?.teams?.some(team => team.name === state.selectedArtworkTeam)) state.selectedArtworkTeam = preferred ?? null;
     if (!context?.controlledTeams?.some(team => team.name === state.selectedHomeTeam)) state.selectedHomeTeam = context?.controlledTeams?.[0]?.name ?? null;
-  } catch (error) { if (state.activeSave?.path === savePath&&request===homeContextRequest) state.homeContextError = readableError(error).message; }
+  } catch (error) {
+    if (!current()) return;
+    releaseArtworkUrls();
+    state.homeContext=null;
+    state.artwork={};
+    state.homeContextError=readableError(error).message;
+  }
+  if (current()) updateToolsArtwork();
 }
 
 const currentContext = () => state.activeSave ? `<strong>${escapeHtml(state.activeSave.name)}</strong><br><span class="muted">${escapeHtml(state.activeSave.path)}</span>` : `<span class="muted">Select a Dynasty or Road To Glory save to share it across compatible tools.</span>`;
-function activityRows(entries) { return entries.map(entry => `<button class="activity" data-history-id="${escapeHtml(entry.id)}"><div><strong>${escapeHtml(entry.toolName)}</strong><span>${escapeHtml(entry.mode === "apply" ? "Apply" : "Preview")} · ${escapeHtml(entry.status)}</span></div><div class="activity-summary">${escapeHtml(entry.summary?.map(item => `${displayRatingSummary(item)} ${item.label.toLowerCase()}`).join(" · ") || "Completed")}</div><time>${formatDate(entry.timestamp)}</time></button>`).join(""); }
 const HOME_WORKFLOW = [
   { id: "commentary-id", description: "Match roster names to spoken commentary." },
   { id: "jersey-renumber", description: "Assign realistic jersey numbers." },
   { id: "freshman-equipment", description: "Build fresh equipment looks." },
   { id: "equipment-patcher", description: "Clean up equipment details." }
 ];
-function homeHistoryScope(){return ToolkitDynastyIdentity.validDynastyId(state.activeSave?.dynastyId)?'dynasty':'save';}
 function homeHistory(){return ToolkitDynastyIdentity.historyForSave(state.history,state.activeSave);}
 function lastToolRun(toolId) { return homeHistory().find(entry => entry.toolId === toolId) ?? null; }
 function homeRunStatus(entry) {
@@ -138,85 +252,176 @@ function homeRunStatus(entry) {
 function homeHero() {
   const save = state.activeSave, controlled = state.homeContext?.controlledTeams ?? [], team = controlled.find(item => item.name === state.selectedHomeTeam) ?? controlled[0] ?? null;
   const season = state.homeContext?.season, header = team ? state.artwork[team.name.trim().toLowerCase()]?.header || teamHeaderUrl(team.name) : save ? teamHeaderFallback : null;
-  const title = !save ? "Dynasty Operations Center" : team ? team.name : save.name;
-  const subtitle = team?.nickname ?? (save ? "Active Dynasty" : "Select a save to start your next run.");
+  const isRoster=state.homeContext?.fileKind==="roster";
+  const title = !save ? "Select a Game Save" : team ? team.name : save.name;
+  const subtitle = team?.nickname ?? (save ? "Active Save" : "Choose a save to load its teams and open compatible tools.");
   const logos = team ? `<img data-team-logo src="${forceLogoUrl(team.name)}" alt="${escapeHtml(team.name)} logo">` : `<span class="app-accent-icon" aria-hidden="true"></span>`;
   const seasonLabel = season?.season != null ? `<span>Season ${escapeHtml(season.season)}</span>` : "";
   const weekLabel = season?.week != null ? `<span>${escapeHtml(season.weekType === "PreSeason" ? "Preseason" : `Week ${season.week}`)}</span>` : "";
   const support = save?.schema ? `<span class="${save.schema.supported ? "supported" : "unsupported"}">${escapeHtml(save.schema.version)} · ${save.schema.supported ? "Supported" : "Unsupported"}</span>` : "";
-  return `<section class="home-hero">${header ? `<img class="home-hero-background" data-team-header src="${header}" alt="">` : ""}<div class="home-hero-logo">${logos}</div><div class="home-hero-copy"><span class="home-kicker">${save ? "ACTIVE DYNASTY" : "ACE'S CFB TOOLKIT"}</span><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p><div class="home-hero-meta">${seasonLabel}${weekLabel}${support}${controlled.length > 1 ? `<span>${controlled.length} controlled teams</span>` : ""}</div>${save ? `<small title="${escapeHtml(save.path)}">Save: ${escapeHtml(save.name)}</small>` : ""}</div><div class="home-hero-action">${!save ? `<button class="button" id="select-save">Select Save</button>` : team ? `<button class="button" data-home-page="settings" data-artwork-team="${escapeHtml(team.name)}">Customize Team Art</button>` : ""}${controlled.length > 1 ? `<label class="home-team-choice" for="home-team-select">Viewing Team<select id="home-team-select">${controlled.map(item => `<option value="${escapeHtml(item.name)}" ${item.name === team.name ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select></label>` : ""}</div></section>`;
+  return `<section class="home-hero">${header ? `<img class="home-hero-background" data-team-header src="${header}" alt="">` : ""}<div class="home-hero-logo">${logos}</div><div class="home-hero-copy"><span class="home-kicker">${save ? isRoster?"PLAY NOW ROSTER":"ACTIVE SAVE" : "ACE'S CFB TOOLKIT"}</span><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p><div class="home-hero-meta">${seasonLabel}${weekLabel}${support}${controlled.length > 1 ? `<span>${controlled.length} controlled teams</span>` : ""}</div>${save ? `<small title="${escapeHtml(save.path)}">Save: ${escapeHtml(save.name)}</small>` : ""}</div><div class="home-hero-action">${!save ? `<button class="button" id="select-save">Select Save</button>` : `<button class="button" data-home-page="tools">Open Tools</button>${team ? `<button class="button secondary" data-home-page="settings" data-artwork-team="${escapeHtml(team.name)}">Team Artwork</button>` : ""}`}${controlled.length > 1 ? `<label class="home-team-choice" for="home-team-select">Viewing Team<select id="home-team-select">${controlled.map(item => `<option value="${escapeHtml(item.name)}" ${item.name === team.name ? "selected" : ""}>${escapeHtml(item.name)}</option>`).join("")}</select></label>` : ""}</div></section>`;
 }
 function homeWorkflow() {
   const tools = new Map(state.bootstrap.registry.tools.map(tool => [tool.id, tool]));
   return `<section class="home-section home-workflow"><div class="home-section-heading"><div><span class="home-section-icon">⚑</span><h2>Recommended Preseason Workflow</h2><p>A helpful order for annual roster and equipment work. Use only the tools you need.</p></div></div><div class="home-workflow-steps">${HOME_WORKFLOW.map((step, index) => { const tool = tools.get(step.id), run = lastToolRun(step.id), status = homeRunStatus(run); return `<button class="home-workflow-step" data-open-tool="${escapeHtml(step.id)}"><span class="home-step-number">${index + 1}</span><span class="home-step-icon">${toolIcon(tool.icon)}</span><strong>${escapeHtml(tool.shortName)}</strong><small>${escapeHtml(step.description)}</small><span class="home-workflow-status ${status.tone}">${run ? "Last recorded: " : ""}${escapeHtml(status.label)}${run ? ` · ${escapeHtml(formatDate(run.timestamp))}` : ""}</span></button>`; }).join("")}</div><p class="home-workflow-note">Equipment Randomizer goes before Equipment Patcher so cleanup can follow the new gear. Team Boost is best after training results; Smart Force Win is best in Week 0. Run labels come from History for this dynasty and do not reset with a new season.</p></section>`;
 }
-function homeQuickTools() {
-  const ids = ["jersey-renumber", "commentary-id", "freshman-equipment", "equipment-patcher"], tools = new Map(state.bootstrap.registry.tools.map(tool => [tool.id, tool]));
-  return `<section class="home-section home-quick-tools"><div class="home-section-heading"><div><span class="home-section-icon">↗</span><h2>Quick Tools</h2><p>Jump straight into the tools you use most often.</p></div><button class="home-text-link" data-home-page="help">When to Use Each Tool →</button></div><div class="home-quick-grid">${ids.map(id => { const tool = tools.get(id), run = lastToolRun(id); return `<button class="home-quick-card" data-open-tool="${escapeHtml(id)}"><span class="home-quick-icon">${toolIcon(tool.icon)}</span><strong>${escapeHtml(tool.shortName)}</strong><span>${escapeHtml(HOME_WORKFLOW.find(step => step.id === id).description)}</span><small>${run ? `Last recorded: ${escapeHtml(homeRunStatus(run).label.toLowerCase())} ${escapeHtml(formatDate(run.timestamp))}` : state.activeSave ? `No recorded run in this ${homeHistoryScope()}` : "Select a save to get started"}</small><b>Open tool →</b></button>`; }).join("")}</div></section>`;
-}
-function homeRecentActivity() {
-  const entries = state.activeSave ? homeHistory().slice(0, 5) : state.history.slice(0, 5);
-  const rows = entries.map(entry => { const summary = entry.summary?.map(item => `${displayRatingSummary(item)} ${item.label.toLowerCase()}`).join(" · ") || "No change count recorded"; const status = homeRunStatus(entry); return `<button class="home-activity-row" data-history-id="${escapeHtml(entry.id)}"><span class="home-activity-mark ${status.tone}">${entry.mode === "apply" ? "✓" : "◉"}</span><span class="home-activity-main"><strong>${escapeHtml(entry.toolName)}</strong><small>${escapeHtml(status.label)} · ${escapeHtml(summary)}</small></span><time>${escapeHtml(formatDate(entry.timestamp))}</time></button>`; }).join("");
-  return `<section class="home-section home-activity"><div class="home-section-heading"><div><span class="home-section-icon">◷</span><h2>Recent Activity</h2><p>${state.activeSave ? `Recorded runs for this ${homeHistoryScope()}.` : "Your latest recorded runs."}</p></div><button class="home-text-link" data-home-page="history">Full History →</button></div>${rows || `<div class="home-empty-activity">No recorded Preview or Apply runs${state.activeSave ? ` for this ${homeHistoryScope()}` : ""} yet.</div>`}</section>`;
-}
 function homeIsPreseason(){return Boolean(state.activeSave?.exists&&state.homeContext?.season?.weekType==='PreSeason');}
 function homePage() {
   const preseason=homeIsPreseason();
-  return `<div class="home-dashboard">${homeHero()}<div class="home-dashboard-body">${state.homeContextError?`<div class="notice warning">Team and season details could not be read from this save: ${escapeHtml(state.homeContextError)}</div>`:''}${preseason?homeWorkflow():''}<div class="home-bottom-grid">${homeQuickTools()}${homeRecentActivity()}</div>${preseason?'':homeMatchupLines()}</div></div>`;
+  return `<div class="home-dashboard">${homeHero()}<div class="home-dashboard-body">${state.homeContextError?`<div class="notice warning">${escapeHtml(state.homeContextError)}</div>`:''}${preseason?`<details class="card"><summary>Recommended Preseason Tool Order</summary>${homeWorkflow()}</details>`:homeMatchupLines()}</div></div>`;
 }
 
-function toolHeader(tool) { const category = state.bootstrap.registry.categories.find(c => c.id === tool.category)?.name; return `<div class="tool-header"><div class="tool-heading"><div class="tool-heading-icon">${toolIcon(tool.icon)}</div><div><div class="eyebrow">${escapeHtml(category)}</div><h1>${escapeHtml(tool.name)}</h1><p class="muted">${escapeHtml(tool.description)}</p></div></div></div>`; }
-function plannedTool(tool) { if(tool?.id==='long-snap'&&tool.status==='maintenance')return `${toolHeader(tool)}<section class="tool-maintenance-card" aria-labelledby="maintenance-title"><div class="maintenance-tape" aria-hidden="true"></div><div class="maintenance-content"><span class="maintenance-symbol" aria-hidden="true">⚒</span><div class="eyebrow">Temporarily Unavailable</div><h2 id="maintenance-title">Under Construction</h2><p>Long Snap Fixer is taking a timeout.</p><p class="muted">${escapeHtml(tool.description)}</p><p>Your save will not be changed by this tool.</p></div><div class="maintenance-tape" aria-hidden="true"></div></section>`; return `${toolHeader(tool)}<section class="card empty"><h2>Unavailable</h2><p>This tool is not available in the current installation.</p></section>`; }
-function inputCard() { return state.activeSave?.exists ? "" : `<section class="card save-context-inline"><div><strong>No Active Dynasty selected</strong><span>Select a Dynasty or Road To Glory save to configure this tool.</span></div><button class="button" id="select-save">Select Save</button></section>`; }
+function toolHeader(tool) { return `<header class="tool-header toolkit-task-heading"><div><h2>${escapeHtml(ToolkitWorkspace.taskTitle(tool))}</h2><p class="muted">${escapeHtml(ToolkitWorkspace.taskDescription(tool))}</p></div></header>`; }
+function plannedTool(tool) {
+  if(tool?.id==='long-snap'&&tool.status==='maintenance'){
+    return `<section class="card" aria-labelledby="maintenance-title"><h2 id="maintenance-title">Long Snap Fixer Is Paused</h2><p class="notice warning">${escapeHtml(tool.description)}</p><button type="button" class="button secondary" data-home-page="help">Open Help</button></section>`;
+  }
+  return toolHeader(tool)+'<section class="card"><h2>Unavailable</h2><p>This tool is unavailable in the current installation.</p></section>';
+}
+function inputCard(tool) {
+  if (state.activeSave?.exists) return '';
+  const saveTypes=tool?.id==='automatic-force-win'?'a manual Dynasty save':'a supported game save';
+  return `<section class="card save-context-inline"><div><strong>Save Required</strong><span>Choose ${saveTypes} to open these settings.</span></div><button class="button" id="select-save">Select Save</button></section>`;
+}
 function actionButtons(disabled = false) { return `<div class="actions"><button class="button secondary" id="preview" ${disabled ? "disabled" : ""}>Preview Changes</button><button class="button" id="apply" disabled>Back Up & Apply</button></div><div id="run-output"></div>`; }
 function standardPreviewWorkspace(title, description, applyId, applyLabel = "Back Up & Apply Preview") { return `<section class="standard-preview-workspace" hidden><header class="dedicated-preview-header"><div><div class="eyebrow">Preview complete — Save unchanged until Apply</div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></div><button type="button" class="button secondary" data-standard-edit-settings>← Edit Settings</button></header><div id="run-output"></div><div class="preview-apply-bar actions"><div><strong>Ready to apply these changes?</strong><span>The toolkit creates a backup first, then writes exactly what is shown in this preview.</span></div><button class="button" id="${applyId}" disabled>${escapeHtml(applyLabel)}</button></div></section>`; }
-function showStandardPreviewStage(show) { const config = document.querySelector(".standard-config-workspace"), preview = document.querySelector(".standard-preview-workspace"); if (config) config.hidden = show; if (preview) preview.hidden = !show; window.scrollTo({ top: 0, behavior: "smooth" }); }
+function showStandardPreviewStage(show) { const config = document.querySelector(".standard-config-workspace"), preview = document.querySelector(".standard-preview-workspace"); if (config) config.hidden = show; if (preview) preview.hidden = !show; ToolkitWorkspace.scrollToStart(); }
 function bindStandardPreviewStage() { document.querySelectorAll("[data-standard-edit-settings]").forEach(button => button.addEventListener("click", () => { if (state.page === "commentary-id" && state.commentaryReview?.autoSkipped) { state.commentaryReview = null; render(); } else showStandardPreviewStage(false); })); }
+function equipmentResetPage(tool) {
+  content.innerHTML = toolHeader(tool);
+  if (!state.activeSave?.exists) {
+    content.insertAdjacentHTML('beforeend', inputCard(tool));
+    bindCommon();
+    return;
+  }
+  content.insertAdjacentHTML('beforeend', `<div class="standard-config-workspace">
+    <div class="notice equipment-reset-warning"><strong>Equipment will be replaced across the active save.</strong>
+      <div>Uses the bundled official roster to restore EA outfits or copy base-game gear from the same position. Clears tattoos except those protected by Real CFB Player Tattoos. The Road to Glory user is protected.</div></div>
+    <div class="tool-command-bar actions equipment-reset-actions"><button type="button" class="button" id="preview">PREVIEW RESET</button></div>
+    </div>${standardPreviewWorkspace('Equipment Reset Preview','Review the outfits that will be restored or replaced.','apply','Back Up & Apply Reset')}`);
+  bindStandardPreviewStage();
+  bindRun(tool.id);
+}
 function longSnapPage(tool) { if (!state.activeSave?.exists) return `${toolHeader(tool)}${inputCard()}`; return `${toolHeader(tool)}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Best run after training results</strong><span>You can run it at any time. Preview shows rating corrections and long-snapper depth chart moves.</span></div></div><div class="tool-workbench simple-tool-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Long Snap Ratings by Position</h2><p>Only ratings outside the position's range can change.</p></div></header><div class="ops-section-body"><div class="rule-summary-grid"><article><strong>TE</strong><span>45–99 range</span><small>Most results land near 72</small></article><article><strong>IOL</strong><span>21–75 range</span><small>Most results land near 48</small></article></div><div class="scope-note">Tight ends outside 45–99 are rerolled, with most new ratings near 72. Centers and guards outside 21–75 are rerolled, with most new ratings near 48. Tackle ratings and already-valid ratings stay unchanged. Each team’s LS chart is ordered by the resulting Long Snap rating, using only rostered TEs, centers and guards.</div></div></section><div class="tool-command-bar actions"><button class="button" id="preview">Preview Changes →</button></div></div></div></div>${standardPreviewWorkspace("Long Snap Rating Preview", "Review proposed ratings and long-snapper depth chart moves before applying them.", "apply")}`; }
 async function teamBoostPage(tool) {
-  if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card empty"><h2>Select an Active Save</h2><p>Choose a Dynasty or Road To Glory save to load its teams.</p></section>`; bindCommon(); return; }
-  content.innerHTML = `${toolHeader(tool)}<section class="card section">${toolLoading(`Reading teams from the active save…`)}</section>`;
-  bindCommon();
+  if (!state.activeSave?.exists) { content.innerHTML = toolHeader(tool) + inputCard(tool); bindCommon(); return; }
+  const lifecycle = prepareOperationalPage(tool);
+  content.innerHTML = toolHeader(tool) + `<section class="card section">${toolLoading("Preparing teams and player filters…")}</section>`;
   try {
-    const key = `${tool.id}|${state.activeSave.path}`;
-    let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: state.activeSave.path }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
+    const prepared = await lifecycle.prepare();
+    if (!prepared || !lifecycle.current()) return;
     content.innerHTML = `${toolHeader(tool)}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Best run after training results</strong><span>Select one or more teams, choose the roster slice, then preview every rating adjustment before applying.</span></div></div><div class="tool-workbench team-boost-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Teams</h2><p>Choose the rosters to raise or lower.</p></div></header><div class="ops-section-body">${teamPicker("team-search", "Teams", prepared.teams, "Choose at least one team.")}</div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Player Scope</h2><p>Target a whole roster or one side of each position room.</p></div></header><div class="ops-section-body"><label for="player-scope">Player Scope</label><select id="player-scope"><option value="all">All Players</option><option value="below-average">Below Position-Room Average</option><option value="above-average">Above Position-Room Average</option></select><p class="muted" id="player-scope-help">Applies adjustments to all eligible players on the selected teams.</p>${multiSelect("boost-positions", "Positions", [...(prepared.positions ?? [])].sort(positionCompare).map(value => ({ value, label: localizedPosition(value) })), "Optional position subset: empty means every position. Your Player Scope condition still applies within each selected position room.")}</div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">3</span><div><h2>Adjustment Rules</h2><p>Set the inclusive rating change and rating family.</p></div></header><div class="ops-section-body"><div class="field-grid"><div><label for="minimum">Minimum Adjustment</label><input class="input" id="minimum" type="number" min="-99" max="99" step="1" value="1"></div><div><label for="maximum">Maximum Adjustment</label><input class="input" id="maximum" type="number" min="-99" max="99" step="1" value="3"></div></div><p class="muted">Adjustments may be positive or negative. For example, -3 to -1 lowers selected ratings.</p><label for="rating-mode">Ratings to Adjust</label><select id="rating-mode"><option value="nonphysical">Non-Physical Ratings Only (Default)</option><option value="all">All Relevant Ratings</option><option value="physical">Physical Ratings Only (Includes Throw Power)</option><option value="specific">Specific Attributes</option></select><div id="boost-attributes-field" hidden>${multiSelect("boost-attributes", "Attributes", prepared.attributes ?? [], "Select at least one attribute. Only checked attributes are adjusted; each uses the chosen minimum–maximum range, with ratings kept within 0–99.")}</div></div></section><div class="tool-command-bar actions"><button class="button" id="preview">Preview Changes →</button></div></div></div></div>${standardPreviewWorkspace("Team Boost Rating Preview", "Review the selected players and rating adjustments before applying them.", "apply")}`;
     bindCommon();
     bindRun(tool.id);
     const scope = document.querySelector("#player-scope"), help = document.querySelector("#player-scope-help");
     scope.addEventListener("change", () => { help.textContent = scope.value === "below-average" ? "Adjusts players strictly below their own team and position-room average—useful for raising or lowering a roster's floor." : scope.value === "above-average" ? "Adjusts players strictly above their own team and position-room average—useful for raising or lowering a roster's ceiling." : "Applies adjustments to all eligible players on the selected teams."; });
     document.querySelector("#rating-mode").addEventListener("change", event => { document.querySelector("#boost-attributes-field").hidden = event.target.value !== "specific"; });
-    await prepareBoostPlayerFilters(prepared);
-    if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
+    installExtraScope('boost', prepared);
+    bindRangeEditor();
     restoreToolSettings();
-  } catch (error) { showError(readableError(error)); }
+    mountRemainingToolFlow();
+  } catch (error) { lifecycle.showFailure(error, () => teamBoostPage(tool)); }
 }
 
+let jerseyPreparationRequest = 0;
 async function jerseyPage(tool) {
+  const request = ++jerseyPreparationRequest;
   const toolId = state.jerseyMode === "no-duplicates" ? "jersey-no-duplicates" : "jersey-renumber";
   if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}`; bindCommon(); return; }
-  content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card section">${toolLoading(`Reading jersey context from the active save…`)}</section>`;
+  const active = state.activeSave;
+  const current = () => request === jerseyPreparationRequest && state.page === tool.id && state.activeSave === active;
+  content.innerHTML = `${toolHeader(tool)}<section class="card section">${toolLoading(`Reading jersey context from the active save…`)}</section>`;
   bindCommon();
   try {
-    const key = `${toolId}|${state.activeSave.path}`;
+    const key = `${toolId}|${active.path}`;
     let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId, savePath: state.activeSave.path }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || key !== `${toolId}|${state.activeSave?.path}`) return;
+    if (!prepared) {
+      prepared = await window.cfbToolkit.prepareTool({ toolId, savePath: active.path });
+      if (!current()) return;
+      state.prepared.set(key, prepared);
+    }
+    if (!current()) return;
     const standard = toolId === "jersey-renumber";
     const defaultSkipped = (prepared.userControlledTeams ?? []).map(team => team.name ?? team);
-    const modeControls = `${teamPicker("jersey-skipped", "Teams to Skip", prepared.teams, "Your controlled teams start selected. Remove a team to renumber it, add a team to protect it, or clear the list to process every team.", defaultSkipped)}${standard ? `<label class="toggle-card"><input id="jersey-protect-ea" type="checkbox" checked><span><strong>Protect Original EA Roster Players</strong><small>Keep numbers on players matched to the built-in original EA roster reference. The current NIL flag is not used.</small></span></label>` : `<div class="scope-note">No Duplicates mode may renumber original EA roster players. Use Player Locks to keep individual numbers.</div>`}`;
-    content.innerHTML = `${toolHeader(tool)}${inputCard()}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Review every assignment before saving</strong><span>Choose Standard or No Duplicates, preview every proposed number, then apply when you are ready. Preview never changes the save.</span></div></div><div class="tool-workbench jersey-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Allocation Mode</h2><p>Choose one numbering style for this run.</p></div></header><div class="ops-section-body"><div class="mode-choice-grid"><label class="mode-card"><input type="radio" name="jersey-mode" value="standard" ${standard ? "checked" : ""}><span><strong>Standard</strong><small>Allows realistic offense/defense number sharing where supported and follows Standard allocation rules.</small></span></label><label class="mode-card"><input type="radio" name="jersey-mode" value="no-duplicates" ${standard ? "" : "checked"}><span><strong>No Duplicates</strong><small>Gives every player on a selected team a unique jersey number.</small></span></label></div></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Team Scope</h2><p>Protect selected teams from renumbering.</p></div></header><div class="ops-section-body">${modeControls}</div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">3</span><div><h2>Allocation Rules</h2><p>Choose which team traditions and number protections to use.</p></div></header><div class="ops-section-body"><div class="toggle-grid jersey-rule-grid">${ruleToggle("jersey-team-rules", "Team-Specific Traditions", "Uses supported team-specific jersey numbering customs.")}${ruleToggle("jersey-retired", "Protect Retired Numbers", "Keeps supported retired jersey numbers unavailable.")}${ruleToggle("jersey-promotions", standard ? "Promotions and final low-number fill" : "Jersey promotions", standard ? "Allows eligible players to move into preferred low numbers and fills remaining #0–10 openings." : "Allows eligible players to move into preferred numbers; OL, K, P, and FB are excluded.")}</div></div></section><div class="tool-command-bar actions"><button class="button" id="jersey-preview">Preview Assignments →</button></div></div></div></div>${standardPreviewWorkspace("Jersey Assignment Preview", "Review every proposed jersey number before applying it.", "jersey-apply")}`;
+    const modeControls = `${teamPicker("jersey-skipped", "Teams to Skip", prepared.teams, "Your controlled teams start selected. Remove a team to renumber it, add a team to protect it, or clear the list to process every team.", defaultSkipped)}${standard ? `${originalEaProtectionMarkup("jersey-protect-ea", "Keep jersey numbers for players matched to the built-in EA roster reference.")}` : `<div class="scope-note">No Duplicates mode may renumber original EA roster players. Use Player Locks to keep individual numbers.</div>`}`;
+    content.innerHTML = `${toolHeader(tool)}${inputCard()}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Review every assignment before saving</strong><span>Choose Standard or No Duplicates, preview every proposed number, then apply when you are ready. Preview never changes the save.</span></div></div><div class="tool-workbench jersey-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Allocation Mode</h2><p>Choose one numbering style for this run.</p></div></header><div class="ops-section-body"><div class="mode-choice-grid"><label class="mode-card"><input type="radio" name="jersey-mode" value="standard" ${standard ? "checked" : ""}><span><strong>Standard</strong><small>Allows realistic offense/defense number sharing where supported and follows Standard allocation rules.</small></span></label><label class="mode-card"><input type="radio" name="jersey-mode" value="no-duplicates" ${standard ? "" : "checked"}><span><strong>No Duplicates</strong><small>Gives every player on a selected team a unique jersey number.</small></span></label></div></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Team Scope</h2><p>Protect selected teams from renumbering.</p></div></header><div class="ops-section-body">${modeControls}</div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">3</span><div><h2>Allocation Rules</h2><p>Choose which team traditions and number protections to use.</p></div></header><div class="ops-section-body"><div class="toggle-grid jersey-rule-grid">${ruleToggle("jersey-team-rules", "Team-Specific Traditions", "Uses supported team-specific jersey numbering customs.")}${ruleToggle("jersey-retired", "Protect Retired Numbers", "Keeps supported retired jersey numbers unavailable.")}${ruleToggle("jersey-promotions", standard ? "Promotions and final low-number fill" : "Jersey promotions", standard ? "Allows eligible players to move into preferred low numbers and fills remaining #0–10 openings." : "Allows eligible players to move into preferred numbers; OL, K, P, and FB are excluded.")}</div></div></section><div class="tool-command-bar actions"><button class="button" id="jersey-preview" disabled>Preview Assignments →</button></div></div></div></div>${standardPreviewWorkspace("Jersey Assignment Preview", "Review every proposed jersey number before applying it.", "jersey-apply")}`;
     bindCommon();
-    document.querySelectorAll("[name=jersey-mode]").forEach(input => input.addEventListener("change", event => { captureToolSettings(); state.jerseyMode = event.target.value; jerseyPage(tool); }));
+    document.querySelectorAll("[name=jersey-mode]").forEach(input => input.addEventListener("change", event => { captureToolSettings(); state.jerseyMode = event.target.value; captureToolSettings({ persist: true }); jerseyPage(tool); }));
+    bindJerseyCustomization();
+    restoreToolSettings();
     bindJersey(toolId);
-  } catch (error) { showError(readableError(error)); }
+    mountRemainingToolFlow();
+  } catch (error) { if (current()) showError(readableError(error)); }
 }
 function jerseyOptions(toolId) { const common = { skippedTeams: selected("#jersey-skipped"), enableTeamRules: document.querySelector("#jersey-team-rules").checked, enableRetiredNumbers: document.querySelector("#jersey-retired").checked, enablePromotions: document.querySelector("#jersey-promotions").checked }; return toolId === "jersey-renumber" ? { ...common, protectOriginalEaPlayers: document.querySelector("#jersey-protect-ea").checked } : common; }
 function invalidateJerseyPreview(toolId) { state.jerseyPreviews.delete(toolId); const apply = document.querySelector("#jersey-apply"); if (apply) apply.disabled = true; }
-async function runJersey(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = document.querySelector("#run-output"); const preview = state.jerseyPreviews.get(toolId); const options = mode === "preview" ? jerseyOptions(toolId) : { planId: preview?.planId }; if (mode === "apply" && (!preview?.planId || preview.details?.canApply === false)) return; if (mode === "preview") showStandardPreviewStage(true); document.querySelectorAll("#jersey-preview,#jersey-apply").forEach(button => button.disabled = true); rememberRunPresentation(output); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Calculating exact jersey assignments…" : "Verifying preview, creating backup, and applying assignments…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.jerseyPreviews.set(toolId, result); else state.jerseyPreviews.delete(toolId); renderResult(output, result); await refreshHistory().catch(() => {}); if (!currentToolRun(output, runSave, runPage, runToken)) return; document.querySelector("#jersey-preview").disabled = false; document.querySelector("#jersey-apply").disabled = mode !== "preview" || !result.planId || result.details?.canApply === false; } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.jerseyPreviews.delete(toolId); if(mode === "apply" && state.jerseyPreviews.get(toolId) === preview) renderResult(output,preview); showError(readable,output); markRunFailure(output,readable,mode); document.querySelector("#jersey-preview").disabled = false; document.querySelector("#jersey-apply").disabled = !state.jerseyPreviews.get(toolId)?.planId || state.jerseyPreviews.get(toolId)?.details?.canApply === false; } }
-function bindJersey(toolId) { document.querySelectorAll("#jersey-skipped,#jersey-protect-ea,#jersey-team-rules,#jersey-retired,#jersey-promotions").forEach(input => input?.addEventListener("change", () => invalidateJerseyPreview(toolId))); document.querySelector("#jersey-preview")?.addEventListener("click", () => runJersey(toolId, "preview")); document.querySelector("#jersey-apply")?.addEventListener("click", () => runJersey(toolId, "apply")); }
+function jerseyLocksReady(toolId) {
+  const settings = readJsonControl('jersey-custom-json', {});
+  const prepared = state.prepared.get(`${toolId}|${state.activeSave?.path}`);
+  if (!verifyJerseyPlayerLocks(settings, prepared).unavailable) return true;
+  toast('Some saved number locks need verification. Open Player Locks and select those players again.');
+  const edit = content.querySelector('#jersey-custom-open');
+  if (edit) {
+    const details = edit.closest('details');
+    if (details) details.open = true;
+    edit.focus();
+  }
+  return false;
+}
+async function runJersey(toolId, mode) {
+  const savePath = state.activeSave?.path, runPage = state.page;
+  const output = content.querySelector("#run-output"), edit = content.querySelector("[data-standard-edit-settings]");
+  const preview = content.querySelector("#jersey-preview"), apply = content.querySelector("#jersey-apply");
+  const previous = state.jerseyPreviews.get(toolId);
+  const isPreview = mode === "preview";
+  if (!isPreview && (!previous?.planId || previous.details?.canApply === false)) return;
+  let options;
+  try {
+    if (isPreview && !jerseyLocksReady(toolId)) return;
+    options = isPreview ? jerseyOptions(toolId) : { planId: previous.planId };
+  } catch (error) {
+    toast(readableError(error).message);
+    return;
+  }
+  if (isPreview) {
+    state.jerseyPreviews.delete(toolId);
+    showStandardPreviewStage(true);
+  }
+  preview.disabled = true;
+  apply.disabled = true;
+  edit.disabled = true;
+  rememberRunPresentation(output);
+  output.innerHTML = toolLoading(isPreview ? "Calculating exact jersey assignments…" : "Verifying preview, creating backup, and applying assignments…");
+  const token = beginToolRun(output), current = () => currentToolRun(output, savePath, runPage, token);
+  try {
+    const result = await window.cfbToolkit.runTool({ toolId, savePath, mode, options });
+    if (!current()) { await refreshHistory().catch(() => {}); return; }
+    if (isPreview) state.jerseyPreviews.set(toolId, result);
+    else state.jerseyPreviews.delete(toolId);
+    renderResult(output, result);
+    await refreshHistory().catch(() => {});
+  } catch (error) {
+    if (!current()) return;
+    const readable = readableError(error);
+    if (/cached result|expired|already been applied|save changed.*preview|source row.*changed/i.test(readable.message)) state.jerseyPreviews.delete(toolId);
+    if (!isPreview && state.jerseyPreviews.get(toolId) === previous) renderResult(output, previous);
+    showError(readable, output);
+    markRunFailure(output, readable, mode);
+  } finally {
+    if (current()) {
+      preview.disabled = false;
+      edit.disabled = false;
+      const reviewed = state.jerseyPreviews.get(toolId);
+      apply.disabled = !reviewed?.planId || reviewed.details?.canApply === false;
+    }
+  }
+}
+function bindJersey(toolId) {
+  content.querySelector(".standard-config-workspace").addEventListener("change", event => {
+    if (toolSettingsRestoreDepth || !event.target.matches("#jersey-skipped,#jersey-protect-ea,#jersey-team-rules,#jersey-retired,#jersey-promotions,#jersey-custom-json")) return;
+    state.jerseyPreviews.clear();
+    invalidateJerseyPreview(toolId);
+  }); document.querySelector("#jersey-preview")?.addEventListener("click", () => runJersey(toolId, "preview")); document.querySelector("#jersey-apply")?.addEventListener("click", () => runJersey(toolId, "apply")); }
 
 function multiSelect(id, label, values, helper = "Leave empty for all.", defaults = []) { return checkboxPicker(id, label, values, helper, defaults); }
 function bindMultiSelectEnhancements(root = content) {
@@ -289,81 +494,59 @@ function recolorReviewRows() {
     ...(mode === "team" ? teamColorMixReviewRows("accessory") : []),
     ...(document.getElementById("tape-color-mode").value === "accessory" ? [["Tape Color", "Matches player accessory color"]] : teamColorMixReviewRows("tape"))];
 }
-function equipmentWizardState(toolId) { if (!state.equipmentWizard.has(toolId)) state.equipmentWizard.set(toolId, { step: 0, visited: new Set([0]) }); return state.equipmentWizard.get(toolId); }
-function equipmentStepNames(freshman) { return freshman ? ["Player Pool", "Donor Settings", "Equipment Options", "Review"] : ["Player Pool", "Correction Passes", "Modded Correction Passes", "Review"]; }
 function equipmentAvailableTeamCount(prepared) { const included = selected("#equipment-included"); return included.length || prepared.teams.length; }
-function equipmentCommandStrip(prepared, toolId) {
-  const preview = state.equipmentPreviews.get(toolId), projected = preview?.summary?.[0]?.value ?? "—";
-  return `<div class="equipment-command-strip"><div class="command-stat"><span class="stat-symbol">◎</span><div><strong id="equipment-team-stat">${prepared.teams.length}</strong><span>TEAMS AVAILABLE</span></div></div><div class="command-stat"><span class="stat-symbol">#</span><div><strong id="equipment-position-stat">ALL</strong><span>POSITION SCOPE</span></div></div><div class="command-stat"><span class="stat-symbol">↝</span><div><strong id="equipment-change-stat">${escapeHtml(projected)}</strong><span>PROJECTED CHANGES</span></div></div><div class="command-flow"><strong>CONFIGURE → REVIEW → PREVIEW → APPLY</strong><span>The save remains unchanged until Apply.</span></div></div>`;
-}
-function equipmentStepper(toolId, freshman) { const wizard = equipmentWizardState(toolId); return `<nav class="equipment-stepper" aria-label="Equipment workflow"><button type="button" data-equipment-step="0" class="${wizard.step < 3 ? "current" : "complete"}"><span>1</span><strong>Configure</strong></button><button type="button" data-equipment-step="3" class="${wizard.step === 3 ? "current" : "upcoming"}"><span>2</span><strong>Review Settings</strong></button></nav>`; }
 function equipmentWizardPanel(index, title, description, body) { return `<section class="equipment-wizard-panel" data-equipment-panel="${index}" ${index ? "hidden" : ""}><header class="wizard-panel-heading"><span>${index === 3 ? 2 : index + 1}</span><div><h2>${escapeHtml(title)}</h2><p>${escapeHtml(description)}</p></div></header>${body}</section>`; }
 function selectedSummary(id, emptyLabel, filter = () => true) { const select = document.querySelector(id); if (!select) return "—"; const chosen = [...select.selectedOptions].filter(option=>filter(option.value)).map(option => option.textContent.trim()); if (!chosen.length) return emptyLabel; if (chosen.length === select.options.length && chosen.length) return `All ${chosen.length} selected`; return chosen.join(", "); }
 function selectValueLabel(id) { const select = document.querySelector(id); return select?.selectedOptions?.[0]?.textContent?.trim() ?? "—"; }
 function enabledLabel(id) { return document.querySelector(id)?.checked ? "Enabled" : "Disabled"; }
 function equipmentReviewSections(toolId, prepared) {
   const freshman = toolId === "freshman-equipment", minimum = document.querySelector("#equipment-min")?.value || "Any", maximum = document.querySelector("#equipment-max")?.value || "Any";
-  const scope = { title: "Player Pool", step: 0, rows: [["Available Teams", `${equipmentAvailableTeamCount(prepared)} of ${prepared.teams.length}`], ["Teams", selectedSummary("#equipment-included", "All teams — no inclusion restriction")], ["Positions", selectedSummary("#equipment-positions", "All positions")], ["Class Years", selectedSummary("#equipment-classes", "All class years")], ["Skin Tone", skinToneScopeSummary(document, 'equipment') || 'All skin tones'], ...(freshman ? [] : [["Body Types", selectedSummary("#equipment-bodies", "All body types")]]), ["Redshirt Scope", selectValueLabel("#equipment-redshirt-group")], ["Overall Range", `${minimum}–${maximum}`], ["Original EA Roster Players", document.querySelector("#equipment-protect-ea")?.checked ? "Skipped / protected" : "Eligible"]] };
+  const scope = { title: "Player Pool", step: 0, rows: [["Available Teams", `${equipmentAvailableTeamCount(prepared)} of ${prepared.teams.length}`], ["Teams", selectedSummary("#equipment-included", "All teams — no inclusion restriction")], ["Positions", selectedSummary("#equipment-positions", "All positions")], ["Class Years", selectedSummary("#equipment-classes", "All class years")], ["Skin Tone", skinToneScopeSummary(document, 'equipment') || 'All skin tones'], ...(freshman ? [] : [["Body Types", selectedSummary("#equipment-bodies", "All body types")]]), ["Redshirt Scope", selectValueLabel("#equipment-redshirt-group")], ["Overall Range", `${minimum}–${maximum}`], ["Original EA Roster Players", document.querySelector("#equipment-protect-ea")?.checked ? "On - original players protected" : "Off - original players eligible"]] };
   if(freshman)scope.rows.push(["Protect Previously Randomized Players",enabledLabel("#equipment-protect-previous")],["Randomize Donors Too",enabledLabel("#equipment-randomize-donors")]);
   if (freshman) { const manual = document.querySelector("#equipment-donor-mode")?.value === "selected"; return [scope, { title: "Donor Settings", step: 1, rows: [["Donor Pool", manual ? `${selected("#equipment-donor-players").length} selected players from donor source` : "Top-rated players per position"], ...(manual ? [["Selected Donors", selectedSummary("#equipment-donor-players", "None — choose at least one")]] : [["Donors per Position", document.querySelector("#equipment-top")?.value || "30"], ["Donor Save", document.querySelector("#equipment-donor")?.value?.trim() || "Active Dynasty"]]), ["Donor Source", document.querySelector("#equipment-donor")?.value?.trim() || "Active Dynasty"], ["Cross-Position Sources", crossDonorSummary()], ["Cross-Position Chance", `${document.querySelector("#equipment-cross-percent")?.value ?? 10}%`], ["Multiple-Donor Chance", `${document.querySelector("#equipment-multiple-percent")?.value ?? 30}%`]] }, { title: "Equipment Options", step: 2, rows: [["CFB 27 Equipment Pool", enabledLabel("#equipment-vanilla")], ["CFB 27 Pool Settings", document.querySelector("#equipment-vanilla")?.checked ? modPoolSummary("vanilla", prepared) : "Not used"], ["No Drip Profile", enabledLabel("#equipment-no-drip")], ["No Drip Chances", document.querySelector("#equipment-no-drip")?.checked ? noDripChanceSummary() : "Not used"], ["Unlocked Equipment Pool", enabledLabel("#equipment-unlocked")], ["RAW Accessories Equipment Pool", enabledLabel("#equipment-raw-accessories")], ["Equipment Truck Pool", enabledLabel("#equipment-truck")], ["Specter’s Helmets & Visors", enabledLabel("#equipment-specter")], ...(document.querySelector("#equipment-specter")?.checked ? [["Specter Pool Settings", modPoolSummary("specter", prepared)]] : []), ["Ace’s Equipment Additions", enabledLabel("#equipment-ace")], ...(document.querySelector("#equipment-ace")?.checked ? [["Ace Pool Settings", modPoolSummary("ace", prepared)]] : []), ["Unlocked Pool Settings", document.querySelector("#equipment-unlocked")?.checked ? modPoolSummary("unlocked", prepared) : "Not used"], ["RAW Pool Settings", document.querySelector("#equipment-raw-accessories")?.checked ? modPoolSummary("raw", prepared) : "Not used"], ["Equipment Truck Pool Settings", document.querySelector("#equipment-truck")?.checked ? modPoolSummary("eljax", prepared) : "Not used"]] }]; }
   return [scope, { title: "Correction Passes", step: 1, rows: [["Ace’s Equipment Additions", enabledLabel("#patcher-uses-ace")], ...equipmentFrequencyReviewRows(), ...helmetReviewRows(prepared), ["Hand Out Visors", enabledLabel("#fix-visors")], ...(document.querySelector("#fix-visors")?.checked ? [["Visor Frequencies", Object.entries(visorFrequencyOptions()).map(([group, value]) => `${group}: ${value}%`).join(" · ")]] : []), ["Brand Existing Visors", enabledLabel("#fix-oakley-visors")], ["Above-Knee Pants", enabledLabel("#fix-pants")], ["Rolled-Jersey Undershirts", enabledLabel("#fix-rolled")], ["Undershirt Color", selectValueLabel("#undershirt-color")], ...(document.querySelector("#fix-rolled")?.checked && document.querySelector("#undershirt-color")?.value === "custom" ? [["Undershirt Percentages", undershirtWeightsSummary(undershirtWeightOptions())]] : []), ["Mid-Sock Replacement", enabledLabel("#fix-socks")], ["Equipment Compatibility", enabledLabel("#fix-sleeves")], ["Nike Thigh Pads", enabledLabel("#fix-nike")], ["Remove Specific Item(s)", enabledLabel("#fix-remove-equipment")], ...(document.querySelector("#fix-remove-equipment")?.checked ? [["Items to Remove", selectedSummary("#equipment-remove-items", "None selected")]] : []), ["Remove Handwarmers", enabledLabel("#fix-handwarmers")], ["Clear Tattoos", enabledLabel("#fix-clear-tattoos")]] }, { title: "Modded Correction Passes", step: 2, rows: [["Bear’s Pads Sleeve Fit", enabledLabel("#fix-bears-pads")], ["Sleeve Replacement", document.querySelector("#fix-bears-pads")?.checked ? selectValueLabel("#bears-pads-style") : "Not used"], ["Add Mouthpieces", enabledLabel("#fix-unlocked-mouthpieces")], ["Mouthpiece Colors", document.querySelector("#fix-unlocked-mouthpieces")?.checked ? selectValueLabel("#unlocked-mouthpiece-colors") : "Not used"], ["Reroll Existing Mouthpieces", document.querySelector("#fix-unlocked-mouthpieces")?.checked ? enabledLabel("#randomize-existing-mouthpieces") : "Not used"], ["Position / Style Mix", mouthpiecePositionSummary()], ["Branded Mouthpiece Frequency", `${document.querySelector("#mouthpiece-branded-frequency")?.value ?? 75}%`], ["Recolor Accessories", enabledLabel("#fix-unlocked-recolor")], ...recolorReviewRows(), ["Lower Rolled Jersey", enabledLabel("#fix-unlocked-lower-jersey")], ...(document.getElementById("fix-unlocked-lower-jersey")?.checked ? [["Lower Jersey Frequencies", uniformCapSummary("lower")]] : []), ["Cutoff Pants", enabledLabel("#fix-unlocked-cutoff-pants")], ...(document.getElementById("fix-unlocked-cutoff-pants")?.checked ? [["Cutoff Pants Settings", uniformCapSummary("cutoff")]] : []), ["Unlocked Sock Styles", enabledLabel("#fix-unlocked-socks")], ["Add Tattoos", enabledLabel("#fix-unlocked-tattoos")], ["Tattoo Pool", document.querySelector("#fix-unlocked-tattoos")?.checked ? selectedSummary("#unlocked-tattoo-pool", "None — no new tattoos", isActivePatcherTattooChoice) : "Not used"], ["Tattoo Frequency per Team", document.querySelector("#fix-unlocked-tattoos")?.checked ? `${document.querySelector("#unlocked-tattoo-cap")?.value ?? 40}% per team` : "Not used"]] }];
 }
 function equipmentReviewMarkup(toolId, prepared, editable = true) { return `<div class="equipment-review-groups">${equipmentReviewSections(toolId, prepared).map(section => `<section class="equipment-review-group"><header><h3>${escapeHtml(section.title)}</h3>${editable ? `<button type="button" class="button secondary tiny" data-edit-equipment-step="${section.step}">Edit</button>` : ""}</header><dl>${section.rows.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl></section>`).join("")}</div>`; }
-function equipmentCompactConfiguration(toolId, prepared) { const sections = equipmentReviewSections(toolId, prepared), chips = [`${equipmentAvailableTeamCount(prepared)} teams`, selectedSummary("#equipment-positions", "All positions"), document.querySelector("#equipment-protect-ea")?.checked ? "EA Players Protected" : "EA Players Included"]; if (toolId === "freshman-equipment") { chips.push(`${document.querySelector("#equipment-cross-percent")?.value ?? 10}% cross-position`); if (document.querySelector("#equipment-no-drip")?.checked) chips.push("No Drip"); if (document.querySelector("#equipment-vanilla")?.checked) chips.push("CFB 27 Equipment pool"); if (document.querySelector("#equipment-unlocked")?.checked) chips.push("Unlocked pool"); if (document.querySelector("#equipment-ace")?.checked) chips.push("Ace’s Equipment Additions"); if (document.querySelector("#equipment-raw-accessories")?.checked) chips.push("RAW Accessories"); if (document.querySelector("#equipment-truck")?.checked) chips.push("Equipment Truck"); } else { const enabled = sections.slice(1).flatMap(section => section.rows.filter(([, value]) => value === "Enabled")); chips.push(`${enabled.length} passes enabled`); } return chips.map(chip => `<span class="selection-chip">${escapeHtml(chip)}</span>`).join(""); }
-function equipmentReviewPanel(toolId, prepared) { return `<div class="review-intro"><div><h2>Review Configuration</h2><p>Verify every result-affecting choice before generating the exact preview.</p></div><span id="equipment-review-status">Confirm these settings before Preview.</span></div><div id="equipment-review-summary">${equipmentReviewMarkup(toolId, prepared)}</div><div id="equipment-wizard-status"></div>`; }
+function equipmentCompactConfiguration(toolId, prepared) { const sections = equipmentReviewSections(toolId, prepared), chips = [`${equipmentAvailableTeamCount(prepared)} teams`, selectedSummary("#equipment-positions", "All positions"), document.querySelector("#equipment-protect-ea")?.checked ? "EA player protection on" : "EA player protection off"]; if (toolId === "freshman-equipment") { chips.push(`${document.querySelector("#equipment-cross-percent")?.value ?? 10}% cross-position`); if (document.querySelector("#equipment-no-drip")?.checked) chips.push("No Drip"); if (document.querySelector("#equipment-vanilla")?.checked) chips.push("CFB 27 Equipment pool"); if (document.querySelector("#equipment-unlocked")?.checked) chips.push("Unlocked pool"); if (document.querySelector("#equipment-ace")?.checked) chips.push("Ace’s Equipment Additions"); if (document.querySelector("#equipment-raw-accessories")?.checked) chips.push("RAW Accessories"); if (document.querySelector("#equipment-truck")?.checked) chips.push("Equipment Truck"); } else { const enabled = sections.slice(1).flatMap(section => section.rows.filter(([, value]) => value === "Enabled")); chips.push(`${enabled.length} passes enabled`); } return chips.map(chip => `<span class="selection-chip">${escapeHtml(chip)}</span>`).join(""); }
 function equipmentPreviewWorkspace(toolId, prepared) { return `<section class="equipment-preview-workspace" id="equipment-preview-workspace" hidden><header class="dedicated-preview-header"><div><div class="eyebrow">Preview Complete — Save Unchanged</div><h2>${toolId === "freshman-equipment" ? "Equipment Randomizer" : "Equipment Patcher"} Preview</h2><p>Review the proposed changes below. Nothing is written to your save until you choose Apply.</p></div><button type="button" class="button secondary" id="equipment-edit-settings">Edit Settings</button></header><section class="current-configuration"><div><strong>Current Configuration</strong><div class="configuration-chips" id="equipment-preview-compact">${equipmentCompactConfiguration(toolId, prepared)}</div></div><details><summary>View Full Configuration</summary><div id="equipment-preview-configuration">${equipmentReviewMarkup(toolId, prepared, false)}</div></details></section><div id="run-output"></div><div class="preview-apply-bar actions"><div><strong>Ready to apply these changes?</strong><span>The toolkit creates a backup first, then writes exactly what is shown in this preview.</span></div><button class="button" id="equipment-apply" disabled>Back Up &amp; Apply Preview</button></div></section>`; }
-function updateEquipmentReview(toolId, prepared) { const review = document.querySelector("#equipment-review-summary"), compact = document.querySelector("#equipment-preview-compact"), full = document.querySelector("#equipment-preview-configuration"); if (review) review.innerHTML = equipmentReviewMarkup(toolId, prepared); if (compact) compact.innerHTML = equipmentCompactConfiguration(toolId, prepared); if (full) full.innerHTML = equipmentReviewMarkup(toolId, prepared, false); bindEquipmentReviewEdits(toolId); }
-function showEquipmentPreviewWorkspace(show) { const config = document.querySelector("#equipment-config-workspace"), preview = document.querySelector("#equipment-preview-workspace"); if (config) config.hidden = show; if (preview) preview.hidden = !show; window.scrollTo({ top: 0, behavior: "smooth" }); }
-function setEquipmentStep(toolId, step) {
-  if (toolId === 'freshman-equipment' && content.querySelector('[data-randomizer-flow]')) { setRandomizerStep(step); return; }
-  if (toolId === 'equipment-patcher' && content.querySelector('[data-patcher-flow]')) { setPatcherStep(step); return; }
-  captureToolSettings();
-  const wizard = equipmentWizardState(toolId), next = Number(step) >= 3 ? 3 : 0;
-  wizard.step = next; wizard.visited.add(next);
-  document.querySelectorAll("[data-equipment-panel]").forEach(panel => { panel.hidden = next === 3 ? Number(panel.dataset.equipmentPanel) !== 3 : Number(panel.dataset.equipmentPanel) === 3; });
-  document.querySelectorAll("[data-equipment-step]").forEach(button => { const active = Number(button.dataset.equipmentStep) === next; button.className = active ? "current" : "upcoming"; if (active) button.setAttribute("aria-current", "step"); else button.removeAttribute("aria-current"); });
-  const back = document.querySelector("#equipment-step-back"), forward = document.querySelector("#equipment-step-next"), preview = document.querySelector("#equipment-preview");
-  if (back) { back.hidden = next === 0; back.textContent = "← Configure"; }
-  if (forward) { forward.hidden = next === 3; forward.textContent = "Review Settings →"; }
-  if (preview) preview.hidden = next !== 3;
-  const progress = document.querySelector("#equipment-step-progress"); if (progress) progress.textContent = next === 3 ? "Confirm your settings, then build the exact preview." : "Configure only what you need. Your save stays unchanged.";
-  const prepared = state.prepared.get(`${toolId}|${state.activeSave.path}`);
-  if (prepared) updateEquipmentReview(toolId, prepared);
-  if (next === 0 && Number(step) > 0) document.querySelector(`[data-equipment-panel="${Number(step)}"]`)?.scrollIntoView({ block: "start" });
+function updateEquipmentReview(toolId, prepared) {
+  const compact = content.querySelector("#equipment-preview-compact"), full = content.querySelector("#equipment-preview-configuration");
+  if (compact) compact.innerHTML = equipmentCompactConfiguration(toolId, prepared);
+  if (full) full.innerHTML = equipmentReviewMarkup(toolId, prepared, false);
 }
-function bindEquipmentReviewEdits(toolId) { document.querySelectorAll("[data-edit-equipment-step]").forEach(button => { if (button.dataset.bound === "true") return; button.dataset.bound = "true"; button.addEventListener("click", () => { showEquipmentPreviewWorkspace(false); setEquipmentStep(toolId, Number(button.dataset.editEquipmentStep)); }); }); }
-function bindEquipmentWizard(toolId) {
-  if (toolId === 'freshman-equipment') { mountRandomizerFlow(); return; }
-  if (toolId === 'equipment-patcher') { mountPatcherFlow(); return; }
-  document.querySelectorAll("[data-equipment-step]").forEach(button => button.addEventListener("click", () => setEquipmentStep(toolId, Number(button.dataset.equipmentStep))));
-  document.querySelector("#equipment-step-back")?.addEventListener("click", () => setEquipmentStep(toolId, 0));
-  document.querySelector("#equipment-step-next")?.addEventListener("click", () => setEquipmentStep(toolId, 3));
-  document.querySelector("#equipment-edit-settings")?.addEventListener("click", () => { showEquipmentPreviewWorkspace(false); setEquipmentStep(toolId, 3); });
-  bindEquipmentReviewEdits(toolId); setEquipmentStep(toolId, equipmentWizardState(toolId).step);
+function showEquipmentPreviewWorkspace(show) {
+  const config = content.querySelector("#equipment-config-workspace"), preview = content.querySelector("#equipment-preview-workspace");
+  if (!config || !preview) return;
+  const scroller = content;
+  if (show) config.equipmentReturnScroll = scroller?.scrollTop;
+  config.hidden = show;
+  preview.hidden = !show;
+  if (show) ToolkitWorkspace.scrollToStart();
+  else if (scroller && config.equipmentReturnScroll !== undefined) scroller.scrollTop = config.equipmentReturnScroll;
 }
+let equipmentPreparationGeneration = 0;
 async function equipmentPage(tool) {
+  const generation = ++equipmentPreparationGeneration;
   if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card empty"><h2>Select an Active Save</h2><p>Choose a Dynasty or Road To Glory save to load equipment options.</p></section>`; bindCommon(); return; }
   content.innerHTML = `${toolHeader(tool)}<section class="card section">${toolLoading(`Reading teams and equipment filters…`)}</section>`; bindCommon();
   try {
     const key = `${tool.id}|${state.activeSave.path}`;
     const prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: state.activeSave.path });
+    if (generation !== equipmentPreparationGeneration || state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
     state.prepared.set(key, prepared);
-    if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
     const freshman = tool.id === "freshman-equipment";
     const savedDonorSettings = structuredClone(state.toolSettings.get(tool.id) ?? {});
     const redshirtScope = redshirtScopeMarkup("equipment-redshirt-group", "all");
     const classAndBody = freshman ? `${multiSelect("equipment-classes", "Class Years", prepared.classes, "Empty means all class years.", [])}${redshirtScope}` : `${multiSelect("equipment-classes", "Class Years", prepared.classes)}${multiSelect("equipment-bodies", "Body Types", ["Standard", "Lean", "Thin", "Muscular", "Heavy"])}${redshirtScope}`;
-    const scope = equipmentWizardPanel(0, "Player Pool", "Choose exactly who can be affected.", `<div class="player-pool-toolbar"><p class="scope-note">Choose All Teams, or Selected Teams and check the teams to change. To skip teams, choose All, then uncheck them.</p></div><div class="player-pool-layout"><section class="player-pool-group team-scope-group equipment-team-only"><div class="team-picker-grid">${teamPicker("equipment-included", "Teams", prepared.teams, "Empty means all teams. Select All, then uncheck any teams you want to skip.")}</div></section><section class="player-pool-group player-filter-group"><div class="ops-subheading">Player Filters</div><label class="toggle-card compact-toggle"><input id="equipment-protect-ea" type="checkbox" checked> <span>Protect Original EA Roster Players<small>Protect players matched to the built-in EA reference. Fictional fillers are excluded from that reference; the current NIL flag is not used.</small></span></label><div class="compact-grid selector-grid player-filter-grid">${multiSelect("equipment-positions", "Positions", [...prepared.positions].sort(positionCompare).map(position => ({ value: position, label: localizedPosition(position) })))}${classAndBody}${skinToneScopeMarkup('equipment')}</div><div class="compact-grid overall-range"><div><label for="equipment-min">Minimum Overall</label><input class="input" id="equipment-min" type="number" min="0" max="99" placeholder="Any"></div><div><label for="equipment-max">Maximum Overall</label><input class="input" id="equipment-max" type="number" min="0" max="99" placeholder="Any"></div></div></section></div>`);
-    const donor = freshman ? equipmentWizardPanel(1, "Donor Settings", "Choose where players copy realistic equipment combinations from.", `<div class="probability-grid">${percentageControl("equipment-cross-percent", "Cross-Position Mixing Chance", 10, "Controls other-position mixing when own-position and other donors are both allowed. Selecting only another position always uses that source. Existing presets retain their original chances.")}${percentageControl("equipment-multiple-percent", "Multiple-Donor Chance", 30, "Mixes helmet, upper-body, and lower-body gear from the usual donor pool. The remaining chance uses one donor.")}</div><p class="muted" id="equipment-mixing-help"></p>${crossDonorMarkup(prepared)}<section class="percentage-section"><h3>Donor Source</h3><label for="equipment-donor">Dynasty / Road To Glory / Roster File</label><div class="input-row"><input class="input" id="equipment-donor" placeholder="Blank uses Active Dynasty"><button type="button" class="button secondary" id="browse-donor">Browse</button><button type="button" class="button secondary" id="equipment-load-donor">Load File</button><button type="button" class="button secondary" id="equipment-active-donor">Use Active</button></div><input type="hidden" id="equipment-donor-fingerprint" value=""><p class="muted" id="equipment-donor-status">Active Dynasty · donor files are read-only. Changing source clears checked donors.</p></section><label for="equipment-donor-mode"><strong>Donor Pool</strong></label><select id="equipment-donor-mode"><option value="top">Top-Rated Players per Position</option><option value="selected">Choose Specific Players from Donor Source</option></select><div id="equipment-top-donors"><label for="equipment-top"># of Donors Per Position</label><input class="input" id="equipment-top" type="number" min="1" step="1" value="30"><p class="muted" id="donor-count-help">Uses the top 30 eligible players at each position.</p><p class="scope-note">More donors provide more variety. Fewer donors keep results closer to the highest-rated players.</p></div><div id="equipment-selected-donors" hidden>${multiSelect("equipment-donor-players", "Donor Players", prepared.donorPlayers ?? [], "Choose at least one donor. Only checked players supply equipment. Eligible roster sophomores, juniors, and seniors are listed. Donors from the Active Dynasty keep their own equipment.")}</div>`) : "";
+    const scope = equipmentWizardPanel(0, "Player Pool", "Choose exactly who can be affected.", `<div class="player-pool-toolbar"><p class="scope-note">Choose All Teams, or Selected Teams and check the teams to change. To skip teams, choose All, then uncheck them.</p></div><div class="player-pool-layout"><section class="player-pool-group team-scope-group equipment-team-only"><div class="team-picker-grid">${teamPicker("equipment-included", "Teams", prepared.teams, "Empty means all teams. Select All, then uncheck any teams you want to skip.")}</div></section><section class="player-pool-group player-filter-group"><div class="ops-subheading">Player Filters</div><div class="compact-grid selector-grid player-filter-grid">${multiSelect("equipment-positions", "Positions", [...prepared.positions].sort(positionCompare).map(position => ({ value: position, label: localizedPosition(position) })))}${classAndBody}${skinToneScopeMarkup('equipment')}</div><div class="compact-grid overall-range"><div><label for="equipment-min">Minimum Overall</label><input class="input" id="equipment-min" type="number" min="0" max="99" placeholder="Any"></div><div><label for="equipment-max">Maximum Overall</label><input class="input" id="equipment-max" type="number" min="0" max="99" placeholder="Any"></div></div></section>${originalEaProtectionMarkup("equipment-protect-ea")}</div>`);
+    const donor = freshman ? equipmentWizardPanel(1, "Donor Settings", "Choose where players copy realistic equipment combinations from.", `<div class="probability-grid">${percentageControl("equipment-cross-percent", "Cross-Position Mixing Chance", 10, "Controls other-position mixing when own-position and other donors are both allowed. Selecting only another position always uses that source. Existing presets retain their original chances.")}${percentageControl("equipment-multiple-percent", "Multiple-Donor Chance", 30, "Mixes helmet, upper-body, and lower-body gear from the usual donor pool. The remaining chance uses one donor.")}</div><p class="muted" id="equipment-mixing-help"></p>${crossDonorMarkup(prepared)}${donorFileSourceMarkup(prepared)}<label for="equipment-donor-mode"><strong>Donor Pool</strong></label><select id="equipment-donor-mode"><option value="top">Top-Rated Players per Position</option><option value="selected">Choose Specific Players from Donor Source</option></select><div id="equipment-top-donors"><label for="equipment-top"># of Donors Per Position</label><input class="input" id="equipment-top" type="number" min="1" step="1" value="30"><p class="muted" id="donor-count-help">Uses the top 30 eligible players at each position.</p><p class="scope-note">More donors provide more variety. Fewer donors keep results closer to the highest-rated players.</p></div><div id="equipment-selected-donors" hidden>${multiSelect("equipment-donor-players", "Donor Players", prepared.donorPlayers ?? [], "Choose at least one donor. Only checked players supply equipment. Eligible roster sophomores, juniors, and seniors are listed. Donors from the Active Dynasty keep their own equipment.")}</div>`) : "";
     const rules = freshman ? equipmentWizardPanel(2, "Equipment Options", "Choose optional ways to add more equipment variety.", `<div class="toggle-grid">${optionalPass("equipment-no-drip", "No Drip Profile", "Gives some players fewer decorative accessories. Linemen keep their gloves and braces.", true)}${optionalPass("equipment-vanilla", "CFB 27 Equipment Pool", "Adds standard game equipment without requiring a mod. Choose items and category chances on Configure. Face paint starts with your donor, and only changes when an enabled pool rolls a replacement.", true)}${optionalPass("equipment-unlocked", "Unlocked Equipment Pool", "Adds equipment that requires Unlocked, including rubber bands, double sleeves, compression-leg layers, branded mouthpieces, thigh pads and custom facepaint. Standard equipment has its own CFB 27 Equipment pool. Custom facepaint does not need to be worn by a donor. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("equipment-ace", "Ace’s Equipment Additions", EquipmentCollisions.aceHelp)}${optionalPass("equipment-raw-accessories", "RAW Accessories Equipment Pool", "Adds Raw turtlenecks, diamond and gold/silver cross necklaces, white/black/primary Battle and Nike skullcaps, five backplates for players without a flak jacket, optional RAW Jamo sleeves (off by default), and custom facepaint, eye tape, and diamond-earring/facepaint combinations. Can be combined with the Unlocked pool. <strong class=\"requirement\">Requires RAW Accessories v3.2.1+ by Delonte RAW.</strong>")}${optionalPass("equipment-specter", "Specter’s Helmets &amp; Visors", EquipmentCollisions.specterHelp)}${optionalPass("equipment-truck", "ELJAX's Equipment Truck Pool", "Adds team-branded sleeves and visors, brand-logo chin covers, QB-only waist playcall bands, logo handwarmers, and jersey-number/cross thigh pads. Configure items and chances for each category; logo handwarmers start disabled. <strong class='requirement'>Requires GameDay Gear v2.0+ (ELJAX's Equipment Truck) by ElJax YT.</strong>")}</div><div id="equipment-no-drip-chances" hidden>${noDripSettingsMarkup()}</div><div id="equipment-expanded-chance" hidden><input type="hidden" id="equipment-expanded-percent" value="10"></div>${modPoolControlsMarkup()}<p class="scope-note">Your Player Pool selections decide which players can be changed. Configure each mod pool to choose allowed items and independent category chances. These choices control new pool additions, not equipment already copied from donors.</p>`) : equipmentWizardPanel(1, "Correction Passes", "Choose the equipment issues you want the toolkit to correct.", `<div class="ops-subheading">Helmet / Face</div><section class="helmet-pass-block">${ruleToggle("fix-helmet", "Improve Helmets and Facemasks", "Repair helmet combinations or apply a chosen helmet mix. Configure helmet percentages and compatible facemask pools together below, including offensive line.")}${helmetEditorControls()}</section><div class="toggle-grid">${ruleToggle("fix-visors", "Hand Out Visors", "Adds Oakley Clear visors using configurable chances and limits for each position group.")}${visorSettingsMarkup(prepared)}${ruleToggle("fix-oakley-visors", "Brand Existing Visors", "Swaps unbranded clear, reflective, dark, and smoke visors to their matching Oakley variants. Does not add visors or change the tint.", false)}</div><div class="ops-divider"></div><div class="ops-subheading">Uniform Fit</div><div class="toggle-grid">${ruleToggle("fix-pants", "Above-Knee Pants", "Changes long pants to the above-knee style.")}${ruleToggle("fix-rolled", "Rolled-Jersey Undershirts", "Adds a visible undershirt to cropped jerseys that need one, while keeping the occasional no-shirt look.")}${ruleToggle("fix-socks", "Mid-Sock Replacement", `${prepared.sockDistribution} Offensive linemen keep mid socks.`)}</div>${undershirtSettingsMarkup(prepared)}<div id="remove-equipment-field">${checkboxPicker("equipment-remove-items", "Items to Remove", prepared.removalCatalog??[], "Choose optional items to remove. Player filters apply to every selected item. All and Clear affect the current category and search results.")}</div><div class="ops-divider"></div><div class="ops-subheading">Compatibility &amp; Style</div><div class="toggle-grid">${ruleToggle("fix-sleeves", "Equipment Compatibility", "Fixes equipment combinations that overlap or do not fit together correctly.")}${ruleToggle("fix-nike", "Nike Thigh Pads", "Replaces generic thigh pads with the Nike version.")}${ruleToggle("fix-clear-tattoos", "Clear Tattoos", "Removes arm, leg, and other tattoos from eligible players without changing equipment. Cannot be combined with Add Tattoos.", false)}${ruleToggle("fix-remove-equipment", "Remove Specific Item(s)", "Remove chosen items from the players and teams selected above. Matches original and final items, after your other changes.", false)}${ruleToggle("fix-handwarmers", "Remove Handwarmers", "Removes existing handwarmers only. Waist playcall bands and every other item stay unchanged.", false)}</div>`);
     const mouthpieceColorChoice = `<div id="unlocked-mouthpiece-color-field" class="configuration-stack" hidden><div class="configuration-field"><label for="unlocked-mouthpiece-colors"><strong>Mouthpiece Colors</strong></label><select id="unlocked-mouthpiece-colors"><option value="safe">Team Colors, Black, or White (Recommended)</option><option value="random">Allow Randomly Colored Mouthpieces</option></select><p class="muted">Team colors include the verified Battle, Nike, and Shock two-color combinations. The colorful option also adds unbranded, Battle, and NXTRND hanging pacifiers in bright colors. Pink is rare. Existing mouthpieces are preserved by default.</p></div>${mouthpiecePositionMarkup(prepared)}${optionalPass("randomize-existing-mouthpieces", "Reroll Existing Mouthpieces", "Replaces existing mouthpieces using the same pool, brand frequency, position rules, and color setting as new mouthpieces. Leave off to preserve them. Position settings apply to additions and rerolls.")}${percentageControl("mouthpiece-branded-frequency", "Branded Mouthpiece Frequency (%)", 75, "Current Defaults rolls the brand first. Custom Position Settings rolls the style first; this is then the branded chance among hanging mouthpieces. Verified branded designs are hanging only. Pink stays rare.")}</div>`;
-    const optional = freshman ? "" : equipmentWizardPanel(2, "Modded Correction Passes", "Optional fixes for specific equipment mods.", `<div class="toggle-grid">${optionalPass("fix-unlocked-mouthpieces", "Add Mouthpieces", "Adds position-appropriate mouthpieces to most eligible players without removing valid existing ones. Mouthpiece Frequency is both the chance per eligible player and the per-team limit. It starts at 85%; Fill to Frequency skips the roll. Known non-mouthpiece items incorrectly stored in the mouthpiece slot are repaired and clearly labeled in Preview. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-recolor", "Recolor Accessories", "Gives players matching accessory colors. Tape matches their accessory color by default, or uses your team-by-team percentages. Includes all Equipment Truck sleeve colors. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra. RAW Accessories items require v3.2.1+; GameDay Gear items require v2.0+.</strong>")}${optionalPass("fix-unlocked-lower-jersey", "Lower Rolled Jersey", "Lowers the two supported rolled-jersey styles up to your position caps. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-cutoff-pants", "Cutoff Pants", "Add cutoff pants at your chosen frequencies. You can also replace all below-knee pants in your player selection. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-socks", "Unlocked Sock Styles", "Replaces vanilla mid socks with Crew Cut and vanilla high socks with Unlocked High Socks. Takes priority over Mid-Sock Replacement. Leg tattoos preserve sock styles. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-tattoos", "Add Tattoos", "Adds mostly arm tattoos, sometimes leg tattoos, and occasionally both. Both arms may receive different tattoos. Existing sleeves and tattoos are preserved; leg tattoos preserve socks and retain the existing bare-leg adjustment. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-bears-pads", "Bear’s Pads Sleeve Fit", "Fixes Double, Padded, and Compression sleeves on Standard body types only. Changes only the affected arm sleeves. <strong class=\"requirement\">Requires Bear’s Pads by Bear5.</strong>")}</div><div id="bears-pads-style-field" hidden><label for="bears-pads-style"><strong>Replacement Style</strong></label><select id="bears-pads-style"><option value="shooter">Shooter Sleeve — Keep Color</option><option value="none">No Sleeve</option><option value="mixed">50/50 Shooter Sleeve or No Sleeve</option></select><p class="muted">Shooter sleeves keep the existing outer sleeve color where available. The mixed option rolls separately for each affected arm.</p></div>${mouthpieceColorChoice}${accessoryRecolorControls(prepared)}${uniformCapMarkup(prepared)}<div id="unlocked-tattoo-field" class="configuration-stack" hidden><div class="configuration-field"><label for="unlocked-tattoo-cap"><strong>Tattoo Frequency</strong></label><div class="input-suffix"><input class="input" id="unlocked-tattoo-cap" type="number" min="0" max="100" step="1" value="30"><span>%</span></div><p class="muted">Players with tattoos count first and keep them. Fill to Frequency tries to add enough to reach your target. Main-school rosters and built-in FCS rosters have separate counts.</p></div>${multiSelect("unlocked-tattoo-pool", "Tattoo Pool", prepared.tattooPool ?? [], "Choose the designs that may be added. Japanese and Polynesian styles start unchecked; select them to include them. All includes every style. Clear means no new tattoos; existing tattoos are kept. CujoMatty and leg designs retain numbers because their source names do not describe the artwork.", (prepared.tattooPool ?? []).filter(item => item.defaultSelected !== false).map(item => item.value))}</div>`);
-    const workflow = `<div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Recommended Flow</strong><span>${freshman ? "Run Equipment Randomizer, review the exact preview, then run Equipment Patcher." : "Run after Equipment Randomizer to clean up compatibility and presentation issues."}</span></div></div>`;
-    const review = equipmentWizardPanel(3, "Review", "Confirm every setting before generating the exact preview.", equipmentReviewPanel(tool.id, prepared));
+    const optional = freshman ? "" : equipmentWizardPanel(2, "Modded Correction Passes", "Optional fixes for specific equipment mods.", `<div class="toggle-grid">${optionalPass("fix-unlocked-mouthpieces", "Add Mouthpieces", "Adds position-appropriate mouthpieces to most eligible players without removing valid existing ones. Mouthpiece Frequency is both the chance per eligible player and the per-team limit. It starts at 85%; Fill to Frequency skips the roll. Known non-mouthpiece items incorrectly stored in the mouthpiece slot are repaired and clearly labeled in Preview. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-recolor", "Recolor Accessories", "Gives players matching accessory colors. Tape matches their accessory color by default, or uses your team-by-team percentages. Includes all Equipment Truck sleeve colors. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-lower-jersey", "Lower Rolled Jersey", "Lowers the two supported rolled-jersey styles up to your position caps. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-cutoff-pants", "Cutoff Pants", "Add cutoff pants at your chosen frequencies. You can also replace all below-knee pants in your player selection. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-socks", "Unlocked Sock Styles", "Replaces vanilla mid socks with Crew Cut and vanilla high socks with Unlocked High Socks. Takes priority over Mid-Sock Replacement. Leg tattoos preserve sock styles. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-unlocked-tattoos", "Add Tattoos", "Adds mostly arm tattoos, sometimes leg tattoos, and occasionally both. Both arms may receive different tattoos. Existing sleeves and tattoos are preserved; leg tattoos preserve socks and retain the existing bare-leg adjustment. <strong class=\"requirement\">Requires CFB27 Unlocked v0.99+ by Orckestra.</strong>")}${optionalPass("fix-bears-pads", "Bear’s Pads Sleeve Fit", "Fixes Double, Padded, and Compression sleeves on Standard body types only. Changes only the affected arm sleeves. <strong class=\"requirement\">Requires Bear’s Pads by Bear5.</strong>")}</div><div id="bears-pads-style-field" hidden><label for="bears-pads-style"><strong>Replacement Style</strong></label><select id="bears-pads-style"><option value="shooter">Shooter Sleeve — Keep Color</option><option value="none">No Sleeve</option><option value="mixed">50/50 Shooter Sleeve or No Sleeve</option></select><p class="muted">Shooter sleeves keep the existing outer sleeve color where available. The mixed option rolls separately for each affected arm.</p></div>${mouthpieceColorChoice}${accessoryRecolorControls(prepared)}${uniformCapMarkup(prepared)}<div id="unlocked-tattoo-field" class="configuration-stack" hidden><div class="configuration-field"><label for="unlocked-tattoo-cap"><strong>Tattoo Frequency</strong></label><div class="input-suffix"><input class="input" id="unlocked-tattoo-cap" type="number" min="0" max="100" step="1" value="30"><span>%</span></div><p class="muted">Players with tattoos count first and keep them. Fill to Frequency tries to add enough to reach your target. Main-school rosters and built-in FCS rosters have separate counts.</p></div>${multiSelect("unlocked-tattoo-pool", "Tattoo Pool", prepared.tattooPool ?? [], "Choose the designs that may be added. Japanese and Polynesian styles start unchecked; select them to include them. All includes every style. Clear means no new tattoos; existing tattoos are kept. CujoMatty and leg designs retain numbers because their source names do not describe the artwork.", (prepared.tattooPool ?? []).filter(item => item.defaultSelected !== false).map(item => item.value))}</div>`);
     content.innerHTML = `${toolHeader(tool)}${freshman ? randomizerWorkspaceMarkup({scope,donor,rules}) : patcherWorkspaceMarkup({scope,rules,optional})}${equipmentPreviewWorkspace(tool.id, prepared)}`;
-    bindCommon(); bindEquipment(tool.id); restoreToolSettings(); bindEquipmentWizard(tool.id); await restoreDonorSelection(savedDonorSettings); if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return; captureToolSettings(); updateEquipmentScopeStats(prepared); updateEquipmentReview(tool.id, prepared);
+    bindCommon(); bindEquipment(tool.id); restoreToolSettings(); if (freshman) mountRandomizerFlow(); else mountPatcherFlow(); await restoreDonorSelection(savedDonorSettings); if (generation !== equipmentPreparationGeneration || state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return; captureToolSettings(); updateEquipmentScopeStats(prepared); updateEquipmentReview(tool.id, prepared);
     const cachedPreview = state.equipmentPreviews.get(tool.id); if (cachedPreview) { renderResult(document.querySelector("#run-output"), cachedPreview); document.querySelector("#equipment-apply").disabled = !cachedPreview.planId || cachedPreview.details?.canApply === false; showEquipmentPreviewWorkspace(true); }
-  } catch (error) { showError(readableError(error)); }
+  } catch (error) { if (generation === equipmentPreparationGeneration && state.page === tool.id) showError(readableError(error)); }
 }
 function equipmentActions(toolId) { return `<div class="actions"><button class="button secondary" id="equipment-preview" ${state.activeSave?.exists ? "" : "disabled"}>Preview Changes</button><button class="button" id="equipment-apply" disabled>Back up & apply preview</button></div><div id="run-output"></div>`; }
 const selected = id => [...(document.querySelector(id)?.selectedOptions ?? [])].map(option => option.value);
@@ -397,7 +580,66 @@ function equipmentOptions(toolId) {
 }
 function invalidateEquipment(toolId) { state.equipmentPreviews.delete(toolId); const apply = document.querySelector("#equipment-apply"); if (apply) apply.disabled = true; }
 function updateEquipmentScopeStats(prepared) { const positions = selected("#equipment-positions"), teamNode = document.querySelector("#equipment-team-stat"), positionNode = document.querySelector("#equipment-position-stat"); if (teamNode) teamNode.textContent = equipmentAvailableTeamCount(prepared).toLocaleString(); if (positionNode) positionNode.textContent = positions.length ? positions.length.toLocaleString() : "ALL"; }
-async function runEquipment(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = document.querySelector("#run-output"), wizardStatus = document.querySelector("#equipment-wizard-status"), statusTarget = mode === "preview" ? wizardStatus : output, preview = state.equipmentPreviews.get(toolId), options = mode === "preview" ? equipmentOptions(toolId) : { planId: preview?.planId }; if (mode === "apply" && (!preview?.planId || preview.details?.canApply === false)) return; document.querySelectorAll("#equipment-preview,#equipment-apply").forEach(button => button.disabled = true); statusTarget.innerHTML = `${toolLoading(`${mode === "preview" ? "Building exact equipment preview…" : "Verifying preview, backing up, and applying…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.equipmentPreviews.set(toolId, result); else state.equipmentPreviews.delete(toolId); renderResult(output, result); const projected = document.querySelector("#equipment-change-stat"); if (projected) projected.textContent = String(result.summary?.[0]?.value ?? 0); await refreshHistory().catch(() => {}); if (!currentToolRun(output, runSave, runPage, runToken)) return; document.querySelector("#equipment-preview").disabled = false; document.querySelector("#equipment-apply").disabled = mode !== "preview" || !result.planId || result.details?.canApply === false; if (mode === "preview") { wizardStatus.innerHTML = ""; const prepared = state.prepared.get(`${toolId}|${state.activeSave.path}`); if (prepared) updateEquipmentReview(toolId, prepared); showEquipmentPreviewWorkspace(true); } else if(toolId==='freshman-equipment')await offerEquipmentPlayerDna(result,runSave,runPage); } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.equipmentPreviews.delete(toolId); if(mode==='apply' && state.equipmentPreviews.get(toolId)===preview)renderResult(output,preview); showError(readable,statusTarget); markRunFailure(statusTarget,readable,mode); document.querySelector('#equipment-preview').disabled=false; document.querySelector('#equipment-apply').disabled=!state.equipmentPreviews.get(toolId)?.planId||state.equipmentPreviews.get(toolId)?.details?.canApply===false; } }
+async function runEquipment(toolId, mode) {
+  const runSave = state.activeSave?.path, runPage = state.page;
+  const output = content.querySelector("#run-output"), edit = content.querySelector("#equipment-edit-settings");
+  const previewButton = content.querySelector("#equipment-preview"), apply = content.querySelector("#equipment-apply");
+  const previous = state.equipmentPreviews.get(toolId);
+  const isPreview = mode === "preview";
+  if (!isPreview && (!previous?.planId || previous.details?.canApply === false)) return;
+
+  let options;
+  if (isPreview) {
+    const scopeMode = content.querySelector("#selection-mode-equipment-included");
+    if (scopeMode?.value === "selected" && !selected("#equipment-included").length) {
+      toast("Select at least one recipient team, or choose All Teams.");
+      return;
+    }
+    try { options = equipmentOptions(toolId); }
+    catch (error) {
+      showError(readableError(error), content.querySelector("#equipment-wizard-status"));
+      return;
+    }
+    state.equipmentPreviews.delete(toolId);
+    showEquipmentPreviewWorkspace(true);
+  } else options = { planId: previous.planId };
+
+  previewButton.disabled = true;
+  apply.disabled = true;
+  edit.disabled = true;
+  output.innerHTML = toolLoading(isPreview ? "Building exact equipment preview…" : "Verifying preview, backing up, and applying…");
+  const token = beginToolRun(output);
+  const current = () => currentToolRun(output, runSave, runPage, token);
+  try {
+    const result = await window.cfbToolkit.runTool({ toolId, savePath: runSave, mode, options });
+    if (!current()) { await refreshHistory().catch(() => {}); return; }
+    if (isPreview) state.equipmentPreviews.set(toolId, result);
+    else state.equipmentPreviews.delete(toolId);
+    renderResult(output, result);
+    await refreshHistory().catch(() => {});
+    if (!current()) return;
+    if (isPreview) {
+      content.querySelector("#equipment-wizard-status").textContent = "";
+      const prepared = state.prepared.get(`${toolId}|${runSave}`);
+      if (prepared) updateEquipmentReview(toolId, prepared);
+    } else if (toolId === "freshman-equipment") await offerEquipmentPlayerDna(result, runSave, runPage);
+  } catch (error) {
+    if (!current()) return;
+    const readable = readableError(error);
+    if (/cached result|expired|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.equipmentPreviews.delete(toolId);
+    if (!isPreview && state.equipmentPreviews.get(toolId) === previous) renderResult(output, previous);
+    showError(readable, output);
+    markRunFailure(output, readable, mode);
+  } finally {
+    if (current()) {
+      previewButton.disabled = false;
+      edit.disabled = false;
+      const result = state.equipmentPreviews.get(toolId);
+      apply.disabled = !result?.planId || result.details?.canApply === false;
+      refreshPatcherFlow();
+    }
+  }
+}
 function percentageControl(id, label, value, helper = "") { return `<div><label for="${id}"><strong>${label}</strong></label><div class="input-suffix"><input class="input" id="${id}" type="number" min="0" max="100" step="1" value="${value}"><span>%</span></div>${helper ? `<p class="muted">${helper}</p>` : ""}</div>`; }
 function noDripChanceSummary() { return noDripPositionSummary(); }
 function bindEquipment(toolId) {
@@ -497,39 +739,39 @@ function forceWinReviewRows(prepared) {
 function forceWinReviewMarkup(prepared) { return `<div class="force-review-grid">${forceWinReviewRows(prepared).map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join("")}</div>`; }
 function forceWinCompactConfiguration(prepared) { return forceWinReviewRows(prepared).slice(0, 4).map(([, value]) => `<span class="selection-chip">${escapeHtml(value)}</span>`).join(""); }
 function updateForceWinReview(prepared) { const review = document.querySelector("#force-review-summary"), compact = document.querySelector("#force-preview-compact"), full = document.querySelector("#force-preview-configuration"); if (review) review.innerHTML = forceWinReviewMarkup(prepared); if (compact) compact.innerHTML = forceWinCompactConfiguration(prepared); if (full) full.innerHTML = forceWinReviewMarkup(prepared); }
-function showForceWinStage(stage) { const config = document.querySelector("#force-config-workspace"), review = document.querySelector("#force-review-workspace"), preview = document.querySelector("#force-preview-workspace"); if (config) config.hidden = stage !== "config"; if (review) review.hidden = stage !== "review"; if (preview) preview.hidden = stage !== "preview"; }
+function showForceWinStage(stage) { const config = document.querySelector("#force-config-workspace"), review = document.querySelector("#force-review-workspace"), preview = document.querySelector("#force-preview-workspace"); if (config) config.hidden = stage !== "config"; if (review) review.hidden = stage !== "review"; if (preview) preview.hidden = stage !== "preview"; ToolkitWorkspace.scrollToStart(); }
 async function forceWinPage(tool) {
-  if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card empty"><h2>Select an Active Save</h2><p>Choose a manual Dynasty save to load the season and schedule.</p></section>`; bindCommon(); return; }
-  content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card section">${toolLoading(`Reading season and schedule context…`)}</section>`; bindCommon();
+  if (!state.activeSave?.exists) { content.innerHTML = toolHeader(tool) + inputCard(tool); bindCommon(); return; }
+  const lifecycle = prepareOperationalPage(tool);
+  content.innerHTML = toolHeader(tool) + `<section class="card section">${toolLoading("Preparing the season and schedule…")}</section>`;
   try {
-    const key = `${tool.id}|${state.activeSave.path}`; let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: state.activeSave.path }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
+    const prepared = await lifecycle.prepare();
+    if (!prepared || !lifecycle.current()) return;
     updateDynastySeasonContext(prepared);
-    const controls = `<div class="eyebrow">Season ${prepared.season} · current week ${prepared.currentWeek}</div><h2>Choose What to Do</h2><label for="force-action">Action</label><select id="force-action"><option value="evaluate">Evaluate and Propose Force Wins</option><option value="clear">Clear Existing Force Wins</option></select><div id="force-evaluate"><label for="force-scope">Schedule Scope</label><select id="force-scope"><option value="regular">Remaining Regular Season</option><option value="next">Next Playable Week</option><option value="week">One Future Week</option></select><div id="force-week-field" hidden><label for="force-week">Future Week (1–14)</label><input class="input" id="force-week" type="number" min="1" max="14"></div><div class="field-grid"><div><label for="force-involvement">Tool Involvement</label><select id="force-involvement">${prepared.involvement.map(item => `<option value="${item.value}" ${item.value === "medium" ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select><p class="muted" id="force-involvement-description"></p></div><div><label for="force-profile">Matchup Model</label><select id="force-profile">${prepared.profiles.map(item => `<option value="${item.value}" ${item.value === "balanced" ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}<option value="custom">Custom Matchup Model</option></select><p class="muted" id="force-profile-description"></p></div></div>${customMatchupMarkup()}<label class="check-row"><input id="force-fcs" type="checkbox"> Force every eligible FCS matchup</label><p class="muted" data-help-for="force-fcs">Automatically forces the favorite in eligible FCS games, while still protecting skipped teams, completed games and the active week. The matchup model separately controls the FCS mismatch multiplier.</p>${teamPicker("force-skipped", "Teams to skip", prepared.teams, "Selected teams are protected from changes. User-controlled teams are selected by default; clear the selection to protect none.", prepared.userControlledTeamIds)}</div><div id="force-clear" hidden><label for="force-clear-scope">Clear Scope</label><select id="force-clear-scope"><option value="remaining">All Assigned Games from the Current Week Forward</option><option value="week">One Week</option><option value="team">Every Assigned Game Involving One Team</option></select><div id="force-clear-week-field" hidden><label for="force-clear-week">Week (0–15)</label><input class="input" id="force-clear-week" type="number" min="0" max="15"></div><div id="force-clear-team-field" hidden><label for="force-clear-team-search">Find an Exact Team</label><input class="input" id="force-clear-team-search" placeholder="Search full team names" autocomplete="off"><select id="force-clear-team"><option value="">Choose One Exact Team…</option>${prepared.teams.map(team => `<option value="${escapeHtml(team.value)}">${escapeHtml(team.label)}</option>`).join("")}</select></div></div><div class="actions"><button class="button" id="force-review-settings">Review Settings →</button></div>`;
+    const controls = `<div class="eyebrow">Season ${prepared.season} · current week ${prepared.currentWeek}</div><h2>Choose What to Do</h2><label for="force-action">Action</label><select id="force-action"><option value="evaluate">Evaluate and Propose Force Wins</option><option value="clear">Clear Existing Force Wins</option></select><div id="force-evaluate"><label for="force-scope">Schedule Scope</label><select id="force-scope"><option value="regular">Remaining Regular Season</option><option value="next">Next Playable Week</option><option value="week">One Eligible Week</option></select><div id="force-week-field" hidden><label for="force-week">${prepared.weekZeroAvailable ? "Week (0–14)" : "Future Week (1–14)"}</label><input class="input" id="force-week" type="number" min="${prepared.weekZeroAvailable ? 0 : Math.min(prepared.currentWeek + 1, 14)}" max="14"></div><div class="field-grid"><div><label for="force-involvement">Tool Involvement</label><select id="force-involvement">${prepared.involvement.map(item => `<option value="${item.value}" ${item.value === "medium" ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select><p class="muted" id="force-involvement-description"></p></div><div><label for="force-profile">Matchup Model</label><select id="force-profile">${prepared.profiles.map(item => `<option value="${item.value}" ${item.value === "balanced" ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}<option value="custom">Custom Matchup Model</option></select><p class="muted" id="force-profile-description"></p></div></div>${customMatchupMarkup()}<label class="check-row"><input id="force-fcs" type="checkbox"> Force every eligible FCS matchup</label><p class="muted" data-help-for="force-fcs">Automatically forces the favorite in eligible FCS games and keeps the same matchup protections. The matchup model separately controls the FCS mismatch multiplier.</p>${teamPicker("force-skipped", "Teams to skip", prepared.teams, "Selected teams are protected from changes. User-controlled teams are selected by default; clear the selection to protect none.", prepared.userControlledTeamIds)}</div><div id="force-clear" hidden><label for="force-clear-scope">Clear Scope</label><select id="force-clear-scope"><option value="remaining">All Assigned Games from the Current Week Forward</option><option value="week">One Week</option><option value="team">Every Assigned Game Involving One Team</option></select><div id="force-clear-week-field" hidden><label for="force-clear-week">Week (0–15)</label><input class="input" id="force-clear-week" type="number" min="0" max="15"></div><div id="force-clear-team-field" hidden><label for="force-clear-team-search">Find an Exact Team</label><input class="input" id="force-clear-team-search" placeholder="Search full team names" autocomplete="off"><select id="force-clear-team"><option value="">Choose One Exact Team…</option>${prepared.teams.map(team => `<option value="${escapeHtml(team.value)}">${escapeHtml(team.label)}</option>`).join("")}</select></div></div><div class="actions"><button class="button" id="force-review-settings">Review Settings →</button></div>`;
     content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card section force-config-workspace" id="force-config-workspace">${controls}</section><section class="card section force-review-workspace" id="force-review-workspace" hidden><div class="review-intro"><div><div class="eyebrow">Step 2</div><h2>Review Settings</h2><p>Make sure everything looks right before the toolkit checks your schedule.</p></div><button type="button" class="button secondary" id="force-edit-settings">Edit Settings</button></div><div id="force-review-summary"></div><div id="force-review-status"></div><div class="actions"><button type="button" class="button secondary" id="force-review-back">← Back</button><button type="button" class="button" id="force-preview">Approve Settings &amp; Preview Schedule →</button></div></section><section class="force-preview-workspace" id="force-preview-workspace" hidden><header class="dedicated-preview-header"><div><div class="eyebrow">Preview Complete — Save Unchanged</div><h2>Smart Force Win Preview</h2><p>Review the schedule decisions below. Nothing is written to your save until you choose Apply.</p></div><button type="button" class="button secondary" id="force-preview-edit-settings">Edit Settings</button></header><section class="current-configuration"><div><strong>Current Configuration</strong><div class="configuration-chips" id="force-preview-compact"></div></div><details><summary>View Full Configuration</summary><div id="force-preview-configuration"></div></details></section><div id="run-output"></div><div class="preview-apply-bar actions"><div><strong>Ready to apply these schedule changes?</strong><span>The toolkit creates a backup first, then writes exactly what is shown in this preview.</span></div><button class="button" id="force-apply" disabled>Back Up &amp; Apply Preview</button></div></section>`;
-    installUserScheduleControl(prepared, tool.id); bindCommon(); bindForceWin(tool.id, prepared); updateForceWinReview(prepared);
+    installUserScheduleControl(prepared, tool.id); bindCommon(); bindForceWin(tool.id, prepared); updateForceWinReview(prepared); mountRemainingToolFlow();
     const cachedPreview = state.forceWinPreviews.get(tool.id); if (cachedPreview) { renderResult(document.querySelector("#run-output"), cachedPreview); document.querySelector("#force-apply").disabled = !cachedPreview.planId; showForceWinStage("preview"); }
-  } catch (error) { showError(readableError(error)); }
+  } catch (error) { lifecycle.showFailure(error, () => forceWinPage(tool)); }
 }
 function forceWinOptions() { return { action: document.querySelector("#force-action").value, scope: document.querySelector("#force-scope").value, week: document.querySelector("#force-week").value, involvement: document.querySelector("#force-involvement").value, modelProfile: document.querySelector("#force-profile").value, customModel: readJsonControl("force-custom-model-json", null), forceAllFcs: document.querySelector("#force-fcs").checked, userScheduleOnly: document.querySelector("#force-user-only").checked, skippedTeamIds: selected("#force-skipped"), clearScope: document.querySelector("#force-clear-scope").value, clearWeek: document.querySelector("#force-clear-week").value, clearTeamId: document.querySelector("#force-clear-team").value }; }
 function invalidateForceWin(toolId) { state.forceWinPreviews.delete(toolId); const apply = document.querySelector("#force-apply"); if (apply) apply.disabled = true; }
-async function runForceWin(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = mode === "preview" ? document.querySelector("#force-review-status") : document.querySelector("#run-output"), preview = state.forceWinPreviews.get(toolId), options = mode === "preview" ? forceWinOptions() : { planId: preview?.planId, leaveUnchangedRows: preview?.details?.leaveUnchangedRows ?? [] }; if (mode === "apply" && (!preview?.planId || preview.details?.canApply === false)) return; if (mode === "preview" && !await confirmForceWinUserTeams(state.prepared.get(`${toolId}|${state.activeSave.path}`), options)) return; document.querySelectorAll("#force-preview,#force-apply").forEach(button => button.disabled = true); rememberRunPresentation(output); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Checking the schedule and building your preview…" : "Creating a backup and applying the approved schedule changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") { state.forceWinPreviews.set(toolId, result); const previewOutput = document.querySelector("#run-output"); renderResult(previewOutput, result); output.innerHTML = ""; showForceWinStage("preview"); } else { state.forceWinPreviews.delete(toolId); renderResult(output, result); } await refreshHistory().catch(() => {}); if (!currentToolRun(output, runSave, runPage, runToken)) return; document.querySelector("#force-preview").disabled = false; document.querySelector("#force-apply").disabled = mode !== "preview" || !result.planId || result.details?.canApply === false; } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.forceWinPreviews.delete(toolId); if(mode === "apply" && state.forceWinPreviews.get(toolId) === preview) renderResult(output,preview); showError(readable,output); markRunFailure(output,readable,mode); document.querySelector("#force-preview").disabled = false; document.querySelector("#force-apply").disabled = !state.forceWinPreviews.get(toolId)?.planId || state.forceWinPreviews.get(toolId)?.details?.canApply === false; } }
+async function runForceWin(toolId, mode) { const active = state.activeSave, runSave = active?.path, runPage = state.page; const output = mode === "preview" ? document.querySelector("#force-review-status") : document.querySelector("#run-output"), preview = state.forceWinPreviews.get(toolId), options = mode === "preview" ? forceWinOptions() : { planId: preview?.planId, leaveUnchangedRows: preview?.details?.leaveUnchangedRows ?? [] }; if (mode === "apply" && (!preview?.planId || preview.details?.canApply === false)) return; if (mode === "preview" && !await confirmForceWinUserTeams(state.prepared.get(`${toolId}|${runSave}`), options)) return; if (state.activeSave !== active || state.page !== runPage || !output?.isConnected) return; document.querySelectorAll("#force-preview,#force-apply").forEach(button => button.disabled = true); rememberRunPresentation(output); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Checking the schedule and building your preview…" : "Creating a backup and applying the approved schedule changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: runSave, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") { state.forceWinPreviews.set(toolId, result); const previewOutput = document.querySelector("#run-output"); renderResult(previewOutput, result); output.innerHTML = ""; showForceWinStage("preview"); } else { state.forceWinPreviews.delete(toolId); renderResult(output, result); } await refreshHistory().catch(() => {}); if (!currentToolRun(output, runSave, runPage, runToken)) return; document.querySelector("#force-preview").disabled = false; document.querySelector("#force-apply").disabled = mode !== "preview" || !result.planId || result.details?.canApply === false; } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.forceWinPreviews.delete(toolId); if(mode === "apply" && state.forceWinPreviews.get(toolId) === preview) renderResult(output,preview); showError(readable,output); markRunFailure(output,readable,mode); document.querySelector("#force-preview").disabled = false; document.querySelector("#force-apply").disabled = !state.forceWinPreviews.get(toolId)?.planId || state.forceWinPreviews.get(toolId)?.details?.canApply === false; } }
 function bindForceWin(toolId, prepared) { const normalize = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, ""); const rankTeams = (query, select, includeBlank = false) => { const selectedValues = new Set([...select.selectedOptions].map(option => option.value)), needle = normalize(query); const ranked = prepared.teams.map((team, index) => ({ team, index, normalized: normalize(team.label) })).sort((a, b) => { const score = item => !needle ? 3 : item.normalized === needle ? 0 : item.normalized.startsWith(needle) ? 1 : item.normalized.includes(needle) ? 2 : 3; return score(a) - score(b) || a.team.label.localeCompare(b.team.label) || a.index - b.index; }); select.innerHTML = `${includeBlank ? '<option value="">Choose One Exact Team…</option>' : ""}${ranked.map(({ team }) => `<option value="${escapeHtml(team.value)}" ${selectedValues.has(String(team.value)) ? "selected" : ""}>${escapeHtml(team.label)}</option>`).join("")}`; select.scrollTop = 0; requestAnimationFrame(() => { select.scrollTop = 0; }); if (!includeBlank) updateMultiSelectCount(select); }; const descriptions = { minimum: "Only steps in for overwhelming mismatches.", low: "Steps in for large and overwhelming mismatches.", medium: "Steps in for clear, large, and overwhelming mismatches.", high: "Can step in for any eligible matchup, including close games.", protect: "Leaves close games and away rivalry favorites alone, may decide medium mismatches, and protects the favorite in high or extreme mismatches.", maximum: "Assigns the favorite in every eligible mismatch category." }; const sync = (invalidate = true) => { const clear = document.querySelector("#force-action").value === "clear"; document.querySelector("#force-evaluate").hidden = clear; document.querySelector("#force-clear").hidden = !clear; document.querySelector("#force-week-field").hidden = document.querySelector("#force-scope").value !== "week"; document.querySelector("#force-clear-week-field").hidden = document.querySelector("#force-clear-scope").value !== "week"; document.querySelector("#force-clear-team-field").hidden = document.querySelector("#force-clear-scope").value !== "team"; const profile = prepared.profiles.find(item => item.value === document.querySelector("#force-profile").value); document.querySelector("#force-profile-description").textContent = profile?.description || ""; document.querySelector("#force-involvement-description").textContent = descriptions[document.querySelector("#force-involvement").value] || ""; if (invalidate) invalidateForceWin(toolId); updateForceWinReview(prepared); }; document.querySelector("#force-clear-team-search").addEventListener("input", event => rankTeams(event.target.value, document.querySelector("#force-clear-team"), true)); document.querySelectorAll("#force-action,#force-scope,#force-clear-scope,#force-profile,#force-involvement").forEach(input => input.addEventListener("change", () => sync(true))); document.querySelectorAll("#force-evaluate input,#force-evaluate select,#force-clear input,#force-clear select").forEach(input => input.addEventListener("change", () => { invalidateForceWin(toolId); updateForceWinReview(prepared); })); document.querySelector("#force-review-settings").addEventListener("click", () => { updateForceWinReview(prepared); showForceWinStage("review"); }); document.querySelectorAll("#force-edit-settings,#force-review-back,#force-preview-edit-settings").forEach(button => button.addEventListener("click", () => showForceWinStage("config"))); document.querySelector("#force-preview").addEventListener("click", () => runForceWin(toolId, "preview")); document.querySelector("#force-apply").addEventListener("click", () => runForceWin(toolId, "apply")); sync(false); }
 
 const DEALBREAKER_DEFAULTS = { Invalid: 0, PlayingTime: 25, ProPotential: 10, PlayingStyle: 5, ChampionshipContender: 10, BrandExposure: 15, ProximityToHome: 15, CoachPrestige: 10, ConferencePrestige: 10 };
 const dealbreakerLabels = { Invalid: "None", PlayingTime: "Playing Time", ProPotential: "Pro Potential", PlayingStyle: "Playing Style", ChampionshipContender: "Championship Contender", BrandExposure: "Brand Exposure", ProximityToHome: "Proximity To Home", CoachPrestige: "Coach Prestige", ConferencePrestige: "Conference Prestige" };
 async function dealbreakerPage(tool) {
-  if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card empty"><h2>Select an Active Save</h2><p>Choose a Dynasty or Road To Glory save to load dealbreaker settings.</p></section>`; bindCommon(); return; }
-  content.innerHTML = `${toolHeader(tool)}${inputCard()}<section class="card section">${toolLoading(`Preparing dealbreaker settings…`)}</section>`; bindCommon();
+  if (!state.activeSave?.exists) { content.innerHTML = toolHeader(tool) + inputCard(tool); bindCommon(); return; }
+  const lifecycle = prepareOperationalPage(tool);
+  content.innerHTML = toolHeader(tool) + `<section class="card section">${toolLoading("Preparing dealbreakers and player protections…")}</section>`;
   try {
-    const key = `${tool.id}|${state.activeSave.path}`; let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: state.activeSave.path }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || key !== `${tool.id}|${state.activeSave?.path}`) return;
+    const prepared = await lifecycle.prepare();
+    if (!prepared || !lifecycle.current()) return;
     const fields = prepared.values.map(item => `<div><label for="db-${item.value}">${escapeHtml(dealbreakerLabels[item.value] ?? item.label)}</label><div class="percent-input"><input class="input db-percent" id="db-${item.value}" data-value="${item.value}" type="number" min="0" max="100" step="1" value="${prepared.defaults[item.value]}"><span>%</span></div></div>`).join("");
     content.innerHTML = `${toolHeader(tool)}${inputCard()}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Run whenever dealbreakers need cleanup</strong><span>Choose the starting percentages, preview every proposed assignment, then apply when the results look right.</span></div></div><div class="tool-workbench dealbreaker-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Playing Style Eligibility</h2><p>Choose which positions can receive this dealbreaker.</p></div></header><div class="ops-section-body"><label class="toggle-card"><input id="db-restrict-style" type="checkbox"><span><strong>Limit Playing Style to HB, WR &amp; TE</strong><small>Off by default: every position may receive Playing Style. Enable to limit new assignments to halfbacks, wide receivers, and tight ends.</small></span></label><p class="muted" id="db-style-status" role="status">Playing Style is available to every position.</p><label class="toggle-card" id="db-fix-style-field"><input id="db-fix-style" type="checkbox"><span><strong>Fix invalid Playing Style assignments</strong><small>When position limits are enabled, rerolls existing Playing Style assignments outside HB, WR, and TE.</small></span></label></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Starting Percentages</h2><p>Set the starting mix before each player's overall, class, position, playing time, and quarterback depth are considered.</p></div></header><div class="ops-section-body"><div class="distribution-grid">${fields}</div><div class="distribution-total"><span>Total</span><strong id="db-total">100%</strong><button class="button secondary compact" id="db-reset">Reset Percentages</button></div></div></section><div class="tool-command-bar actions"><button class="button" id="db-preview">Preview Assignments →</button></div></div></div></div>${standardPreviewWorkspace("Dealbreaker Preview", "Review every proposed dealbreaker assignment before applying it.", "db-apply")}`;
-    bindCommon(); restoreToolSettings(); bindDealbreaker(tool.id);
-  } catch (error) { showError(readableError(error)); }
+    bindCommon(); bindDealbreakerProtection(); restoreToolSettings(); bindDealbreaker(tool.id); mountRemainingToolFlow();
+  } catch (error) { lifecycle.showFailure(error, () => dealbreakerPage(tool)); }
 }
 function dealbreakerOptions() { return { restrictPlayingStylePositions: document.querySelector("#db-restrict-style").checked, fixInvalidPlayingStyle: document.querySelector("#db-restrict-style").checked && document.querySelector("#db-fix-style").checked, distribution: Object.fromEntries([...document.querySelectorAll(".db-percent")].map(input => [input.dataset.value, Number(input.value)])) }; }
 function dealbreakerTotal() { return [...document.querySelectorAll(".db-percent")].reduce((sum, input) => sum + Number(input.value || 0), 0); }
@@ -548,7 +790,7 @@ function invalidateDealbreaker(toolId) { state.dealbreakerPreviews.delete(toolId
 async function runDealbreaker(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = document.querySelector("#run-output"), preview = state.dealbreakerPreviews.get(toolId), options = mode === "preview" ? dealbreakerOptions() : { planId: preview?.planId }; if (mode === "apply" && (!preview?.planId || preview.details?.canApply === false)) return; if (mode === "preview" && Math.abs(dealbreakerTotal() - 100) >= 1e-9) { toast("Base Distribution must total exactly 100%."); return; } if (mode === "preview") showStandardPreviewStage(true); document.querySelectorAll("#db-preview,#db-apply").forEach(button => button.disabled = true); rememberRunPresentation(output); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Building contextual dealbreaker preview…" : "Verifying preview, backing up, and applying dealbreakers…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.dealbreakerPreviews.set(toolId, result); else state.dealbreakerPreviews.delete(toolId); renderResult(output, result); await refreshHistory().catch(() => {}); if (!currentToolRun(output, runSave, runPage, runToken)) return; document.querySelector("#db-preview").disabled = false; document.querySelector("#db-apply").disabled = mode !== "preview" || !result.planId || result.details?.canApply === false; } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.dealbreakerPreviews.delete(toolId); if(mode === "apply" && state.dealbreakerPreviews.get(toolId) === preview) renderResult(output,preview); showError(readable,output); markRunFailure(output,readable,mode); document.querySelector("#db-preview").disabled = Math.abs(dealbreakerTotal() - 100) >= 1e-9; document.querySelector("#db-apply").disabled = !state.dealbreakerPreviews.get(toolId)?.planId || state.dealbreakerPreviews.get(toolId)?.details?.canApply === false; } }
 function bindDealbreaker(toolId) { document.querySelectorAll(".db-percent,#db-fix-style,#db-restrict-style").forEach(input => input.addEventListener("change", () => syncDealbreakerTotal(toolId))); document.querySelectorAll(".db-percent").forEach(input => input.addEventListener("input", () => syncDealbreakerTotal(toolId))); document.querySelector("#db-reset").addEventListener("click", () => { for (const [value, amount] of Object.entries(DEALBREAKER_DEFAULTS)) document.querySelector(`#db-${value}`).value = amount; syncDealbreakerTotal(toolId); }); document.querySelector("#db-preview").addEventListener("click", () => runDealbreaker(toolId, "preview")); document.querySelector("#db-apply").addEventListener("click", () => runDealbreaker(toolId, "apply")); syncDealbreakerTotal(toolId); }
 
-function commentaryConfigPage(tool) { if (!state.activeSave?.exists) return `${toolHeader(tool)}${inputCard()}`; return `${toolHeader(tool)}<div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Analyze, review, then apply</strong><span>Clear matches are listed automatically. You will Accept or Reject each sound-alike suggestion before Apply.</span></div></div><div class="tool-workbench commentary-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Player Scope</h2><p>Choose which players to check for commentary names.</p></div></header><div class="ops-section-body"><div class="toggle-grid commentary-toggle-grid">${ruleToggle("freshmen-only", "True Freshmen Only", "Checks only true freshmen when enabled.", false)}${ruleToggle("preserve-unmatched", "Preserve unmatched IDs", "Keeps a player's current commentary ID when no match is found.")}</div></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Matching Rules</h2><p>Choose how the toolkit may find spoken-name matches.</p></div></header><div class="ops-section-body"><div class="toggle-grid commentary-toggle-grid">${ruleToggle("phonetic", "Suggest Similar-Sounding Last Names", "Suggests sound-alike last names for you to Accept or Reject.")}${ruleToggle("first-name", "Use First Name When Last Name Isn’t Available", "Uses an exact first-name match when no last-name match is available.")}</div><div class="scope-note">Matches are drawn from the spoken-name list included with Ace&#39;s CFB Toolkit.</div></div></section><div class="tool-command-bar actions"><button class="button" id="analyze-commentary">Analyze Matches →</button></div><div id="analysis-output"></div></div></div>`; }
+function commentaryConfigPage(tool) { if (!state.activeSave?.exists) return `${toolHeader(tool)}${inputCard()}`; return `${toolHeader(tool)}<div class="tool-workbench commentary-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Player Scope</h2><p>Choose which players to check for commentary names.</p></div></header><div class="ops-section-body"><div class="toggle-grid commentary-toggle-grid">${ruleToggle("freshmen-only", "True Freshmen Only", "Checks only true freshmen when enabled.", false)}${ruleToggle("preserve-unmatched", "Preserve unmatched IDs", "Keeps a player's current commentary ID when no match is found.")}</div></div></section><section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Matching Rules</h2><p>Choose how the toolkit may find spoken-name matches.</p></div></header><div class="ops-section-body"><div class="toggle-grid commentary-toggle-grid">${ruleToggle("phonetic", "Suggest Similar-Sounding Last Names", "Suggests sound-alike last names for you to Accept or Reject.")}${ruleToggle("first-name", "Use First Name When Last Name Isn’t Available", "Uses an exact first-name match when no last-name match is available.")}</div><div class="scope-note">Matches are drawn from the spoken-name list included with Ace&#39;s CFB Toolkit.</div></div></section><div class="tool-command-bar actions"><button class="button" id="analyze-commentary">Analyze Matches →</button></div><div id="analysis-output"></div></div></div>`; }
 
 function commentaryOptionsFromForm() { return { phonetic: document.querySelector("#phonetic").checked, firstName: document.querySelector("#first-name").checked, preserveUnmatched: document.querySelector("#preserve-unmatched").checked, freshmenOnly: document.querySelector("#freshmen-only").checked, showAll: true, playerTableUid: 1612938518, teamTableUid: 3359508968 }; }
 async function analyzeCommentary() {
@@ -577,40 +819,227 @@ async function analyzeCommentary() {
 }
 
 function reviewDecision(row) { const value = state.commentaryReview.decisions[row]; return value === true ? "accept" : value === false ? "reject" : "unresolved"; }
-function filteredCommentaryProposals() { const review = state.commentaryReview; const query = review.filter.toLowerCase(); return review.analysis.proposals.filter(item => (!review.teamFilter || item.team === review.teamFilter) && (!review.methodFilter || item.method === review.methodFilter) && (!query || `${item.player} ${item.team} ${item.matchedName ?? ""} ${item.method} ${item.currentId} ${item.proposedId}`.toLowerCase().includes(query))); }
-function bindCommentaryReviewFilters() { const toolbar = document.querySelector("#review-filter")?.closest(".review-toolbar"), review = state.commentaryReview; if (!toolbar || !review) return; const choices = [["teamFilter", "All teams", "team"], ["methodFilter", "All match types", "method"]]; for (const [key, label, field] of choices) { const values = [...new Set(review.analysis.proposals.map(item => String(item[field] ?? "")).filter(Boolean))].sort((a, b) => a.localeCompare(b)); const select = document.createElement("select"); select.className = "input"; select.setAttribute("aria-label", label); select.innerHTML = `<option value="">${label}</option>${values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("")}`; select.value = review[key] ?? ""; select.addEventListener("change", () => { review[key] = select.value; refreshCommentaryReviewRows(); }); toolbar.insertBefore(select, toolbar.querySelector("#accept-all")); } toolbar.classList.add("preview-filter-toolbar"); }
+function pendingCommentaryDecisions(review = state.commentaryReview) {
+  const rows = review.analysis.proposals.filter(item => item.requiresDecision && typeof review.decisions[item.row] !== "boolean").length;
+}
+function filteredCommentaryProposals() {
+  const review = state.commentaryReview, query = review.filter.trim().toLowerCase();
+  return review.analysis.proposals.filter(item =>
+    (!review.unresolvedOnly || reviewDecision(item.row) === "unresolved") &&
+    (!review.teamFilter || item.team === review.teamFilter) &&
+    (!review.methodFilter || item.method === review.methodFilter) &&
+    (!query || `${item.player} ${item.team} ${item.matchedName ?? ""} ${item.method} ${item.currentId} ${item.proposedId}`.toLowerCase().includes(query)));
+  return review.sort ? rows.sort((a,b)=>ToolkitPreviewPages.compareOverall(a,b,review.sort)) : rows;
+}
+function resetCommentaryReviewPage() {
+  state.commentaryReview.pageIndex = 0;
+  refreshCommentaryReviewRows();
+}
+function bindCommentaryReviewFilters() {
+  const toolbar = content.querySelector("#review-filter")?.closest(".review-toolbar"), review = state.commentaryReview;
+  if (!toolbar || !review) return;
+  for (const [key, label, field] of [["teamFilter", "All teams", "team"], ["methodFilter", "All match types", "method"]]) {
+    const values = [...new Set(review.analysis.proposals.map(item => String(item[field] ?? "")).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const select = document.createElement("select");
+    select.className = "input";
+    select.setAttribute("aria-label", label);
+    select.innerHTML = `<option value="">${label}</option>${values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("")}`;
+    select.value = review[key] ?? "";
+    select.addEventListener("change", () => { review[key] = select.value; resetCommentaryReviewPage(); });
+    toolbar.insertBefore(select, toolbar.querySelector("#accept-all"));
+  }
+  toolbar.classList.add("preview-filter-toolbar");
+}
 function commentaryReviewPage(tool) {
   const review = state.commentaryReview, s = review.analysis.summary;
-  const unresolved = review.analysis.proposals.filter(item => item.requiresDecision && typeof review.decisions[item.row] !== "boolean").length;
+  const unresolved = pendingCommentaryDecisions(review);
   const view = review.view ?? "cards";
-  return `${toolHeader(tool)}<div class="standard-config-workspace"><section class="card"><div class="eyebrow">Step 2 of 3</div><h2>Review proposed matches</h2><div class="metric-grid"><div class="metric"><strong>${s.scanned}</strong><small>Players scanned</small></div><div class="metric"><strong>${s.proposals}</strong><small>Changes proposed</small></div><div class="metric"><strong>${s.reviewRequired}</strong><small>Phonetic reviews</small></div><div class="metric"><strong>${s.coverage.toFixed(1)}%</strong><small>Map coverage</small></div></div><div class="review-toolbar"><input class="input" id="review-filter" placeholder="Filter player, team, match, method, or ID" value="${escapeHtml(review.filter)}"><button class="button secondary" id="accept-all">Accept All Sound-Alike Matches</button><button class="button secondary" id="reject-all">Reject All Sound-Alike Matches</button><button class="button secondary" id="reset-review">Reset Decisions</button></div><div class="notice ${unresolved ? "warning" : ""}"><strong>${unresolved ? `${unresolved} phonetic decision(s) unresolved` : "Review complete"}</strong><br>Exact, suffix, first-name, and unmatched outcomes are automatic. Only phonetic suggestions require review.</div><div class="equipment-result-switch"><strong>${review.analysis.proposals.length.toLocaleString()} proposed matches</strong><div class="view-toggle" role="group" aria-label="Commentary match review view"><button type="button" data-commentary-review-view="cards" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-commentary-review-view="table" class="${view === "table" ? "active" : ""}">Table</button></div></div><div id="review-table">${commentaryReviewTable()}</div><div class="actions"><button class="button secondary" id="new-analysis">New Analysis</button><button class="button" id="commentary-preview" ${unresolved ? "disabled" : ""}>Open Final Preview →</button></div></section></div>${standardPreviewWorkspace("Commentary ID Final Preview", "Review the approved commentary changes before applying them.", "commentary-apply", "Back Up & Apply Approved Changes")}`;
+  return `${toolHeader(tool)}<div class="standard-config-workspace"><section class="card"><h2>Review proposed matches</h2><div class="metric-grid"><div class="metric"><strong>${s.scanned}</strong><small>Players scanned</small></div><div class="metric"><strong>${s.proposals}</strong><small>Changes proposed</small></div><div class="metric"><strong>${s.reviewRequired}</strong><small>Phonetic reviews</small></div><div class="metric"><strong>${s.coverage.toFixed(1)}%</strong><small>Map coverage</small></div></div><div class="review-toolbar"><input class="input" id="review-filter" placeholder="Filter player, team, match, method, or ID" value="${escapeHtml(review.filter)}"><label class="check-row" data-commentary-review-filter><input type="checkbox" id="commentary-unresolved-only" ${review.unresolvedOnly ? "checked" : ""}> Still needs a decision</label>${overallSortMarkup(review.sort)}<button class="button secondary" id="accept-all">Accept All Sound-Alike Matches</button><button class="button secondary" id="reject-all">Reject All Sound-Alike Matches</button><button class="button secondary" id="reset-review">Reset Decisions</button></div><div class="notice ${unresolved ? "warning" : ""}"><strong>${unresolved ? `${unresolved} phonetic decision(s) unresolved` : "Review complete"}</strong><br>Exact, suffix, first-name, and unmatched outcomes are automatic. Only phonetic suggestions require review.</div><div class="equipment-result-switch"><strong>${review.analysis.proposals.length.toLocaleString()} proposed matches</strong><div class="view-toggle" role="group" aria-label="Commentary match review view"><button type="button" data-commentary-review-view="cards" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-commentary-review-view="table" class="${view === "table" ? "active" : ""}">Table</button></div></div><div id="review-table">${commentaryReviewTable()}</div><div class="actions"><button class="button secondary" id="new-analysis">New Analysis</button><button class="button" id="commentary-preview" ${unresolved ? "disabled" : ""}>Open Final Preview →</button></div></section></div>${standardPreviewWorkspace("Commentary ID Final Preview", "Review the approved commentary changes before applying them.", "commentary-apply", "Back Up & Apply Approved Changes")}`;
 }
 function commentaryDecisionControl(item) { return item.requiresDecision ? `<select class="review-decision" data-row="${item.row}" aria-label="Decision for ${escapeHtml(item.player)}"><option value="unresolved" ${reviewDecision(item.row) === "unresolved" ? "selected" : ""}>Choose Decision…</option><option value="accept" ${reviewDecision(item.row) === "accept" ? "selected" : ""}>Accept Match</option><option value="reject" ${reviewDecision(item.row) === "reject" ? "selected" : ""}>Reject / Preserve</option></select>` : `<span class="automatic status-badge">Automatic</span>`; }
 function commentaryReviewTable() {
-  const rows = filteredCommentaryProposals(), view = state.commentaryReview.view ?? "cards";
+  const review = state.commentaryReview, filtered = filteredCommentaryProposals(), view = review.view ?? "cards";
+  const pageSize = 100, pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  review.pageIndex = Math.min(review.pageIndex ?? 0, pageCount - 1);
+  const start = review.pageIndex * pageSize, rows = filtered.slice(start, start + pageSize);
+  const pager = pageCount < 2 ? "" : previewPagerMarkup({
+    details: { previewPage: { index: review.pageIndex, pages: pageCount, start: start + 1, end: start + rows.length, total: filtered.length } }
+  });
   if (!rows.length) return `<div class="empty">No proposed matches meet this filter.</div>`;
-  if (view === "table") return `<div class="preview-scroll commentary-review-table"><table class="generic-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed match</th><th>Match type</th><th>Decision</th></tr></thead><tbody>${rows.map(item => `<tr><td>${escapeHtml(item.team)}</td><td>${escapeHtml(item.player)}</td><td>${escapeHtml(item.currentId)}</td><td>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</td><td>${escapeHtml(`${item.source} ${item.method}`)}</td><td>${commentaryDecisionControl(item)}</td></tr>`).join("")}</tbody></table></div>`;
-  return `<div class="commentary-review-grid">${rows.map(item => `<article class="commentary-review-card"><img data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div class="commentary-player"><strong>${escapeHtml(item.player)}</strong><span>${escapeHtml(item.team)}</span></div><div class="commentary-match"><div><small>CURRENT COMMENTARY ID</small><strong>${escapeHtml(item.currentId)}</strong></div><span class="match-arrow">→</span><div><small>PROPOSED MATCH</small><strong>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</strong></div></div><div class="commentary-reason"><small>MATCH TYPE</small><span>${escapeHtml(`${item.source} ${item.method}`)}</span></div><div class="commentary-decision">${commentaryDecisionControl(item)}</div></article>`).join("")}</div>`;
+  if (view === "table") return `${pager}<div class="preview-scroll commentary-review-table"><table class="generic-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed match</th><th>Match type</th><th>Decision</th></tr></thead><tbody>${rows.map(item => `<tr><td>${escapeHtml(item.team)}</td><td>${escapeHtml(item.player)}</td><td>${escapeHtml(item.currentId)}</td><td>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</td><td>${escapeHtml(`${item.source} ${item.method}`)}</td><td>${commentaryDecisionControl(item)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `${pager}<div class="commentary-review-grid">${rows.map(item => `<article class="commentary-review-card"><img data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div class="commentary-player"><strong>${escapeHtml(item.player)}</strong><span>${escapeHtml(item.team)}</span></div><div class="commentary-match"><div><small>CURRENT COMMENTARY ID</small><strong>${escapeHtml(item.currentId)}</strong></div><span class="match-arrow">→</span><div><small>PROPOSED MATCH</small><strong>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</strong></div></div><div class="commentary-reason"><small>MATCH TYPE</small><span>${escapeHtml(`${item.source} ${item.method}`)}</span></div><div class="commentary-decision">${commentaryDecisionControl(item)}</div></article>`).join("")}</div>`;
 }
-function refreshCommentaryReviewRows() { const root = document.querySelector("#review-table"); if (!root) return; root.innerHTML = commentaryReviewTable(); bindDecisionInputs(); bindTeamLogoFallbacks(root); }
-function setCommentaryDecisions(value) { for (const item of state.commentaryReview.analysis.proposals) if (item.requiresDecision) { if (value === undefined) delete state.commentaryReview.decisions[item.row]; else state.commentaryReview.decisions[item.row] = value; } state.commentaryReview.dirty = value !== undefined; render(); }
-async function runCommentaryReview(mode) { const runSave = state.activeSave?.path, runPage = state.page; const review = state.commentaryReview; const unresolved = review.analysis.proposals.filter(item => item.requiresDecision && typeof review.decisions[item.row] !== "boolean"); if (unresolved.length) { toast(`${unresolved.length} decisions remain unresolved`); return; } const output = document.querySelector("#run-output"), apply = document.querySelector("#commentary-apply"); if (mode === "apply" && (apply.disabled || review.lastResult?.mode !== "preview")) return; if (mode === "preview") showStandardPreviewStage(true); apply.disabled = true; rememberRunPresentation(output); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Finalizing preview…" : "Creating backup and applying approved changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId: "commentary-id", savePath: state.activeSave.path, mode, options: { ...review.options, analysisSignature: review.analysis.analysisSignature, decisions: review.decisions } }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } review.lastResult = result; renderResult(output, result); await refreshHistory().catch(() => {}); if (mode === "preview") apply.disabled = false; if (mode === "apply") { review.dirty = false; apply.disabled = true; } } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable=readableError(error),stale=/changed|expired|stale|signature/i.test(readable.message); if(mode === "apply" && review.lastResult?.mode === "preview")renderResult(output,review.lastResult); showError(readable,output); markRunFailure(output,readable,mode); apply.disabled = mode === "preview" || stale || review.lastResult?.mode !== "preview"; } }
-function bindCommentaryConfig() { document.querySelector("#analyze-commentary")?.addEventListener("click", analyzeCommentary); }
-function bindCommentaryReview() { document.querySelector("#review-filter")?.addEventListener("input", event => { state.commentaryReview.filter = event.target.value; refreshCommentaryReviewRows(); }); document.querySelectorAll("[data-commentary-review-view]").forEach(button => button.addEventListener("click", () => { state.commentaryReview.view = button.dataset.commentaryReviewView; document.querySelectorAll("[data-commentary-review-view]").forEach(item => item.classList.toggle("active", item === button)); refreshCommentaryReviewRows(); })); document.querySelector("#accept-all")?.addEventListener("click", () => setCommentaryDecisions(true)); document.querySelector("#reject-all")?.addEventListener("click", () => setCommentaryDecisions(false)); document.querySelector("#reset-review")?.addEventListener("click", () => setCommentaryDecisions(undefined)); document.querySelector("#new-analysis")?.addEventListener("click", () => { if (!discardReviewAllowed()) return; state.commentaryReview = null; render(); }); document.querySelector("#commentary-preview")?.addEventListener("click", () => runCommentaryReview("preview")); document.querySelector("#commentary-apply")?.addEventListener("click", () => runCommentaryReview("apply")); bindDecisionInputs(); }
-function bindDecisionInputs() { document.querySelectorAll(".review-decision").forEach(select => select.addEventListener("change", event => { const row = Number(event.target.dataset.row); if (event.target.value === "unresolved") delete state.commentaryReview.decisions[row]; else state.commentaryReview.decisions[row] = event.target.value === "accept"; state.commentaryReview.dirty = Object.keys(state.commentaryReview.decisions).length > 0; render(); })); }
+function refreshCommentaryReviewRows() {
+  const root = content.querySelector("#review-table");
+  if (!root) return;
+  const focused = root.contains(document.activeElement) ? document.activeElement : null;
+  const activeRow = focused?.dataset.row;
+  const scroller = root.closest(".ui-flow-pages"), scrollTop = scroller?.scrollTop;
+  root.innerHTML = commentaryReviewTable();
+  bindDecisionInputs();
+  bindTeamLogoFallbacks(root);
+  if (scroller) scroller.scrollTop = scrollTop;
+  if (activeRow) {
+    const next = [...root.querySelectorAll(".review-decision")].find(control => control.dataset.row === activeRow)
+      ?? root.querySelector(".review-decision")
+      ?? content.querySelector("#commentary-unresolved-only");
+    next?.focus({ preventScroll: true });
+  }
+}
+function commentaryDecisionsChanged() {
+  const review = state.commentaryReview;
+  review.dirty = Object.keys(review.decisions).length > 0;
+  review.lastResult = null;
+  const apply = content.querySelector("#commentary-apply");
+  if (apply) apply.disabled = true;
+  if (review.unresolvedOnly) refreshCommentaryReviewRows();
+  else content.querySelectorAll(".review-decision").forEach(control => control.value = reviewDecision(control.dataset.row));
+  syncCommentaryReviewPresentation();
+}
+function setCommentaryDecisions(value) {
+  const review = state.commentaryReview;
+  for (const item of review.analysis.proposals) if (item.requiresDecision) {
+    if (value === undefined) delete review.decisions[item.row];
+    else review.decisions[item.row] = value;
+  }
+  commentaryDecisionsChanged();
+}
+async function runCommentaryReview(mode) {
+  const savePath = state.activeSave?.path, runPage = state.page, review = state.commentaryReview;
+  const unresolved = pendingCommentaryDecisions(review);
+  if (unresolved) { toast(`${unresolved} decisions remain unresolved`); return; }
+  const output = content.querySelector("#run-output"), apply = content.querySelector("#commentary-apply");
+  const edit = content.querySelector("[data-standard-edit-settings]");
+  const isPreview = mode === "preview";
+  if (review.pending || !isPreview && (apply.disabled || review.lastResult?.mode !== "preview")) return;
+  const prior = review.lastResult;
+  review.pending = true;
+  if (isPreview) {
+    const scroller = content.querySelector("[data-ui-tool-review] .ui-flow-pages");
+    if (scroller) review.scrollTop = scroller.scrollTop;
+    review.lastResult = null;
+    showStandardPreviewStage(true);
+  }
+  apply.disabled = true;
+  edit.disabled = true;
+  rememberRunPresentation(output);
+  output.innerHTML = toolLoading(isPreview ? "Finalizing preview…" : "Creating backup and applying approved changes…");
+  const token = beginToolRun(output), current = () => currentToolRun(output, savePath, runPage, token) && state.commentaryReview === review;
+  try {
+    const result = await window.cfbToolkit.runTool({
+      toolId: "commentary-id", savePath, mode,
+      options: { ...review.options, analysisSignature: review.analysis.analysisSignature, decisions: { ...review.decisions } }
+    });
+    if (!current()) { await refreshHistory().catch(() => {}); return; }
+    review.lastResult = result;
+    if (!isPreview) review.dirty = false;
+    renderResult(output, result);
+    await refreshHistory().catch(() => {});
+  } catch (error) {
+    if (!current()) return;
+    const readable = readableError(error);
+    const stale = /changed|expired|stale|signature/i.test(readable.message);
+    if (stale) review.lastResult = null;
+    if (!isPreview && prior?.mode === "preview") renderResult(output, prior);
+    showError(readable, output);
+    markRunFailure(output, readable, mode);
+  } finally {
+    review.pending = false;
+    if (current()) {
+      edit.disabled = false;
+      apply.disabled = review.lastResult?.mode !== "preview" ||
+        review.lastResult.summary?.find(item => item.label === "Players changed")?.value === 0;
+    }
+  }
+}
+function bindCommentaryConfig() {
+  const analyze = document.getElementById('analyze-commentary');
+  if (!analyze) return;
+  analyze.addEventListener('click', analyzeCommentary);
+  ensureCommentaryScope();
+}
+function bindCommentaryReview() {
+  const review = state.commentaryReview, list = content.querySelector("#review-table");
+  let searchTimer;
+  content.querySelector("#review-filter").addEventListener("input", event => {
+    review.filter = event.target.value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (list.isConnected && state.commentaryReview === review) resetCommentaryReviewPage();
+    }, 100);
+  });
+  content.querySelector("#commentary-unresolved-only")?.addEventListener("change", event => {
+    review.unresolvedOnly = event.target.checked;
+    resetCommentaryReviewPage();
+  });
+  content.querySelectorAll("[data-commentary-review-view]").forEach(button => button.addEventListener("click", () => {
+    review.view = button.dataset.commentaryReviewView;
+    content.querySelectorAll("[data-commentary-review-view]").forEach(item => item.classList.toggle("active", item === button));
+    refreshCommentaryReviewRows();
+  }));
+  content.querySelector('[data-preview-sort]').onchange = event => {
+    review.sort = event.target.value;
+    resetCommentaryReviewPage();
+    refreshCommentaryReviewRows();
+  };
+  content.querySelector("#accept-all").onclick = () => setCommentaryDecisions(true);
+  content.querySelector("#reject-all").onclick = () => setCommentaryDecisions(false);
+  content.querySelector("#reset-review").onclick = () => setCommentaryDecisions(undefined);
+  content.querySelector("#new-analysis").onclick = () => {
+    if (!discardReviewAllowed()) return;
+    state.commentaryReview = null;
+    render();
+  };
+  content.querySelector("#commentary-preview").onclick = () => runCommentaryReview("preview");
+  content.querySelector("#commentary-apply").onclick = () => runCommentaryReview("apply");
+  content.querySelector("[data-standard-edit-settings]").addEventListener("click", () => {
+    const scroller = content.querySelector("[data-ui-tool-review] .ui-flow-pages");
+    if (scroller && review.scrollTop !== undefined) scroller.scrollTop = review.scrollTop;
+  });
+  list.addEventListener("click", event => {
+    const step = event.target.closest("[data-preview-page-step]");
+    if (step) {
+      review.pageIndex += Number(step.dataset.previewPageStep);
+      refreshCommentaryReviewRows();
+      content.querySelector('[data-preview-page]')?.focus({ preventScroll: true });
+    }
+  });
+  list.addEventListener("change", event => {
+    if (event.target.matches("[data-preview-page]")) {
+      review.pageIndex = Number(event.target.value);
+      refreshCommentaryReviewRows();
+      content.querySelector('[data-preview-page]')?.focus({ preventScroll: true });
+    }
+  });
+  bindDecisionInputs();
+}
+function bindDecisionInputs() {
+  content.querySelectorAll(".review-decision").forEach(select => select.addEventListener("change", () => {
+    const review = state.commentaryReview, row = select.dataset.row;
+    if (select.value === "unresolved") delete review.decisions[row];
+    else review.decisions[row] = select.value === "accept";
+    commentaryDecisionsChanged();
+  }));
+}
 
-function collectOptions(toolId) { if (toolId === "player-dna") return playerDnaOptions(); if (toolId === "equipment-quickstart") return quickstartFormOptions(); if (toolId === "roster-generator") return rosterGeneratorOptions(); if (toolId === "long-snap") return {}; if (toolId === "nil-toggle") return { targetValue: document.querySelector("#nil-target").value === "true", teams: selected("#nil-teams"), playerRows: selected("#nil-players"), positions: selected("#nil-positions"), classes: selected("#nil-classes"), skinToneGroups: selected('#nil-skin-tone-groups'), redshirtStatuses: redshirtScopeStatuses(document.getElementById("nil-redshirts").value) }; return { positions: selected("#boost-positions"), attributes: selected("#boost-attributes"), teams: selected("#team-search"), playerScope: document.querySelector("#player-scope").value, minimum: Number(document.querySelector("#minimum").value), maximum: Number(document.querySelector("#maximum").value), ratingMode: document.querySelector("#rating-mode").value }; }
-function validateOptions(toolId, options) { if (toolId === "player-dna") return options.bodyTypes || options.animationStyles ? null : "Choose Body Types, Animation Styles, or both."; if (toolId === "roster-generator") { if (!options.teams.length) return "Select at least one team to regenerate."; if (options.talentShares && (Object.values(options.talentShares).some(value => !Number.isInteger(value) || value < 0 || value > 100) || Object.values(options.talentShares).reduce((a,b)=>a+b,0) !== 100)) return "Talent shares must be whole percentages totaling 100%."; } if (toolId === "team-boost") { if (options.ratingMode === "specific" && !options.attributes.length) return "Select at least one attribute."; if (!options.teams.length) return "Select at least one team."; if (!Number.isInteger(options.minimum) || options.minimum < -99 || options.minimum > 99) return "Minimum must be a whole number from -99 through 99."; if (!Number.isInteger(options.maximum) || options.maximum < -99 || options.maximum > 99) return "Maximum must be a whole number from -99 through 99."; if (options.maximum < options.minimum) return "Maximum must be greater than or equal to minimum."; } return null; }
-async function runTool(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = document.querySelector("#run-output"), previous = state.genericPreviews.get(toolId); const options = mode === "apply" ? { planId: previous?.planId } : collectOptions(toolId); if (mode === "apply" && (!options.planId || previous?.details?.canApply === false)) return; if (toolId === "roster-generator" && mode === "apply") { if (previous?.details?.canApply === false) return; if (!await appConfirm("Regenerate Selected Rosters?", `This replaces ${previous?.details?.totalPreviewRows ?? 0} players on ${(previous?.details?.teams ?? []).map(team => team.team).join(", ")}, including their existing original EA roster players. A backup is created first. ${previous?.details?.statisticsReset ? 'Their season and career statistics are reset to zero. ' : ''}Historical records and awards are kept. Test a copied dynasty in-game before using this on a long-running save.`, "Back Up & Regenerate")) return; if (state.page !== runPage || state.activeSave?.path !== runSave || state.genericPreviews.get(toolId) !== previous || !output.isConnected) return; options.confirmRegeneration = true; } const invalid = mode === "preview" ? validateOptions(toolId, options) : null; if (invalid) { toast(invalid); return; } if (mode === "preview") showStandardPreviewStage(true); document.querySelectorAll("#preview,#apply").forEach(button => button.disabled = true); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Building preview…" : "Creating backup and applying changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.genericPreviews.set(toolId, result); else { state.genericPreviews.delete(toolId); state.seasonLines = null; state.seasonLinesSave = null; state.seasonLinesError = null; } renderResult(output, result); if(toolId==='player-dna'&&mode==='apply')advanceDnaEquipmentFingerprint(result,runSave);
+function collectOptions(toolId) { if (toolId === "equipment-reset") return {}; if (toolId === "player-dna") return playerDnaOptions(); if (toolId === "equipment-quickstart") return quickstartFormOptions(); if (toolId === "roster-generator") return rosterGeneratorOptions(); if (toolId === "long-snap") return {}; if (toolId === "nil-toggle") return { targetValue: document.querySelector("#nil-target").value === "true", teams: selected("#nil-teams"), playerRows: selected("#nil-players"), positions: selected("#nil-positions"), classes: selected("#nil-classes"), skinToneGroups: selected('#nil-skin-tone-groups'), redshirtStatuses: redshirtScopeStatuses(document.getElementById("nil-redshirts").value) }; return { positions: selected("#boost-positions"), attributes: selected("#boost-attributes"), teams: selected("#team-search"), playerScope: document.querySelector("#player-scope").value, minimum: Number(document.querySelector("#minimum").value), maximum: Number(document.querySelector("#maximum").value), ratingMode: document.querySelector("#rating-mode").value }; }
+function validateOptions(toolId, options) {  if (toolId === "player-dna") return options.bodyTypes || options.animationStyles ? null : "Choose Body Types, Animation Styles, or both."; if (toolId === "roster-generator") { if (!options.teams.length) return "Select at least one team to regenerate."; if (options.talentShares && (Object.values(options.talentShares).some(value => !Number.isInteger(value) || value < 0 || value > 100) || Object.values(options.talentShares).reduce((a,b)=>a+b,0) !== 100)) return "Talent shares must be whole percentages totaling 100%."; } if (toolId === "team-boost") { if (options.ratingMode === "specific" && !options.attributes.length) return "Select at least one attribute."; if (!options.teams.length) return "Select at least one team."; if (!Number.isInteger(options.minimum) || options.minimum < -99 || options.minimum > 99) return "Minimum must be a whole number from -99 through 99."; if (!Number.isInteger(options.maximum) || options.maximum < -99 || options.maximum > 99) return "Maximum must be a whole number from -99 through 99."; if (options.maximum < options.minimum) return "Maximum must be greater than or equal to minimum."; } return null; }
+async function runTool(toolId, mode) { const runSave = state.activeSave?.path, runPage = state.page; const output = document.querySelector("#run-output"), previous = state.genericPreviews.get(toolId); const options = mode === "apply" ? { planId: previous?.planId } : collectOptions(toolId); if (mode === "apply" && (!options.planId || previous?.details?.canApply === false)) return; if (toolId === "roster-generator" && mode === "apply") { if (previous?.details?.canApply === false) return; if (!await appConfirm("Regenerate Selected Rosters?", `This replaces ${previous?.details?.totalPreviewRows ?? 0} players on ${(previous?.details?.teams ?? []).map(team => team.team).join(", ")}, including their existing original EA roster players. A backup is created first. ${previous?.details?.statisticsReset ? 'Their season and career statistics are reset to zero. ' : ''}Historical records and awards are kept. Test a copied dynasty in-game before using this on a long-running save.`, "Back Up & Regenerate")) return; if (state.page !== runPage || state.activeSave?.path !== runSave || state.genericPreviews.get(toolId) !== previous || !output.isConnected) return; options.confirmRegeneration = true; } const invalid = mode === "preview" ? validateOptions(toolId, options) : null; if (invalid) { toast(invalid); return; } const editDna = ["player-dna","equipment-reset"].includes(toolId) ? content.querySelector("[data-standard-edit-settings]") : null; if (editDna) editDna.disabled = true; if (mode === "preview") showStandardPreviewStage(true); document.querySelectorAll("#preview,#apply").forEach(button => button.disabled = true); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Building preview…" : "Creating backup and applying changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.genericPreviews.set(toolId, result); else { state.genericPreviews.delete(toolId); state.seasonLines = null; state.seasonLinesSave = null; state.seasonLinesError = null; } renderResult(output, result); if(toolId==='player-dna'&&mode==='apply')advanceDnaEquipmentFingerprint(result,runSave);
       if(toolId === "equipment-quickstart" && mode === "apply") await refreshQuickstartCounts();
       await refreshHistory().catch(() => {});
-      if(toolId==='equipment-quickstart'&&mode==='apply'&&currentToolRun(output,runSave,runPage,runToken))await offerEquipmentPlayerDna(result,runSave,runPage); } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable = readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.genericPreviews.delete(toolId); if (mode === "apply" && state.genericPreviews.get(toolId) === previous) renderResult(output, previous); showError(readable, output); markRunFailure(output, readable, mode); } finally { if (currentToolRun(output, runSave, runPage, runToken)) { document.querySelector("#preview").disabled = false; document.querySelector("#apply").disabled = !state.genericPreviews.has(toolId) || state.genericPreviews.get(toolId)?.details?.canApply === false; } } }
+      if(toolId==='equipment-quickstart'&&mode==='apply'&&currentToolRun(output,runSave,runPage,runToken))await offerEquipmentPlayerDna(result,runSave,runPage); } catch (error) { if (!currentToolRun(output, runSave, runPage, runToken)) return; const readable = readableError(error); if (/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(readable.message)) state.genericPreviews.delete(toolId); if (mode === "apply" && state.genericPreviews.get(toolId) === previous) renderResult(output, previous); showError(readable, output); markRunFailure(output, readable, mode); } finally { if (currentToolRun(output, runSave, runPage, runToken)) { if (editDna) editDna.disabled = false; document.querySelector("#preview").disabled = false; document.querySelector("#apply").disabled = !state.genericPreviews.has(toolId) || state.genericPreviews.get(toolId)?.details?.canApply === false; } } }
 function summaryMetrics(result) { return `<div class="metric-grid">${result.summary.map(item => `<div class="metric"><strong>${escapeHtml(item.value)}</strong><small>${escapeHtml(item.label)}</small></div>`).join("")}</div>`; }
-function previewChanges(result) { return [...(result.details?.changes ?? [])].map((value, index) => ({ value, index })).sort((a, b) => { const x = a.value, y = b.value; if (result.resultKind === "automatic-force-win") return Number(x.week) - Number(y.week) || String(x.awayTeam).localeCompare(String(y.awayTeam)) || String(x.homeTeam).localeCompare(String(y.homeTeam)) || a.index - b.index; return String(x.team ?? "").localeCompare(String(y.team ?? "")) || String(x.player ?? "").localeCompare(String(y.player ?? "")) || String(x.position ?? "").localeCompare(String(y.position ?? "")) || String(x.type ?? "").localeCompare(String(y.type ?? "")) || a.index - b.index; }).map(item => item.value); }
+function previewChanges(result) { const sort=result.details?.previewSort; if (sort) return [...(result.details?.changes ?? [])].sort((a,b)=>ToolkitPreviewPages.compareOverall(a,b,sort)); return [...(result.details?.changes ?? [])].map((value, index) => ({ value, index })).sort((a, b) => { const x = a.value, y = b.value; if (result.resultKind === "automatic-force-win") return Number(x.week) - Number(y.week) || String(x.awayTeam).localeCompare(String(y.awayTeam)) || String(x.homeTeam).localeCompare(String(y.homeTeam)) || a.index - b.index; return String(x.team ?? "").localeCompare(String(y.team ?? "")) || String(x.player ?? "").localeCompare(String(y.player ?? "")) || String(x.position ?? "").localeCompare(String(y.position ?? "")) || String(x.type ?? "").localeCompare(String(y.type ?? "")) || a.index - b.index; }).map(item => item.value); }
+function overallSortMarkup(sort) {
+  return `<label>Sort<select class="input" data-preview-sort><option value="">Team &amp; Player</option><option value="overall-desc" ${sort==='overall-desc'?'selected':''}>Overall: High to Low</option><option value="overall-asc" ${sort==='overall-asc'?'selected':''}>Overall: Low to High</option></select></label>`;
+}
+
 function previewFilterToolbar(result, inputId, placeholder) {
   const fields=[['team','Team','All teams'],['position','Position','All positions'],['classYear','Class Year','All class years']],facets=result.details?.previewFacets??{},selected=result.details?.searchFilters??{};
   const active=Boolean(result.details?.searchQuery||Object.values(selected).some(Boolean));
-  return `<div class="review-toolbar preview-filter-toolbar"><label class="result-search-field">Search<input class="input" type="search" id="${inputId}" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(result.details?.searchQuery??'')}"></label>${fields.filter(([field])=>facets[field]?.length).map(([field,label,all])=>`<label>${label}<select class="input" data-preview-facet="${field}" aria-label="${all}"><option value="">${all}</option>${[...facets[field]].sort(field==='position'?positionCompare:field==='classYear'?classYearCompare:(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})).map(value=>`<option value="${escapeHtml(value)}" ${selected[field]===value?'selected':''}>${escapeHtml(field==='position'?localizedPosition(value):value)}</option>`).join('')}</select></label>`).join('')}<button type="button" class="button secondary" data-reset-preview-filters ${active?'':'disabled'}>Reset Filters</button></div>`;
+  const sorting = ToolkitPreviewPages.supports(result.resultKind) || result.resultKind === 'commentary-id'
+    ? overallSortMarkup(result.details?.previewSort) : '';
+  return `<div class="review-toolbar preview-filter-toolbar"><label class="result-search-field">Search<input class="input" type="search" id="${inputId}" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(result.details?.searchQuery??'')}"></label>${fields.filter(([field])=>facets[field]?.length).map(([field,label,all])=>`<label>${label}<select class="input" data-preview-facet="${field}" aria-label="${all}"><option value="">${all}</option>${[...facets[field]].sort(field==='position'?positionCompare:field==='classYear'?classYearCompare:(a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true})).map(value=>`<option value="${escapeHtml(value)}" ${selected[field]===value?'selected':''}>${escapeHtml(field==='position'?localizedPosition(value):value)}</option>`).join('')}</select></label>`).join('')}${sorting}<button type="button" class="button secondary" data-reset-preview-filters ${active?'':'disabled'}>Reset Filters</button></div>`;
 }
 
 function equipmentSkippedNotice(result) { if (result.resultKind !== "freshman-equipment") return ""; const details = result.details ?? {}, format = reasons => Object.entries(reasons ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([reason, count]) => `${count.toLocaleString()} — ${escapeHtml(reason)}`).join("<br>"); const regular = Math.max(0,(details.reportedSkipped ?? details.skipped ?? 0)-(details.storageSkipped??0)), mod = details.modFcsSkipped ?? 0; return (regular ? `<div class="notice section"><strong>Why eligible players were skipped</strong><br>${format(details.reportedSkippedReasons ?? details.skippedReasons)}</div>` : "") + (mod ? `<details class="section"><summary>Mod-added FCS players left unchanged: ${mod.toLocaleString()}</summary><p>These additional FCS rosters are counted separately from the skipped-player total above. Their equipment remains protected. This does not indicate whether a mod is currently enabled.</p><p>${format(details.modFcsSkippedReasons)}</p></details>` : ""); }
@@ -649,13 +1078,21 @@ function forceTeamMarkup(team, fallbackName) { const name = team?.name ?? fallba
 const forceSigned = value => Number.isFinite(Number(value)) ? `${Number(value) > 0 ? "+" : ""}${Number(value).toFixed(2)}` : "—";
 const forceMoneyline = value => Number.isFinite(Number(value)) ? `${Number(value) > 0 ? "+" : ""}${Math.round(Number(value))}` : "—";
 function forceProjectionDetails(row) { const calculation = row.calculation, lines = row.bettingLines; if (!calculation || !lines) return `<details class="force-projection"><summary>Projection details unavailable</summary><p class="muted">This game was skipped before a complete matchup projection could be calculated.</p></details>`; return `<details class="force-projection"><summary>Projection details · ${escapeHtml(row.favorite)} ${Number(lines.favoriteSpread).toFixed(1)} · O/U ${Number(lines.total).toFixed(1)}</summary><div class="force-projection-grid"><div><strong>Mismatch calculation</strong><dl><dt>Roster talent</dt><dd>${displayRatingDifference(calculation.rosterTalentWeighted)} weighted (raw difference ${displayRatingDifference(calculation.rosterTalent)})</dd><dt>Unit matchups</dt><dd>${displayRatingDifference(calculation.unitMatchupsWeighted)} weighted (raw edge ${displayRatingDifference(calculation.unitMatchups)})</dd><dt>Coaching</dt><dd>${forceSigned(calculation.coaching)}</dd><dt>Home field</dt><dd>${forceSigned(calculation.homeField)}</dd><dt>Home environment</dt><dd>${forceSigned(calculation.homeEnvironment)}</dd><dt>Multipliers</dt><dd>Rivalry ×${Number(calculation.rivalryMultiplier).toFixed(2)} · FCS ×${Number(calculation.fcsMultiplier).toFixed(2)} · Model ×${Number(calculation.profileScale).toFixed(2)}</dd><dt>Final mismatch score</dt><dd>${Number(calculation.finalDisparity).toFixed(2)} (${escapeHtml(row.mismatch)})</dd></dl></div><div><strong>Projected betting context</strong><dl><dt>Spread</dt><dd>${escapeHtml(row.favorite)} ${Number(lines.favoriteSpread).toFixed(1)}</dd><dt>Over / under</dt><dd>${Number(lines.total).toFixed(1)}</dd><dt>Fair moneyline</dt><dd>${escapeHtml(row.favorite)} ${forceMoneyline(lines.favoriteMoneyline)} · ${escapeHtml(row.underdog)} ${forceMoneyline(lines.underdogMoneyline)}</dd><dt>Projected favorite win chance</dt><dd>${(Number(lines.favoriteWinProbability) * 100).toFixed(1)}%</dd></dl></div></div></details>`; }
+function forceDecisionTitle(row) {
+  if (!row.affected) return row.status;
+  if (row.resetWeekZero != null) return `${row.resetWeekZero ? "Reset + Force Win" : "Force Win"} · ${row.forcedWinner}`;
+  return `Force ${row.forcedWinner}`;
+}
 function forceScheduleTable(result) {
   const rows = previewChanges(result).filter(row => Number(row.week) !== 15);
   const weeks = [...new Set(rows.map(row => Number(row.week)))].sort((left, right) => left - right);
   const teams = [...new Set(rows.flatMap(row => [row.awayTeam, row.homeTeam]).filter(Boolean))].sort();
   const mismatchOrder = ["small", "medium", "high", "extreme"];
   if (!weeks.length) return `<div class="notice section">No schedule games are available for this preview.</div>`;
-  return `<div class="force-filters">
+  const resetNotice = rows.some(row => row.affected && row.resetWeekZero)
+    ? '<div class="notice section"><strong>Week 0 game resets</strong><p>Reset + Force Win clears a staged CPU score and assigns the reviewed winner for the game to simulate.</p></div>'
+    : "";
+  return `${resetNotice}<div class="force-filters">
     <select id="force-week-filter">${weeks.map(week => `<option value="${week}">Week ${week}</option>`).join("")}</select>
     <input class="input" id="force-schedule-search" placeholder="Search team, favorite, status, or reason">
     <select id="force-team-filter"><option value="">All Teams</option>${teams.map(team => `<option value="${escapeHtml(team)}">${escapeHtml(team)}</option>`).join("")}</select>
@@ -666,11 +1103,11 @@ function forceScheduleTable(result) {
   <p class="muted force-week-note">One week is shown at a time. Use the week selector to move through the schedule.</p>
   <div class="force-schedule">${weeks.map(week => `<section class="force-week" data-force-week-section="${week}">
     <h3>Week ${week}</h3>
-    <div class="force-games">${rows.filter(row => Number(row.week) === week).map(row => `<article class="force-game ${row.affected ? "force-affected" : "force-untouched"}" data-week="${row.week}" data-away="${escapeHtml(row.awayTeam)}" data-home="${escapeHtml(row.homeTeam)}" data-affected="${row.affected ? "affected" : "untouched"}" data-mismatch="${escapeHtml(row.mismatch ?? "")}" data-rivalry="${row.rivalry ? "yes" : "no"}" data-search="${escapeHtml(`${row.awayTeam} ${row.homeTeam} ${row.favorite} ${row.status} ${row.reason}`.toLowerCase())}">
+    <div class="force-games">${rows.filter(row => Number(row.week) === week).map(row => `<article class="force-game ${row.affected ? "force-affected" : "force-untouched"}" data-week="${row.week}" data-away="${escapeHtml(row.awayTeam)}" data-home="${escapeHtml(row.homeTeam)}" data-affected="${row.affected ? "affected" : "untouched"}" data-mismatch="${escapeHtml(row.mismatch ?? "")}" data-rivalry="${row.rivalry ? "yes" : "no"}" data-search="${escapeHtml(`${row.awayTeam} ${row.homeTeam} ${row.favorite} ${forceDecisionTitle(row)} ${row.reason}`.toLowerCase())}">
       <div class="force-game-main">
         <div class="force-matchup">${forceTeamMarkup(row.away, row.awayTeam)}<span class="force-at">at</span>${forceTeamMarkup(row.home, row.homeTeam)}</div>
         <div class="force-game-meta"><span>${row.favoriteSide ? `Favorite: ${escapeHtml(row.favorite)} (${escapeHtml(row.favoriteSide)})` : "No favorite calculated"}</span>${row.neutral ? '<span class="force-tag">Neutral site</span>' : ""}${row.rivalry ? '<span class="force-tag">Rivalry</span>' : ""}${row.mismatch ? `<span class="force-tag">${escapeHtml(row.mismatch)} · ${Number(row.disparity).toFixed(1)}</span>` : ""}<span>${row.probability === null || row.probability === undefined ? "No force-win probability" : `${(row.probability * 100).toFixed(1)}% force-win chance`}</span></div>
-        <div class="force-decision"><strong>${escapeHtml(row.affected ? `Force ${row.forcedWinner}` : row.status)}</strong><span>${escapeHtml(row.reason)}</span><small>Existing: ${escapeHtml(row.existingForceWin)}${row.proposedForceWin !== row.existingForceWin ? ` → ${escapeHtml(row.proposedForceWin)}` : ""}</small></div>
+        <div class="force-decision"><strong>${escapeHtml(forceDecisionTitle(row))}</strong><span>${escapeHtml(row.reason)}</span><small>Existing: ${escapeHtml(row.existingForceWin)}${row.proposedForceWin !== row.existingForceWin ? ` → ${escapeHtml(row.proposedForceWin)}` : ""}</small></div>
       </div>
       ${forceProjectionDetails(row)}
     </article>`).join("")}</div>
@@ -691,7 +1128,7 @@ function equipmentPlayerDetails(change, randomizer) {
 function equipmentResults(result) {
   const rows = previewChanges(result), randomizer = ["freshman-equipment", "equipment-quickstart"].includes(result.resultKind), cards = rows.map((change, index) => {
     const corrections = change.changes ?? [];
-    return `<details class="equipment-change-card equipment-preview-row"><summary><img class="equipment-preview-logo" data-team-logo src="${forceLogoUrl(change.team)}" alt=""><strong>${escapeHtml(change.player)}${result.resultKind==='equipment-mapper'?mapperConflictBadge(change):''}</strong><span>${escapeHtml(change.team)} · ${escapeHtml(change.position)}</span><span class="change-badge">${corrections.length} change${corrections.length === 1 ? "" : "s"}</span></summary><div class="equipment-preview-body" data-equipment-details="${index}"></div></details>`;
+    return `<details class="equipment-change-card equipment-preview-row"><summary${result.resultKind === "equipment-quickstart" ? ` aria-label="View outfit for ${escapeHtml(change.player)}"` : ""}><img class="equipment-preview-logo" data-team-logo src="${forceLogoUrl(change.team)}" alt=""><strong>${escapeHtml(change.player)}${result.resultKind==='equipment-mapper'?mapperConflictBadge(change):''}</strong><span>${escapeHtml(change.team)} · ${escapeHtml(change.position)}</span><span class="change-badge">${corrections.length} change${corrections.length === 1 ? "" : "s"}</span></summary><div class="equipment-preview-body" data-equipment-details="${index}"></div></details>`;
   }).join("");
   const table = `<div class="preview-scroll"><table><thead><tr><th>Team</th><th>Player</th><th>Pos</th><th>Class</th><th>RS</th><th>OVR</th><th>Changes</th></tr></thead><tbody>${rows.map((change, index) => { const corrections = change.changes ?? []; return `<tr><td>${escapeHtml(change.team)}</td><td>${escapeHtml(change.player)}${result.resultKind==='equipment-mapper'?mapperConflictBadge(change):''}</td><td>${escapeHtml(change.position)}</td><td>${escapeHtml(change.classYear ?? "—")}</td><td>${escapeHtml(change.redshirtStatus ?? "—")}</td><td>${escapeHtml(displayRating(change.overall))}</td><td><details class="equipment-table-details"><summary>${randomizer ? "Sources &amp; changes" : "Corrections"} (${corrections.length})</summary><div class="equipment-preview-body" data-equipment-details="${index}"></div></details></td></tr>`; }).join("")}</tbody></table></div>`;
   const count = result.details?.totalSearchMatches ?? result.details?.totalPreviewRows ?? rows.length;
@@ -702,6 +1139,15 @@ function equipmentResults(result) {
 function bindEquipmentResultView(root, result) {
   const rows = previewChanges(result), randomizer = ["freshman-equipment", "equipment-quickstart"].includes(result.resultKind);
   root.querySelectorAll('[data-equipment-details]').forEach(body => {
+    if (result.resultKind === "equipment-quickstart") {
+      body.parentElement.querySelector("summary").addEventListener("click", event => {
+        if (!content.closest("#focused-workspace")) return;
+        const change = rows[Number(body.dataset.equipmentDetails)];
+        if (!change) return;
+        event.preventDefault();
+        openQuickstartOutfit(change);
+      });
+    }
     body.parentElement.addEventListener('toggle', () => {
       if (!body.parentElement.open || body.dataset.loaded) return;
       const change = rows[Number(body.dataset.equipmentDetails)];
@@ -737,7 +1183,7 @@ function commentaryResults(result) {
   const rows = previewChanges(result).slice(0, 1000), view = state.genericResultViews.get("commentary-id") ?? "cards";
   const cards = rows.map(row => `<article class="equipment-change-card generic-player-change-card commentary-change-card"><img data-team-logo src="${forceLogoUrl(row.team)}" alt=""><div><strong>${escapeHtml(row.player)}</strong><span class="equipment-player-meta">${escapeHtml(row.team)}</span></div><span class="change-badge">${escapeHtml(row.decision || "Automatic")}</span><div class="equipment-change-detail"><b>Commentary ID</b><span>${escapeHtml(row.currentId)} → ${escapeHtml(row.proposedId)}</span><b>Match</b><span>${escapeHtml(`${row.method} · ${row.matchedName ?? "No match"}`)}</span></div></article>`).join("");
   const table = `<div class="preview-scroll"><table class="generic-result-table commentary-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed ID</th><th>Match</th><th>Decision</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.player)}</td><td>${escapeHtml(row.currentId)}</td><td>${escapeHtml(row.proposedId)}</td><td>${escapeHtml(`${row.method} · ${row.matchedName ?? ""}`)}</td><td>${escapeHtml(row.decision)}</td></tr>`).join("")}</tbody></table></div>`;
-  return `<div class="notice section">Commentary map entries: ${result.details.commentaryMapSize} · Exact: ${result.details.exact} · Suffix: ${result.details.suffix} · Hyphenated: ${result.details.hyphen ?? 0} · Phonetic: ${result.details.phonetic} · First-name: ${result.details.first} · Unmatched: ${result.details.unmatched}.</div><p class="muted">${Number(result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches. Up to 1,000 shown here; the CSV has the full player detail.</p><div class="review-toolbar"><input class="input" id="commentary-result-filter" placeholder="Search team, player, match, or decision"></div><div class="equipment-result-switch"><strong>${Number(result.details.totalSearchMatches ?? result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches</strong><div class="view-toggle" role="group" aria-label="Commentary final preview view"><button type="button" data-generic-view="cards" data-result-kind="commentary-id" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-generic-view="table" data-result-kind="commentary-id" class="${view === "table" ? "active" : ""}">Table</button></div></div><div class="equipment-card-list generic-player-card-list" ${view === "cards" ? "" : "hidden"}>${cards || '<div class="empty">No reviewed matches.</div>'}</div><div class="equipment-table-view generic-player-table-view" ${view === "table" ? "" : "hidden"}>${table}</div>`;
+  return `<div class="notice section">Commentary map entries: ${result.details.commentaryMapSize} · Exact: ${result.details.exact} · Suffix: ${result.details.suffix} · Hyphenated: ${result.details.hyphen ?? 0} · Phonetic: ${result.details.phonetic} · First-name: ${result.details.first} · Unmatched: ${result.details.unmatched}.</div><p class="muted">${Number(result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches. Up to 1,000 shown here; the CSV has the full player detail.</p><div class="review-toolbar"><input class="input" id="commentary-result-filter" placeholder="Search team, player, match, or decision" value="${escapeHtml(result.details.searchQuery??'')}">${overallSortMarkup(result.details.previewSort)}</div><div class="equipment-result-switch"><strong>${Number(result.details.totalSearchMatches ?? result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches</strong><div class="view-toggle" role="group" aria-label="Commentary final preview view"><button type="button" data-generic-view="cards" data-result-kind="commentary-id" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-generic-view="table" data-result-kind="commentary-id" class="${view === "table" ? "active" : ""}">Table</button></div></div><div class="equipment-card-list generic-player-card-list" ${view === "cards" ? "" : "hidden"}>${cards || '<div class="empty">No reviewed matches.</div>'}</div><div class="equipment-table-view generic-player-table-view" ${view === "table" ? "" : "hidden"}>${table}</div>`;
 }
 function resultTable(result) {
   if (result.resultKind === "dealbreaker-fixer") return genericPlayerResults(result);
@@ -748,7 +1194,7 @@ function resultTable(result) {
   if (result.resultKind === "long-snap") return genericPlayerResults(result);
   if (result.resultKind === "commentary-id") return commentaryResults(result);
   if (result.resultKind === "jersey-renumber" || result.resultKind === "jersey-no-duplicates") return jerseyResults(result);
-  if (result.resultKind === "equipment-quickstart") return quickstartResults(result); if (["freshman-equipment", "equipment-patcher"].includes(result.resultKind)) return equipmentResults(result);
+  if (result.resultKind === "equipment-quickstart") return quickstartResults(result); if (["freshman-equipment", "equipment-patcher", "equipment-reset"].includes(result.resultKind)) return equipmentResults(result);
   if (result.resultKind === "team-boost") return teamBoostResults(result);
   if (result.resultKind === "nil-toggle") return nilToggleResults(result);
   if (result.resultKind === "player-dna") return playerDnaResults(result);
@@ -769,18 +1215,20 @@ function bindCachedPreviewSearch(output, result) {
       const key=result.planId??`${result.resultKind}|${result.savePath}|saved`;
       if(!output.isConnected||output.dataset.previewRequestVersion!==version||output.dataset.resultKey!==key)return;
       const query=output.querySelector(selector)?.value??'',filters=Object.fromEntries([...output.querySelectorAll('[data-preview-facet]')].map(select=>[select.dataset.previewFacet,select.value]));
+      const sort=output.querySelector('[data-preview-sort]')?.value??'';
       setPreviewPagerBusy(output,result,true);
       try{
-        const response=await window.cfbToolkit.searchPreview({planId:result.planId,query,filters,page});
+        const response=await window.cfbToolkit.searchPreview({planId:result.planId,query,filters,page,sort});
         if(!output.isConnected||output.dataset.previewRequestVersion!==version||output.dataset.resultKey!==key)return;
-        result.details={...result.details,...response,totalSearchMatches:response.totalMatches,searchQuery:query,searchFilters:filters};
+        result.details={...result.details,...response,totalSearchMatches:response.totalMatches,searchQuery:query,searchFilters:filters,previewSort:sort};
         renderResult(output,result);
         if(event?.target?.tagName==='INPUT'){const replacement=output.querySelector('#'+event.target.id);replacement?.focus({preventScroll:true});replacement?.setSelectionRange(query.length,query.length);}
+        else if(event?.target?.matches('[data-preview-sort]'))output.querySelector('[data-preview-sort]')?.focus({preventScroll:true});
         else if(event?.target?.closest('.preview-pagination'))output.querySelector('[data-preview-page]')?.focus({preventScroll:true});
       }catch(error){if(output.isConnected&&output.dataset.previewRequestVersion===version&&output.dataset.resultKey===key){setPreviewPagerBusy(output,result,false);const readable=readableError(error);invalidateUnavailablePreview(output,result,readable);showError(readable,output);}}
     },immediate?0:180);
   };
-  output.querySelectorAll(selector+', [data-preview-facet]').forEach(control=>control.addEventListener(control.tagName==='SELECT'?'change':'input',event=>search(event,0,control.tagName==='SELECT')));
+  output.querySelectorAll(selector+', [data-preview-facet], [data-preview-sort]').forEach(control=>control.addEventListener(control.tagName==='SELECT'?'change':'input',event=>search(event,0,control.tagName==='SELECT')));
   output.querySelector('[data-reset-preview-filters]')?.addEventListener('click',()=>{const input=output.querySelector(selector);input.value='';output.querySelectorAll('[data-preview-facet]').forEach(control=>control.value='');search({target:input},0,true);});
   bindPreviewPager(output,result,(page,event)=>search(event,page,true));
 }
@@ -788,7 +1236,7 @@ function bindCachedPreviewSearch(output, result) {
 function originalEaProtectionSummary(result) {
   const audit=result.details?.protection;if(!audit)return '';
   const counts=audit.counts??{},help='Matches the built-in real-player identities from the pristine EA roster, excluding its fictional fillers. The current NIL flag, team and jersey number are not used. Unknown means no reference match—not proof that a player is generated. An original asset with a conflicting name is conservatively protected. The reference covers the supplied 2026 roster, not every later EA roster update.';
-  return '<div class="notice"><strong>'+(audit.enabled?'Original EA Roster Players Protected':'Original EA Roster Players Included')+' '+modelHelpButton('Original EA Player Reference',help)+'</strong><span> · '+(counts.original??0)+' matched · '+(counts.fictional??0)+' fictional fillers · '+(counts.unknown??0)+' unknown'+(counts.conflict?' · '+counts.conflict+' identity conflicts':'')+'</span></div>';
+  return '<div class="notice"><strong>'+(audit.enabled?'Original EA Player Protection On':'Original EA Player Protection Off')+' '+modelHelpButton('Original EA Player Reference',help)+'</strong><span> · '+(counts.original??0)+' matched · '+(counts.fictional??0)+' fictional fillers · '+(counts.unknown??0)+' unknown'+(counts.conflict?' · '+counts.conflict+' identity conflicts':'')+'</span></div>';
 }
 function renderResult(output, result) {
   result=prepareResultPage(result);
@@ -796,18 +1244,36 @@ function renderResult(output, result) {
   rememberResultWorkspace(output);
   output.innerHTML = runResultsMarkup(result);
   output.querySelectorAll("[data-open]").forEach(button => button.addEventListener("click", () => window.cfbToolkit.openPath(button.dataset.open).catch(error => showError(readableError(error), output))));
-  output.querySelectorAll("[data-reveal-report]").forEach(button => button.addEventListener("click", () => window.cfbToolkit.revealReport(button.dataset.revealReport).catch(error => showError(readableError(error), output))));
+  bindReportActions(output, error => showError(error, output));
   bindRunResultsUi(output, result);
   bindTeamLogoFallbacks(output);bindModelHelp(output);
   bindCachedPreviewSearch(output, result);
   bindSortableTables(output);
   bindHelmetBalanceFilters(output);
-  if (["freshman-equipment", "equipment-patcher", "equipment-mapper", "equipment-quickstart"].includes(result.resultKind)) bindEquipmentResultView(output, result);
+  if (["freshman-equipment", "equipment-patcher", "equipment-mapper", "equipment-quickstart","equipment-reset"].includes(result.resultKind)) bindEquipmentResultView(output, result);
   if (["jersey-renumber", "jersey-no-duplicates"].includes(result.resultKind)) bindJerseyResultView(output);
   if (["dealbreaker-fixer", "long-snap", "team-boost", "commentary-id", "nil-toggle", "roster-generator"].includes(result.resultKind)) bindGenericResultView(output, result.resultKind);
   if (result.resultKind === "roster-generator") bindRosterGeneratorDetails(output, result);
   if (result.resultKind === "automatic-force-win") bindForceScheduleFilters(output);
-  if (result.resultKind === "commentary-id" && !result.planId) output.querySelector("#commentary-result-filter")?.addEventListener("input", event => { const query = event.target.value.toLowerCase(); output.querySelectorAll(".commentary-change-card, .commentary-result-table tbody tr").forEach(row => { row.hidden = Boolean(query && !row.textContent.toLowerCase().includes(query)); }); });
+  if (result.resultKind === "commentary-id" && !result.planId && !output.closest('#saved-review-output')) {
+    const input = output.querySelector('#commentary-result-filter');
+    const sort = output.querySelector('[data-preview-sort]');
+    const filter = () => {
+      const query = input.value.toLowerCase();
+      result.details.searchQuery = input.value;
+      output.querySelectorAll('.commentary-change-card, .commentary-result-table tbody tr').forEach(row => {
+        row.hidden = Boolean(query && !row.textContent.toLowerCase().includes(query));
+      });
+    };
+    input?.addEventListener('input', filter);
+    if (input?.value) filter();
+    sort?.addEventListener('change', () => {
+      result.details.previewSort = sort.value;
+      renderResult(output, result);
+      output.querySelector('[data-preview-sort]')?.focus({ preventScroll: true });
+    });
+  }
+
   bindParkedResultViews(output);
 }
 
@@ -825,8 +1291,8 @@ function renderSavedReview() {
   if (!review) return;
   const filters=review.filters;
   review.rowIndex??=ToolkitPreviewPages.createIndex(review.rows);
-  const pageable=ToolkitPreviewPages.supports(review.result.resultKind),page=ToolkitPreviewPages.page(review.rowIndex,{query:review.query,filters,page:review.page??0,size:pageable?100:1000});review.page=page.previewPage.index;if(!pageable)delete page.previewPage;
-  const result={...review.result,planId:null,details:{...review.result.details,...page,totalSearchMatches:page.totalMatches,searchQuery:review.query,searchFilters:filters,previewFacets:review.facets}};
+  const pageable=ToolkitPreviewPages.supports(review.result.resultKind),page=ToolkitPreviewPages.page(review.rowIndex,{query:review.query,filters,page:review.page??0,size:pageable?100:1000,sort:review.sort});review.page=page.previewPage.index;if(!pageable)delete page.previewPage;
+  const result={...review.result,planId:null,details:{...review.result.details,...page,totalSearchMatches:page.totalMatches,searchQuery:review.query,searchFilters:filters,previewSort:review.sort,previewFacets:review.facets}};
   const output=document.querySelector('#saved-review-output');renderResult(output,result);
   const version=review.renderVersion=(review.renderVersion??0)+1;
   const selector='#jersey-result-filter,#equipment-result-filter,#dealbreaker-result-filter,#team-result-filter,#force-result-filter,#long-snap-result-filter,#white-helmet-result-filter,#commentary-result-filter,#nil-result-filter,#dna-result-filter,#roster-result-filter';
@@ -836,6 +1302,7 @@ function renderSavedReview() {
     let timer;
     output.querySelector(selector)?.addEventListener('input',event=>{review.query=event.target.value;clearTimeout(timer);timer=setTimeout(()=>{if(state.savedReview!==review||state.page!=='saved-review'||review.renderVersion!==version)return;review.page=0;renderSavedReview();const replacement=document.querySelector(selector);replacement?.focus({preventScroll:true});replacement?.setSelectionRange(review.query.length,review.query.length);},180);});
     output.querySelectorAll('[data-preview-facet]').forEach(select=>select.addEventListener('change',event=>{review.filters[event.target.dataset.previewFacet]=event.target.value;review.page=0;renderSavedReview();}));
+    output.querySelector('[data-preview-sort]')?.addEventListener('change',event=>{review.sort=event.target.value;review.page=0;renderSavedReview();document.querySelector('[data-preview-sort]')?.focus();});
     output.querySelector('[data-reset-preview-filters]')?.addEventListener('click',()=>{review.query='';review.filters={};review.page=0;renderSavedReview();});
     bindPreviewPager(output,result,page=>{review.page=page;renderSavedReview();document.querySelector('[data-preview-page]')?.focus({preventScroll:true});});
   }
@@ -859,19 +1326,22 @@ async function openHistoryRun(id) {
         const facets = snapshot.result?.details?.previewFacets ?? Object.fromEntries(["team", "position", "classYear"].map(field => [field, [...new Set(rows.map(row => String(row?.[field] ?? "")).filter(Boolean))] ]));
         releaseSavedReviewArtwork();const artworkUrls=new Set(),artwork=loadedArtwork(snapshot.dynastyArtwork,artworkUrls);
         state.savedReview = { entry, result: snapshot.result, rows, facets, query: "", filters: {},artwork,artworkUrls };
+        if (page === "history") historyFilters.returnReview = entry.id;
         state.commentaryReview = null;
         state.page = "saved-review";
         document.querySelectorAll("[data-page]").forEach(node => node.classList.toggle("active", node.dataset.page === "history"));
         render();
         return;
       }
+      entry.reviewAvailable = false;
     } catch (error) {if(request===historyOpenRequest&&state.page===page&&state.activeSave===active)showError(readableError(error));return; }
   }
+  historyFilters.reveal = id;
   if (state.page !== "history") navigate("history");
-  showHistory(id);
+  else historyPage();
 }
 function seasonLinesPage() {
-  const data = state.seasonLines, rows = data?.rows ?? [], weeks = [...new Set(rows.map(row => row.week))].sort((a, b) => a - b);
+  const data = currentSeasonLines(), rows = data?.rows ?? [], weeks = [...new Set(rows.map(row => row.week))].sort((a, b) => a - b);
   return `<div class="tool-header"><div><div class="eyebrow">Dynasty Operations Center</div><h1>Season Matchup Lines</h1><p class="muted">Projected spread, moneyline, and over/under for this season's regular-season games. Viewing lines does not preview, apply, or record a Smart Force Win run.</p></div><button class="button secondary" id="back-to-home">← Home</button></div>${state.seasonLinesError ? `<div class="notice warning">${escapeHtml(state.seasonLinesError)}</div>` : ""}${!data ? state.seasonLinesError ? `<section class="card"><button class="button secondary" id="retry-season-lines">Try Again</button></section>` : `<section class="card">${toolLoading(`Reading this season's schedule and ratings…`)}</section>` : `<section class="season-lines-panel"><div class="season-lines-heading"><div><strong>Season ${escapeHtml(data.season)}</strong><span>${rows.length.toLocaleString()} ${rows.length === 1 ? "game" : "games"} with available projections</span></div><label>Matchup Model<select id="lines-model">${data.profiles.map(profile => `<option value="${escapeHtml(profile.value)}" ${profile.value === data.modelProfile ? "selected" : ""}>${escapeHtml(profile.label)}</option>`).join("")}</select></label></div><div class="season-lines-filters"><select id="lines-week" aria-label="Schedule Week">${weeks.map(week => `<option value="${week}">Week ${week}</option>`).join("")}</select><input class="input" id="lines-search" type="search" aria-label="Search Teams" placeholder="Search teams…"></div><div id="season-lines-games" class="season-lines-games"></div></section>`}`;
 }
 function seasonLineGameMarkup(row) {
@@ -884,7 +1354,7 @@ function seasonLineGameMarkup(row) {
   return `<article class="season-line-game" aria-label="${escapeHtml(row.awayTeam)} ${row.neutral?'versus':'at'} ${escapeHtml(row.homeTeam)}"><header class="season-line-market-head"><span>Week ${escapeHtml(row.week)}</span><span>Spread</span><span>Moneyline</span><span>Total</span></header>${teamRow(row.awayTeam,false)}${teamRow(row.homeTeam,true)}${row.rivalry?'<small class="season-line-note">Rivalry</small>':''}</article>`;
 }
 function paintSeasonLinesGames() {
-  const data=state.seasonLines,target=document.querySelector('#season-lines-games');if(!data||!target)return;
+  const data=currentSeasonLines(),target=document.querySelector('#season-lines-games');if(!data||!target)return;
   const week=Number(document.querySelector('#lines-week')?.value),query=(document.querySelector('#lines-search')?.value??'').trim().toLowerCase();
   const games=data.rows.filter(row=>row.week===week&&(!query||`${row.awayTeam} ${row.homeTeam}`.toLowerCase().includes(query)));
   target.innerHTML=games.length?games.map(seasonLineGameMarkup).join(''):'<div class="empty">No projected games match this week and search.</div>';
@@ -901,59 +1371,393 @@ function renderSeasonLines() {
   paintSeasonLinesGames();
 }
 async function loadSeasonLines(modelProfile) {
-  const savePath = state.activeSave?.path;
-  if (!savePath) return;
-  const requestId = state.seasonLinesRequest = (state.seasonLinesRequest ?? 0) + 1;
-  state.homeLinesLoading=false;
+  const active=state.activeSave,key=seasonLinesSaveIdentity(active);
+  if (!key) return;
+  if (saveSettingsNeedRefresh?.path===active.path) { await refreshActiveSaveSettings(); return; }
   const filters = { week: document.querySelector("#lines-week")?.value, search: document.querySelector("#lines-search")?.value ?? "" };
-  state.seasonLines = null; state.seasonLinesError = null; renderSeasonLines();
+  resetSeasonLinesState();
+  const requestId=state.seasonLinesRequest;
+  const current=()=>state.activeSave===active&&seasonLinesSaveIdentity(active)===key&&state.seasonLinesRequest===requestId;
+  renderSeasonLines();
   try {
     const data = await window.cfbToolkit.homeLines({ modelProfile });
-    if (state.activeSave?.path !== savePath || state.seasonLinesRequest !== requestId) return;
-    state.seasonLines = data; state.seasonLinesSave = savePath;
+    if (!current()) return;
+    state.seasonLines = data; state.seasonLinesSave = key;
     if (state.page !== "season-lines") return;
     renderSeasonLines();
     const week = document.querySelector("#lines-week"), search = document.querySelector("#lines-search");
     if (week && [...week.options].some(option => option.value === filters.week)) week.value = filters.week;
     if (search) search.value = filters.search;
     paintSeasonLinesGames();
-  } catch (error) { if (state.activeSave?.path === savePath && state.seasonLinesRequest === requestId) { state.seasonLinesError = readableError(error).message; if (state.page === "season-lines") renderSeasonLines(); } }
+  } catch (error) { if (current()) { state.seasonLinesError = readableError(error).message; if (state.page === "season-lines") renderSeasonLines(); } }
 }
 
-async function historyPage() { content.innerHTML = `<div class="tool-header"><div><div class="eyebrow">Activity</div><h1>Execution History</h1><p class="muted">Open a recent Preview or Apply run to revisit its review. Runs from older app versions still open their report and summary.</p></div></div><section class="card">${state.history.length ? activityRows(state.history) : `<div class="empty">No completed runs yet.</div>`}</section><section id="history-detail"></section>`; bindHistory(); }
-function showHistory(id) { const entry = state.history.find(item => item.id === id); if (!entry) return; document.querySelector("#history-detail").innerHTML = `<section class="card section"><div class="tool-header"><div><h2>${escapeHtml(entry.toolName)}</h2><p class="muted">${formatDate(entry.timestamp)}${entry.appVersion ? ` · App v${escapeHtml(entry.appVersion.replace(/\.0$/, ""))}` : ""}</p></div><span class="version">${escapeHtml(entry.mode)} · ${escapeHtml(entry.status)}</span></div><p class="muted">This older run has no saved review panel. Its summary and report remain available.</p><p><strong>Input</strong><br><span class="muted">${escapeHtml(entry.inputPath)}</span></p>${summaryMetrics(entry)}${entry.backupPath ? `<p><strong>Backup</strong><br><span class="muted">${escapeHtml(entry.backupPath)}</span></p>` : ""}${entry.reportPath ? `<p><strong>Report</strong><br><span class="muted">${escapeHtml(entry.reportPath)}</span></p><button class="button secondary" data-open="${escapeHtml(entry.reportPath)}">Open Report</button>` : ""}</section>`; document.querySelector("#history-detail [data-open]")?.addEventListener("click", event => window.cfbToolkit.openPath(event.currentTarget.dataset.open)); }
-async function reportsPage() {
-  const request=state.reportsRequest=(state.reportsRequest??0)+1;
-  const heading='<div class="tool-header"><div><div class="eyebrow">Library</div><h1>Reports</h1><p class="muted">Recent reports generated by Ace&#39;s CFB Toolkit.</p></div></div>';
-  content.innerHTML=heading+`<section class="card">${toolLoading('Loading reports…')}</section>`;
-  try{
-    const reports=await window.cfbToolkit.listReports();if(state.page!=='reports'||state.reportsRequest!==request)return;
-    content.innerHTML=heading+'<section class="card reports-library" id="reports-list"></section><div class="actions library-pagination"><button class="button secondary" id="reports-prev">Previous</button><span id="reports-count" role="status" aria-live="polite"></span><button class="button secondary" id="reports-next">Next</button></div>';
-    let page=0;const draw=()=>{
-      const shown=reports.slice(page*20,(page+1)*20);
-      content.querySelector('#reports-list').innerHTML=shown.length?`<table class="reports-library-table"><thead><tr><th>Date</th><th>Tool</th><th>Report</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${shown.map(report=>`<tr><td>${formatDate(report.createdAt)}</td><td>${escapeHtml(report.tool)}</td><td class="report-library-name">${escapeHtml(report.name)}</td><td class="report-library-actions"><button class="button secondary" data-open="${escapeHtml(report.path)}">Open</button><button class="button secondary" data-reveal-report="${escapeHtml(report.path)}">Open File Location</button></td></tr>`).join('')}</tbody></table>`:'<div class="empty">No reports yet.</div>';
-      content.querySelector('#reports-count').textContent=`${reports.length?page*20+1:0}–${Math.min(reports.length,(page+1)*20)} of ${reports.length}`;
-      content.querySelector('#reports-prev').disabled=page===0;content.querySelector('#reports-next').disabled=(page+1)*20>=reports.length;
-      for(const button of content.querySelectorAll('[data-open],[data-reveal-report]'))button.addEventListener('click',()=>{
-        const action=button.dataset.open?window.cfbToolkit.openPath(button.dataset.open):window.cfbToolkit.revealReport(button.dataset.revealReport);
-        action.catch(error=>toast(readableError(error).message));
-      });
-    };
-    content.querySelector('#reports-prev').onclick=()=>{page=Math.max(0,page-1);draw();};content.querySelector('#reports-next').onclick=()=>{page=Math.min(Math.max(0,Math.ceil(reports.length/20)-1),page+1);draw();};draw();
-  }catch(error){if(state.page!=='reports'||state.reportsRequest!==request)return;content.innerHTML=heading+`<section class="card"><div class="notice warning">${escapeHtml(readableError(error).message)}</div><button class="button secondary" id="reports-retry">Try Again</button></section>`;content.querySelector('#reports-retry').onclick=reportsPage;}
+const historyFilters = { query: '', tool: '', mode: '', page: 0 };
+let historyRequest = 0;
+
+function combinedHistory(runs, reports) {
+  const pathKey = value => String(value ?? '').replaceAll('/', '\\').toLowerCase();
+  const reportsByPath = new Map(reports.map(report => [pathKey(report.path), report]));
+  const entries = runs.map(entry => {
+    const reportKey = pathKey(entry.reportPath);
+    const reportName = reportsByPath.get(reportKey)?.name;
+    reportsByPath.delete(reportKey);
+    return { ...entry, reportName, key: `run:${entry.id}` };
+  });
+  for (const report of reportsByPath.values()) {
+    entries.push({
+      key: `report:${pathKey(report.path)}`, toolId: report.toolId, toolName: report.tool,
+      inputPath: report.inputPath, dynastyId: report.dynastyId, mode: report.mode,
+      timestamp: report.createdAt, reportPath: report.path, reportName: report.name,
+      standaloneReport: true
+    });
+  }
+  return entries.sort((a, b) => String(b.timestamp ?? '').localeCompare(String(a.timestamp ?? '')));
 }
 
-function bindHistory() { document.querySelectorAll("[data-history-id]").forEach(button => button.addEventListener("click", () => openHistoryRun(button.dataset.historyId))); }
-function bindCommon() { if(typeof beginOtherToolLoading === "function")beginOtherToolLoading(); document.querySelector("#select-save")?.addEventListener("click", chooseActiveSave); document.querySelector("#open-season-lines")?.addEventListener("click", () => { state.page = "season-lines"; render(); loadSeasonLines(); }); document.querySelector("#home-team-select")?.addEventListener("change", event => { state.selectedHomeTeam = event.target.value; render(); }); document.querySelector("#theme-select")?.addEventListener("change", async event => { const theme = event.target.value; document.documentElement.dataset.theme = theme; await window.cfbToolkit.updateTheme(theme); state.bootstrap.settings.theme = theme; applyAccentColor(state.bootstrap.settings); toast(`${theme === "light" ? "Light" : "Dark"} mode enabled`); }); bindMultiSelectEnhancements(); bindTeamPickers(); bindTeamLogoFallbacks(); bindStandardPreviewStage(); bindHistory(); bindSettingsArtwork(); bindRatingsDisplay(); bindConfigurationWindows(); if (state.page === "home") ensureHomeLines(); bindAccentSettings(); content.querySelectorAll("[data-open-tool]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.openTool))); content.querySelectorAll("[data-home-page]").forEach(button => button.addEventListener("click", () => { if (button.dataset.artworkTeam) state.selectedArtworkTeam = button.dataset.artworkTeam; navigate(button.dataset.homePage); })); }
+function historyEntryStatus(entry) {
+  if (entry.standaloneReport) {
+    return { label: entry.mode === 'preview' ? 'Preview report' : entry.mode === 'apply' ? 'Apply report' : 'Report only', tone: 'none' };
+  }
+  if (entry.status === 'no-changes') return { label: 'No changes', tone: 'none' };
+  if (entry.status === 'failed' || entry.status === 'error') return { label: 'Failed', tone: 'failed' };
+  return homeRunStatus(entry);
+}
+
+function historyName(path) {
+  return String(path ?? '').split(/[\\/]/).at(-1);
+}
+
+function historyDate(timestamp) {
+  return Number.isFinite(Date.parse(timestamp)) ? formatDate(timestamp) : 'Date unavailable';
+}
+
+const discordExportStatuses = new Map();
+
+function discordArchiveSize(bytes) {
+  const exact = new Intl.NumberFormat().format(bytes) + ' bytes';
+  if (bytes < 1000) return exact;
+  const unit = bytes < 1_000_000 ? 'KB' : 'MB';
+  const divisor = unit === 'KB' ? 1000 : 1_000_000;
+  const size = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(Math.floor(bytes / divisor * 100) / 100);
+  return `${size} ${unit} (${exact})`;
+}
+
+function updateDiscordExportStatus(path, status) {
+  if (status) discordExportStatuses.set(path, status);
+  else discordExportStatuses.delete(path);
+  for (const button of document.querySelectorAll('[data-export-discord]')) {
+    if (button.dataset.exportDiscord === path) button.disabled = Boolean(status?.pending);
+  }
+  for (const output of document.querySelectorAll('[data-discord-export-status]')) {
+    if (output.dataset.discordExportStatus === path) output.textContent = status?.message ?? '';
+  }
+}
+
+function historyReportActions(path, { discord = false } = {}) {
+  if (!/\.csv$/i.test(path ?? '')) return '';
+  return `<button type="button" class="button secondary" data-export-report="${escapeHtml(path)}">Export CSV</button>
+    ${discord ? `<button type="button" class="button secondary" data-export-discord="${escapeHtml(path)}" title="Save a ZIP copy with local file paths removed" ${discordExportStatuses.get(path)?.pending ? 'disabled' : ''}>EXPORT FOR DISCORD</button>` : ''}
+    <button type="button" class="button secondary" data-reveal-report="${escapeHtml(path)}">Open File Location</button>`;
+}
+
+function bindReportActions(container, onError) {
+  container.querySelectorAll('[data-export-report]').forEach(button => button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      if (await window.cfbToolkit.exportReport(button.dataset.exportReport)) toast('CSV report exported.');
+    } catch (error) {
+      onError(readableError(error));
+    } finally {
+      button.disabled = false;
+    }
+  }));
+  container.querySelectorAll('[data-export-discord]').forEach(button => button.addEventListener('click', async () => {
+    const path = button.dataset.exportDiscord;
+    const prior = discordExportStatuses.get(path);
+    updateDiscordExportStatus(path, { pending: true, message: 'Preparing the Discord export…' });
+    try {
+      const result = await window.cfbToolkit.exportDiscordReport(path);
+      if (!result) {
+        updateDiscordExportStatus(path, prior);
+        return;
+      }
+      const fileSizes = result.files.map(({ name, bytes }) => `${name} · ${discordArchiveSize(bytes)}`);
+      const label = result.files.length === 1 ? 'ZIP saved.' : `${result.files.length} ZIP parts saved.`;
+      updateDiscordExportStatus(path, { message: `${label} ${fileSizes.join(' · ')}` });
+      toast(label);
+    } catch (error) {
+      const message = readableError(error).message;
+      updateDiscordExportStatus(path, { message });
+      onError({ message });
+    }
+  }));
+  container.querySelectorAll('[data-reveal-report]').forEach(button => button.addEventListener('click', () => {
+    window.cfbToolkit.revealReport(button.dataset.revealReport).catch(error => onError(readableError(error)));
+  }));
+}
+
+function historyCard(entry) {
+  const status = historyEntryStatus(entry);
+  const saveName = historyName(entry.inputPath) || 'Save not recorded';
+  const date = historyDate(entry.timestamp);
+  const version = entry.appVersion ?? entry.toolVersion;
+  const reportName = entry.reportName || historyName(entry.reportPath);
+  const backup = entry.backupPath
+    ? `<dt>Backup file</dt><dd>${escapeHtml(entry.backupPath)}</dd>`
+    : entry.mode === 'apply' && !entry.standaloneReport ? '<dt>Backup</dt><dd>No backup recorded</dd>' : '';
+  const report = entry.reportPath
+    ? `<dt>Report file</dt><dd>${escapeHtml(entry.reportPath)}</dd>` : '';
+  return `<article class="history-entry" data-history-key="${escapeHtml(entry.key)}">
+    <header class="history-entry-header">
+      <div><h2>${escapeHtml(entry.toolName || 'Unknown tool')}</h2>
+        <p title="${escapeHtml(entry.inputPath ?? '')}">${escapeHtml(saveName)}</p></div>
+      <div class="history-entry-meta"><time datetime="${escapeHtml(entry.timestamp ?? '')}">${escapeHtml(date)}</time>
+        <span class="history-entry-status" data-history-tone="${status.tone}">${escapeHtml(status.label)}</span></div>
+    </header>
+    ${entry.standaloneReport ? `<p class="history-report-name">${escapeHtml(reportName)}</p>` : ''}
+    <div class="history-entry-actions">
+      ${entry.reviewAvailable ? `<button type="button" class="button secondary" data-history-id="${escapeHtml(entry.id)}">View Saved Review</button>` : ''}
+      ${historyReportActions(entry.reportPath, { discord: true })}
+    </div>
+    ${/\.csv$/i.test(entry.reportPath ?? '') ? `<output class="history-discord-status" data-discord-export-status="${escapeHtml(entry.reportPath)}" aria-live="polite">${escapeHtml(discordExportStatuses.get(entry.reportPath)?.message ?? '')}</output>` : ''}
+    <details class="tactile-disclosure history-entry-details">
+      <summary>${entry.standaloneReport ? 'Report Details' : backup ? 'Run &amp; Backup Details' : 'Run Details'}</summary>
+      <div class="history-detail-body">
+        ${entry.summary?.length ? summaryMetrics({ summary: entry.summary.map(item => ({ ...item, value: displayRatingSummary(item) })) }) : ''}
+        <dl>
+          ${entry.inputPath ? `<dt>Save file</dt><dd>${escapeHtml(entry.inputPath)}</dd>` : ''}
+          ${!entry.standaloneReport ? `<dt>Operation</dt><dd>${entry.mode === 'apply' ? 'Apply' : 'Preview'}</dd>` : ''}
+          ${version ? `<dt>App version</dt><dd>${escapeHtml(version)}</dd>` : ''}
+          ${backup}${report}
+        </dl>
+        ${!entry.standaloneReport && !entry.reviewAvailable ? '<p class="muted">A saved review is unavailable for this run.</p>' : ''}
+      </div>
+    </details>
+  </article>`;
+}
+
+async function loadHistoryReports(activeSave, onReports, onError) {
+  const request = ++historyRequest;
+  const current = () => state.page === 'history' && state.activeSave === activeSave && request === historyRequest;
+  try {
+    const reports = await window.cfbToolkit.listReports();
+    if (current()) onReports(reports);
+  } catch (error) {
+    if (current()) onError(error);
+  }
+}
+
+function historyPage() {
+  const activeSave = state.activeSave;
+  const dynastyId = state.activeSave?.dynastyId;
+  const canScope = ToolkitDynastyIdentity.validDynastyId(dynastyId);
+  if (canScope && historyFilters.dynastyId !== dynastyId) {
+    Object.assign(historyFilters, { dynastyId, scope: 'dynasty', page: 0 });
+  }
+  let scope = canScope ? historyFilters.scope : 'all';
+  let page = historyFilters.page;
+  const reveal = historyFilters.reveal;
+  const returnReview = historyFilters.returnReview;
+  delete historyFilters.returnReview;
+  if (reveal) {
+    delete historyFilters.reveal;
+    Object.assign(historyFilters, { query: '', tool: '', mode: '' });
+    if (!ToolkitDynastyIdentity.historyForSave(state.history, activeSave).some(entry => entry.id === reveal)) scope = 'all';
+  }
+
+  content.innerHTML = `<div class="tool-header"><div><h1>History</h1><p>Reopen saved reviews, export reports, and find backups.</p></div></div>
+    <div class="view-toggle history-dynasty-scope" role="group" aria-label="History scope">
+      <button type="button" id="history-this-dynasty" ${canScope ? '' : 'disabled'}>THIS DYNASTY</button>
+      <button type="button" id="history-all-dynasties">ALL DYNASTIES</button>
+    </div>
+    ${canScope ? '' : '<p class="muted history-scope-note">Choose a dynasty save to filter by dynasty.</p>'}
+    <div class="help-search-controls history-filter-controls">
+      <label>Search<input class="input" id="history-search" type="search" placeholder="Tool, save, status, or date"></label>
+      <label>Tool<select class="input" id="history-tool"></select></label>
+      <label>Operation<select class="input" id="history-mode">
+        <option value="">All Operations</option><option value="preview">Preview</option><option value="apply">Apply</option>
+        <option value="report">Reports Without a Saved Run</option>
+      </select></label>
+    </div>
+    <div id="history-reports-status" class="history-reports-status" role="status"></div>
+    <section class="history-list" id="history-list" aria-label="Runs and reports"></section>
+    <div class="actions library-pagination">
+      <button type="button" class="button secondary" id="history-prev">Previous</button>
+      <span id="history-count" role="status"></span>
+      <button type="button" class="button secondary" id="history-next">Next</button>
+    </div>`;
+  const search = content.querySelector('#history-search');
+  const tool = content.querySelector('#history-tool');
+  const mode = content.querySelector('#history-mode');
+  const list = content.querySelector('#history-list');
+  const readStatus = content.querySelector('#history-reports-status');
+  const scopeDynasty = content.querySelector('#history-this-dynasty');
+  const scopeAll = content.querySelector('#history-all-dynasties');
+  const prev = content.querySelector('#history-prev');
+  const next = content.querySelector('#history-next');
+  const pageSize = 20;
+  search.value = historyFilters.query;
+  mode.value = historyFilters.mode;
+  let entries = [];
+  const locate = reveal || returnReview;
+  let locateKey = locate ? `run:${locate}` : null;
+
+  function draw() {
+    const query = search.value.trim().toLowerCase();
+    const scoped = scope === 'dynasty' ? ToolkitDynastyIdentity.historyForSave(entries, activeSave) : entries;
+    const rows = scoped.filter(entry => {
+      if (tool.value && (entry.toolId ?? 'unknown') !== tool.value) return false;
+      if (mode.value && (mode.value === 'report' ? !entry.standaloneReport : mode.value !== entry.mode)) return false;
+      if (!query) return true;
+      const labels = [entry.toolName, entry.inputPath, entry.reportName, entry.timestamp,
+        historyDate(entry.timestamp), historyEntryStatus(entry).label,
+        ...((entry.summary ?? []).map(item => `${displayRatingSummary(item)} ${item.label}`))];
+      return labels.some(label => String(label ?? '').toLowerCase().includes(query));
+    });
+    if (locateKey) {
+      const index = rows.findIndex(entry => entry.key === locateKey);
+      if (index >= 0) page = Math.floor(index / pageSize);
+    }
+    page = Math.min(Math.max(0, page), Math.max(0, Math.ceil(rows.length / pageSize) - 1));
+    Object.assign(historyFilters, { page, query: search.value, tool: tool.value, mode: mode.value });
+    if (canScope) historyFilters.scope = scope;
+
+    const markup = rows.length
+      ? rows.slice(page * pageSize, (page + 1) * pageSize).map(historyCard).join('')
+      : '<div class="card empty">No matching runs or reports.</div>';
+    if (list.renderedMarkup !== markup) {
+      const open = new Set([...list.querySelectorAll('details[open]')].map(details => details.closest('[data-history-key]').dataset.historyKey));
+      const focused = list.contains(document.activeElement) ? document.activeElement : null;
+      const focusKey = focused?.closest('[data-history-key]')?.dataset.historyKey;
+      const focusAction = focused?.getAttributeNames().find(name => ['data-history-id', 'data-export-report', 'data-export-discord', 'data-reveal-report'].includes(name));
+      list.innerHTML = markup;
+      list.renderedMarkup = markup;
+      bindHistory(list);
+      bindReportActions(list, error => toast(error.message));
+      for (const card of list.querySelectorAll('[data-history-key]')) {
+        if (open.has(card.dataset.historyKey)) card.querySelector('details').open = true;
+        if (card.dataset.historyKey === focusKey) card.querySelector(focusAction ? `[${focusAction}]` : 'summary')?.focus({ preventScroll: true });
+      }
+    }
+    if (locateKey) {
+      const card = [...list.querySelectorAll('[data-history-key]')].find(item => item.dataset.historyKey === locateKey);
+      if (card) {
+        if (reveal) card.querySelector('details').open = true;
+        const action = card.querySelector(reveal ? 'summary' : '[data-history-id]');
+        action?.focus({ preventScroll: true });
+        card.scrollIntoView({ block: 'nearest' });
+      }
+      locateKey = null;
+    }
+    for (const [button, value] of [[scopeDynasty, 'dynasty'], [scopeAll, 'all']]) {
+      const selected = scope === value;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
+    content.querySelector('#history-count').textContent = `${rows.length ? page * pageSize + 1 : 0}–${Math.min(rows.length, (page + 1) * pageSize)} of ${rows.length}`;
+    prev.disabled = page === 0;
+    next.disabled = (page + 1) * pageSize >= rows.length;
+  }
+
+  function updateEntries(reports) {
+    entries = combinedHistory(state.history, reports);
+    const choices = new Map(entries.map(entry => [entry.toolId ?? 'unknown', entry.toolName || 'Unknown tool']));
+    tool.replaceChildren(new Option('All Tools', ''));
+    const sorted = [...choices].sort((a, b) => a[1].localeCompare(b[1]));
+    for (const [id, label] of sorted) tool.add(new Option(label, id));
+    tool.value = choices.has(historyFilters.tool) ? historyFilters.tool : '';
+    draw();
+  }
+
+  function readReports() {
+    readStatus.textContent = 'Loading report files…';
+    loadHistoryReports(activeSave, reports => {
+      if (!list.isConnected) return;
+      state.historyReports = reports;
+      readStatus.replaceChildren();
+      updateEntries(reports);
+    }, error => {
+      if (!list.isConnected) return;
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'button secondary';
+      retry.textContent = 'Try Again';
+      retry.onclick = readReports;
+      readStatus.replaceChildren(`Report files could not be listed. ${readableError(error).message} `, retry);
+    });
+  }
+
+  const resetPage = () => { page = 0; draw(); };
+  scopeDynasty.onclick = () => { scope = 'dynasty'; resetPage(); };
+  scopeAll.onclick = () => { scope = 'all'; resetPage(); };
+  search.oninput = tool.onchange = mode.onchange = resetPage;
+  prev.onclick = () => { page--; draw(); };
+  next.onclick = () => { page++; draw(); };
+  updateEntries(state.historyReports ?? []);
+  readReports();
+}
+
+function bindHistory(container = document) { container.querySelectorAll("[data-history-id]").forEach(button => button.addEventListener("click", () => openHistoryRun(button.dataset.historyId))); }
+function bindCommon() { document.querySelector("#select-save")?.addEventListener("click", chooseActiveSave); document.querySelector("#open-season-lines")?.addEventListener("click", () => { state.page = "season-lines"; render(); loadSeasonLines(); }); document.querySelector("#home-team-select")?.addEventListener("change", event => { state.selectedHomeTeam = event.target.value; render(); }); document.querySelector("#theme-select")?.addEventListener("change", async event => { const theme = event.target.value; document.documentElement.dataset.theme = theme; await window.cfbToolkit.updateTheme(theme); state.bootstrap.settings.theme = theme; applyAccentColor(state.bootstrap.settings); toast(`${theme === "light" ? "Light" : "Dark"} mode enabled`); }); bindMultiSelectEnhancements(); bindTeamPickers(); bindTeamLogoFallbacks(); bindStandardPreviewStage(); bindHistory(); bindSettingsArtwork(); bindRatingsDisplay(); bindConfigurationWindows(); if (state.page === "home") ensureHomeLines(); bindAccentSettings(); content.querySelectorAll("[data-open-tool]").forEach(button => button.addEventListener("click", () => navigate(button.dataset.openTool))); content.querySelectorAll("[data-home-page]").forEach(button => button.addEventListener("click", () => { if (button.dataset.artworkTeam) state.selectedArtworkTeam = button.dataset.artworkTeam; navigate(button.dataset.homePage); })); }
 function bindRun(toolId) { document.querySelector("#preview")?.addEventListener("click", () => runTool(toolId, "preview")); document.querySelector("#apply")?.addEventListener("click", () => runTool(toolId, "apply")); if (["team-boost","nil-toggle","player-dna","roster-generator","equipment-quickstart"].includes(toolId)) document.querySelectorAll(".standard-config-workspace input[id],.standard-config-workspace select[id]").forEach(input => input.addEventListener("change", () => { state.genericPreviews.delete(toolId); document.querySelector("#apply").disabled = true; })); }
 function helpPage() {
-  const sections=[["Start Here", "Choose a save, choose a tool, then review the changes before applying.", [["Preview and Apply", "Preview makes a list; it does not edit your save. Apply writes that exact list and creates a backup. If the save changes, build a new preview."], ["Best Practices / When to Run", "Run roster and equipment work in preseason when possible. Use Randomizer before Patcher. Team Boost is recommended after training results, but can technically be run anytime. Smart Force Win is best in Week 0."], ["Filters", "A player must match every filter you use. Empty selections usually mean all choices are allowed; check the label beside team selectors."], ["Settings and presets", "Save Settings keeps your choices for a tool. It does not apply them to the game save. A preset is a reusable set of choices."], ["Percentages", "Chance means a separate roll for each eligible player. A mix divides choices between styles or colors. A frequency also limits how common an item may be. These are different uses of percentages."], ["Fill to Frequency", "Try to reach your chosen share instead of just giving players a chance. Existing items count first. Protected players, outfit fit and available storage can keep the total below the target."]]], ["Jersey Renumber", "Give players suitable jersey numbers. Standard mode can share numbers between offense and defense; No Duplicates uses one of each number per team.", [["Player Locks", "Checked players keep their current number."], ["Retired Numbers", "Keep a number unavailable for new assignments. Unretire it if you want the tool to use it again."], ["Team Traditions", "Give a special number to the best player who matches your choices. Player locks and protections still apply."], ["Promotion Chances", "How often an eligible player tries for a more preferred number. 0% stops optional moves; it does not stop required corrections."], ["Personality", "A player style that affects number preferences. It does not change ratings or personality in the game."]]], ["Commentary IDs", "Help announcers say player names by matching them to the names the game can speak.", [["Exact and similar-sounding names", "Exact matches are straightforward. Review similar-sounding suggestions before accepting them; a close spelling may still sound wrong."], ["First-name fallback", "If the surname has no match, allow the tool to try the first name."], ["Keep unmatched players", "Keep their current commentary name when no match is found. Turning this off can clear the unmatched name."], ["Player protection", "Original EA roster players stay unchanged. Player filters choose which other players are checked."]]], ["Equipment Quickstart", "Choose your installed mods and let the tool build outfits and run its usual corrections.", [["Mods You Use", "Check only the mods you have installed. Unchecked mods do not supply new pool items."], ["Original EA players", "Leave protection on to preserve original EA roster players. Turn it off if you want them eligible too."], ["Player Memory", "Players successfully equipped by Quickstart or Randomizer are remembered for this dynasty, even if its filename changes. Clear Dynasty Memory to let them be randomized again; clearing memory does not undo equipment."], ["Donors", "Up to 30 usable donors at each position supply outfits from across the ratings range. Selected donor players keep their own outfits."]]], ["Equipment Randomizer", "Copy outfits from donor players, then optionally add selected accessories.", [["Donor selection", "Use the highest-rated donors or choose specific players. A donor file supplies examples and is not changed."], ["Cross-position mixing", "How often to borrow from the other positions you allow. For example, allow WR outfits for CBs."], ["Multiple-donor mixing", "Build one outfit from pieces of several donors. The two mixing chances share a 100% total; the remainder copies one donor."], ["Equipment pools", "Extra item rolls after donor copying. A category chance is a chance to add an allowed item, not a promise that every outfit will contain it. Item checkboxes choose the possible rolls."], ["No Drip", "One roll per player gives that player a simpler outfit by removing selected accessories. It is not a separate roll for each item. Every position has its own chance."], ["Pool restrictions", "New pool gloves, balaclavas, turtlenecks and string towels are excluded for OL, DT, K and P. Taped hands can roll for OL and DT. This rule does not remove donor-copied items. QBs use donor gloves only and keep at most one; when both hands have gloves, the throwing-hand glove is removed."]]], ["Equipment Patcher", "Choose the corrections you want, then configure only those corrections.", [["Helmets and facemasks", "Repair Only keeps helmets you allow and fixes the rest. Balance All also changes existing helmets to work toward your chosen mix. Facemasks must fit their helmet."], ["Visors and mouthpieces", "Set how common they should be. Existing items count. Reroll Existing Mouthpieces lets you change mouthpieces players already wear."], ["Colors and tape", "Choose the team mix or one fixed color. Match Player Accessory Color makes tape follow that player’s accessory color; the team tape mix chooses tape separately."], ["Cutoff pants", "Choose how common cutoff pants should be. Cutoff pants remove knee braces from both legs. With Equipment Additions selected, players can keep their jersey and undershirt. With Unlocked alone, it removes towels and can adjust the jersey and undershirt."], ["Tattoos", "Default: 30% with Fill to Frequency on. Existing sleeves and tattoos are preserved. Each team is capped separately. Japanese and Polynesian designs start unchecked. Placement settings decide arms, legs, or both for players receiving tattoos."], ["Remove Specific Items", "Choose the named items to remove from your filtered players. Helmets, facemasks, cleats, socks, pants and jersey styles cannot be removed."], ["Compatibility", "Fix supported outfit combinations that overlap or do not fit. Explicit item removal wins if a correction would otherwise add that item back."]]], ["Equipment Mapper", "Make your own replace, remove or assign rules using the equipment catalog.", [["Replace / Remove / Assign", "Replace swaps an existing item. Remove takes it off. Assign puts an item on matching players, even if they did not wear it before. Switching to Assign keeps the Existing Item you already picked."], ["Keep Current Colors", "Change the item, keep the player’s color. Example: replacing a black sleeve with a baggy sleeve gives a black baggy sleeve. Off uses the replacement color you selected. If no matching color exists, choose another replacement."], ["Only When Wearing", "Add a second requirement. Example: target outfits wearing a Relaxed Tee, then remove their turtleneck. Both items must be in the same outfit."], ["Both Sides", "Change both sides with one rule. Left and right can still use different items."], ["Matching items", "This Item matches the chosen piece. Any Color includes its other colors. Exact Configuration only matches the specific equipment setup you selected."], ["Warnings", "Known outfit clashes show a red warning. Apply Anyway lets you accept those appearance issues. Invalid data, conflicting rules and a changed save still block Apply."], ["Rule order", "Rules look at the original outfits. One rule does not create matches for another rule in the same run."]]], ["Roster Generator", "Replace selected teams with fictional players. Current strength, age and future potential are separate choices.", [["Caliber", "The target average player OVR for the roster. This is not the team OVR shown by the game, and individual players will vary."], ["Age and potential", "Age controls the class-year mix. Potential controls development and room to improve. A young team does not have to be weak or have high potential."], ["Position strength", "Decide where the team spends its talent. More share makes a group stronger. A group with more players needs more budget. Custom shares must total 100%."], ["Schemes and roster makeup", "Pick the offense and defense. Build to Scheme Needs can move roster spots between positions without changing the total number of players."], ["Individual teams", "Edit Team customizes one team. Save Team Settings keeps that draft and returns to the team list. Save All Team Settings keeps the whole window’s changes and closes it. Cancel discards changes made in the window."], ["Depth charts", "Reorder Depth Chart ranks the generated players for their roles. Play Now roster files need their depth charts reordered in-game."], ["What gets replaced", "This replaces players, including original EA roster players on the selected teams. Preview the roster and test a copied dynasty in-game."]]], ["Team Boost", "Raise or lower ratings on the teams and players you choose.", [["Rating choices", "Use position-relevant ratings for a broad boost, or pick specific attributes yourself. A player’s position matters, not only their archetype."], ["Adjustment range", "The tool picks an adjustment within your range. +2 to +5 raises ratings; negative values lower them. Game rating limits still apply."], ["Above / Below Average", "Compare players with teammates at the same position, not the entire team."], ["Position ranges", "Give selected positions their own range. Other positions use the main range."], ["Preview colors", "Green means a rating increased. Red means it decreased, regardless of your app accent color."]]], ["Long Snap Fixer", "Temporarily under construction.", [["Why it is paused", "A reported game issue links nonzero Long Snap ratings to field-goal accuracy. This tool is disabled while that is investigated."], ["Roster Generator", "Newly generated players use 0 Long Snap while the adjustment is paused."]]], ["NIL Toggle", "Change the in-game NIL flag for the players you choose.", [["True / False", "Choose whether the flag is on or off. It can affect in-game editing eligibility; it does not tell you whether someone is a real-life NIL player."], ["Player selection", "Use teams, positions, class years or individual players. Preview shows who matches and which flags actually need to change."]]], ["Dealbreaker Fixer", "Give eligible players a more useful mix of transfer dealbreakers.", [["Starting mix", "A bigger percentage makes that dealbreaker more likely. The player’s situation can change the final mix. None sets a minimum share without a dealbreaker."], ["Protections", "Protect players or existing dealbreaker types you want to keep. Original EA roster players stay unchanged."], ["Playing Style", "Use the position restriction if you only want Playing Style on supported positions. Fix Invalid Playing Style can replace existing values that do not fit."]]], ["Smart Force Win", "Choose which future games should receive force-win assignments.", [["What to do", "Evaluate builds a new set of suggestions. Clear Existing removes the assignments in the scope you choose. Always review Preview before Apply."], ["Games and weeks", "Choose the weeks to consider. Completed games and the active-week protection still apply."], ["User Schedule Only", "Check games involving your user-controlled teams. Opponents are still evaluated normally, but their other games are left out. Protect teams in Teams to Skip if you want their games left alone."], ["Protections", "Teams to Skip protects their entire matchup. Protected matchups and teams without reliable roster data are also left alone."], ["Matchup model", "Choose how ratings, coaches and home advantage affect the favorite. In Custom, increasing an influence makes it matter more. Model weights in a group must add up to 100% when requested."], ["Weekly limit", "The most new force wins to add each week. 0 means no limit. It does not clear existing assignments."], ["Season lines", "Projected lines help compare matchups. Viewing them does not force any game result."]]], ["History, Reports and Settings", "Review earlier work and personalize the app.", [["History and reports", "History records runs for this dynasty, including renamed copies. Reports contain the full player-by-player detail. An old preview is a record, not a new Apply."], ["App colors", "Accent Color changes buttons and highlights. Main Color tints dark surfaces; light-mode backgrounds stay neutral."], ["Team artwork", "Custom artwork belongs to the dynasty, including its renamed saves and copies."], ["Export and import presets", "Export saves your tool choices in a file. Import brings those choices into the preset list; it does not run a tool or edit a dynasty."], ["Save as My Default", "Use your preferred settings when you first open this tool. A default changes tool choices, not the game save."], ["Updates", "The update notice shows what changed in the new release."]]]];
-  return `<div class="tool-header"><div><div class="eyebrow">Help & Instructions</div><h1>How to Use the Toolkit</h1><p class="muted">Choose a tool below. Each explanation starts with what changes and gives examples where they help.</p></div></div><div class="configuration-stack help-reference">${sections.map(([title,intro,rows],index)=>`<details class="card help-topic" data-help-topic="${escapeHtml(title)}" ${index===0?'open':''}><summary><strong>${escapeHtml(title)}</strong></summary><p>${escapeHtml(intro)}</p><dl>${rows.map(([name,text])=>`<dt><strong>${escapeHtml(name)}</strong></dt><dd>${escapeHtml(text)}</dd>`).join('')}</dl></details>`).join('')}</div>`;
+  const sections=[["Start Here", "Choose a save, choose a tool, then review the changes before applying.", [["Preview and Apply", "Preview makes a list; it does not edit your save. Apply writes that exact list and creates a backup. If the save changes, build a new preview."], ["Best Practices / When to Run", "Run roster and equipment work in preseason when possible. Use Randomizer before Patcher. Team Boost is recommended after training results, but can technically be run anytime. Smart Force Win is best in Week 0."], ["Filters", "A player must match every filter you use. Empty selections usually mean all choices are allowed; check the label beside team selectors."], ["Settings and presets", "Save Settings keeps your choices for a tool. It does not apply them to the game save. A preset is a reusable set of choices."], ["Percentages", "Chance means a separate roll for each eligible player. A mix divides choices between styles or colors. A frequency also limits how common an item may be. These are different uses of percentages."], ["Fill to Frequency", "Try to reach your chosen share instead of just giving players a chance. Existing items count first. Protected players, outfit fit and available storage can keep the total below the target."]]], ["Jersey Renumber", "Give players suitable jersey numbers. Standard mode can share numbers between offense and defense; No Duplicates uses one of each number per team.", [["Player Locks", "Checked players keep their current number."], ["Retired Numbers", "Keep a number unavailable for new assignments. Unretire it if you want the tool to use it again."], ["Team Traditions", "Give a special number to the best player who matches your choices. Player locks and protections still apply."], ["Promotion Chances", "How often an eligible player tries for a more preferred number. 0% stops optional moves; it does not stop required corrections."], ["Personality", "A player style that affects number preferences. It does not change ratings or personality in the game."]]], ["Commentary IDs", "Help announcers say player names by matching them to the names the game can speak.", [["Exact and similar-sounding names", "Exact matches are straightforward. Review similar-sounding suggestions before accepting them; a close spelling may still sound wrong."], ["First-name fallback", "If the surname has no match, allow the tool to try the first name."], ["Keep unmatched players", "Keep their current commentary name when no match is found. Turning this off can clear the unmatched name."], ["Player protection", "Original EA roster players stay unchanged. Player filters choose which other players are checked."]]], ["Equipment Quickstart", "Choose your installed mods and let the tool build outfits and run its usual corrections.", [["Mods You Use", "Check only the mods you have installed. Unchecked mods do not supply new pool items."], ["Original EA players", "Leave protection on to preserve original EA roster players. Turn it off if you want them eligible too."], ["Player Memory", "Players successfully equipped by Quickstart or Randomizer are remembered for this dynasty, even if its filename changes. Clear Dynasty Memory to let them be randomized again; clearing memory does not undo equipment."], ["Donors", "Up to 30 usable donors at each position supply outfits from across the ratings range. Selected donor players keep their own outfits."]]], ["Equipment Randomizer", "Copy outfits from donor players, then optionally add selected accessories.", [["Donor selection", "Use the highest-rated donors or choose specific players. A donor file supplies examples and is not changed."], ["Cross-position mixing", "How often to borrow from the other positions you allow. For example, allow WR outfits for CBs."], ["Multiple-donor mixing", "Build one outfit from pieces of several donors. The two mixing chances share a 100% total; the remainder copies one donor."], ["Equipment pools", "Extra item rolls after donor copying. A category chance is a chance to add an allowed item, not a promise that every outfit will contain it. Item checkboxes choose the possible rolls."], ["No Drip", "One roll per player gives that player a simpler outfit by removing selected accessories. It is not a separate roll for each item. Every position has its own chance."], ["Pool restrictions", "New pool gloves, balaclavas, turtlenecks and string towels are excluded for OL, DT, K and P. Taped hands can roll for OL and DT. This rule does not remove donor-copied items. QBs use donor gloves only and keep at most one; when both hands have gloves, the throwing-hand glove is removed."]]], ["Equipment Patcher", "Choose the corrections you want, then configure only those corrections.", [["Helmets and facemasks", "Repair Only keeps helmets you allow and fixes the rest. Balance All also changes existing helmets to work toward your chosen mix. Facemasks must fit their helmet."], ["Visors and mouthpieces", "Set how common they should be. Existing items count. Reroll Existing Mouthpieces lets you change mouthpieces players already wear."], ["Colors and tape", "Choose the team mix or one fixed color. Match Player Accessory Color makes tape follow that player’s accessory color; the team tape mix chooses tape separately."], ["Cutoff pants", "Choose how common cutoff pants should be. Cutoff pants remove knee braces from both legs. With Equipment Additions selected, players can keep their jersey and undershirt. With Unlocked alone, it removes towels and can adjust the jersey and undershirt."], ["Tattoos", "Default: 30% with Fill to Frequency on. Existing sleeves and tattoos are preserved. Each team is capped separately. Japanese and Polynesian designs start unchecked. Placement settings decide arms, legs, or both for players receiving tattoos."], ["Remove Specific Items", "Choose the named items to remove from your filtered players. Helmets, facemasks, cleats, socks, pants and jersey styles cannot be removed."], ["Compatibility", "Fix supported outfit combinations that overlap or do not fit. Explicit item removal wins if a correction would otherwise add that item back."]]], ["Equipment Mapper", "Make your own replace, remove or assign rules using the equipment catalog.", [["Replace / Remove / Assign", "Replace swaps an existing item. Remove takes it off. Assign puts an item on matching players, even if they did not wear it before. Switching to Assign keeps the Existing Item you already picked."], ["Keep Current Colors", "Change the item, keep the player’s color. Example: replacing a black sleeve with a baggy sleeve gives a black baggy sleeve. Off uses the replacement color you selected. If no matching color exists, choose another replacement."], ["Only When Wearing", "Add a second requirement. Example: target outfits wearing a Relaxed Tee, then remove their turtleneck. Both items must be in the same outfit."], ["Both Sides", "Change both sides with one rule. Left and right can still use different items."], ["Matching items", "This Item matches the chosen piece. Any Color includes its other colors. Exact Configuration only matches the specific equipment setup you selected."], ["Warnings", "Known outfit clashes show a red warning. Apply Anyway lets you accept those appearance issues. Invalid data, conflicting rules and a changed save still block Apply."], ["Rule order", "Rules look at the original outfits. One rule does not create matches for another rule in the same run."]]], ["Roster Generator", "Replace selected teams with fictional players. Current strength, age and future potential are separate choices.", [["Caliber", "The target average player OVR for the roster. This is not the team OVR shown by the game, and individual players will vary."], ["Age and potential", "Age controls the class-year mix. Potential controls development and room to improve. A young team does not have to be weak or have high potential."], ["Position strength", "Decide where the team spends its talent. More share makes a group stronger. A group with more players needs more budget. Custom shares must total 100%."], ["Schemes and roster makeup", "Pick the offense and defense. Build to Scheme Needs can move roster spots between positions without changing the total number of players."], ["Individual teams", "Save Team Settings keeps that team’s choices and leaves its editor open. Edit Together opens group setup. Save Group Settings keeps the group choices. Cancel discards unsaved edits."], ["Depth charts", "Reorder Depth Chart ranks the generated players for their roles. Play Now roster files need their depth charts reordered in-game."], ["What gets replaced", "This replaces players, including original EA roster players on the selected teams. Preview the roster and test a copied dynasty in-game."]]], ["Team Boost", "Raise or lower ratings on the teams and players you choose.", [["Rating choices", "Use position-relevant ratings for a broad boost, or pick specific attributes yourself. A player’s position matters, not only their archetype."], ["Adjustment range", "The tool picks an adjustment within your range. +2 to +5 raises ratings; negative values lower them. Game rating limits still apply."], ["Above / Below Average", "Compare players with teammates at the same position, not the entire team."], ["Position ranges", "Give selected positions their own range. Other positions use the main range."], ["Preview colors", "Green means a rating increased. Red means it decreased, regardless of your app accent color."]]], ["Long Snap Fixer", "Temporarily under construction.", [["Why it is paused", "A reported game issue links nonzero Long Snap ratings to field-goal accuracy. This tool is disabled while that is investigated."], ["Roster Generator", "Newly generated players use 0 Long Snap while the adjustment is paused."]]], ["NIL Toggle", "Change the in-game NIL flag for the players you choose.", [["True / False", "Choose whether the flag is on or off. It can affect in-game editing eligibility; it does not tell you whether someone is a real-life NIL player."], ["Player selection", "Use teams, positions, class years or individual players. Preview shows who matches and which flags actually need to change."]]], ["Dealbreaker Fixer", "Give eligible players a more useful mix of transfer dealbreakers.", [["Starting mix", "A bigger percentage makes that dealbreaker more likely. The player’s situation can change the final mix. None sets a minimum share without a dealbreaker."], ["Protections", "Protect players or existing dealbreaker types you want to keep. Original EA roster players stay unchanged."], ["Playing Style", "Use the position restriction if you only want Playing Style on supported positions. Fix Invalid Playing Style can replace existing values that do not fit."]]], ["Smart Force Win", "Choose which schedule games should receive force-win assignments.", [["What to do", "Evaluate builds a new set of suggestions. Clear Existing removes the assignments in the scope you choose. Always review Preview before Apply."], ["Games and weeks", "Week 0 is available in a regular-season Week 0 dynasty. Preview labels staged CPU games Reset + Force Win. Played games are protected, and active weeks from Week 1 onward stay locked."], ["User Schedule Only", "Check games involving your user-controlled teams. Opponents are still evaluated normally, but their other games are left out. Protect teams in Teams to Skip if you want their games left alone."], ["Protections", "Teams to Skip protects their entire matchup. Protected matchups and teams without reliable roster data are also left alone."], ["Matchup model", "Choose how ratings, coaches and home advantage affect the favorite. In Custom, increasing an influence makes it matter more. Model weights in a group must add up to 100% when requested."], ["Weekly limit", "The most new force wins to add each week. 0 means no limit. It does not clear existing assignments."], ["Season lines", "Projected lines help compare matchups. Viewing them does not force any game result."]]], ["History, Reports and Settings", "Review earlier work and personalize the app.", [["History and reports", "History records runs for this dynasty, including renamed copies. Reports contain the full player-by-player detail. An old preview is a record, not a new Apply."], ["App colors", "Accent Color changes buttons and highlights. Main Color tints dark surfaces; light-mode backgrounds stay neutral."], ["Team artwork", "Custom artwork belongs to the dynasty, including its renamed saves and copies."], ["Export and import presets", "Export saves your tool choices in a file. Import brings those choices into the preset list; it does not run a tool or edit a dynasty."], ["Last Used and Named Presets", "The Toolkit remembers valid changes automatically. Save a named preset to keep another setup. Previous My Default settings can initialize a tool once."], ["Updates", "The update notice shows what changed in the new release."]]]];
+  return `<div class="tool-header help-page-header"><div><h1>Help</h1></div></div><div class="configuration-stack help-reference">${sections.map(([title,intro,rows],index)=>`<details class="help-topic tactile-disclosure" data-help-topic="${escapeHtml(title)}" ${index===0?'open':''}><summary><strong>${escapeHtml(title)}</strong></summary><div class="help-topic-body"><p>${escapeHtml(intro)}</p><dl>${rows.map(([name,text])=>`<dt><strong>${escapeHtml(name)}</strong></dt><dd>${escapeHtml(text)}</dd>`).join('')}</dl></div></details>`).join('')}</div>`;
 }
 
 function settingsPage() {
-  const teams = state.homeContext?.teams ?? [], selected = teams.find(team => team.name === state.selectedArtworkTeam) ?? teams[0], artwork = selected ? state.artwork[selected.name.trim().toLowerCase()] ?? {} : {};
-  return `<div class="tool-header"><div><div class="eyebrow">Application</div><h1>Settings</h1></div></div><section class="card"><h2>Appearance</h2><label for="theme-select">Theme</label><select id="theme-select"><option value="light" ${state.bootstrap.settings.theme === "light" ? "selected" : ""}>Light</option><option value="dark" ${state.bootstrap.settings.theme === "dark" ? "selected" : ""}>Dark</option></select><label for="accent-color"><strong>Accent Color</strong></label><div class="accent-settings"><input id="accent-color" type="color" value="${escapeHtml(state.bootstrap.settings.accentColor ?? "#087a45")}" aria-label="Choose app accent color"><span id="accent-color-label">${escapeHtml(state.bootstrap.settings.accentColor ?? "Default green")}</span><button type="button" class="button secondary" id="accent-reset">Default Green</button></div><p class="muted" data-option-explanation>Choose your own accent color for buttons, highlights, and navigation. Colors adjust for readability in light and dark mode. Team logos and equipment colors do not change.</p><label for="base-color"><strong>Main Color</strong></label><div class="accent-settings"><input id="base-color" type="color" value="${escapeHtml(state.bootstrap.settings.baseColor??"#808080")}" aria-label="Choose main app color"><span id="base-color-label">${escapeHtml(state.bootstrap.settings.baseColor??"Neutral")}</span><button type="button" class="button secondary" id="base-reset">Neutral</button></div><p class="muted" data-option-explanation>Tint the dark areas, including the sidebar and top bar. Dark mode also tints panels and the page background; light mode keeps them neutral. The accent color stays separate.</p><div class="configuration-entry"><div><strong>Team Artwork</strong><p id="artwork-summary">${Object.keys(state.artwork).length} teams with custom artwork · Defaults are used everywhere else.</p></div><button type="button" class="button secondary" id="configure-team-artwork" ${teams.length&&ToolkitDynastyIdentity.validDynastyId(state.activeSave?.dynastyId) ? "" : "disabled"}>Manage Artwork</button></div>${state.homeContext?.legacyArtworkAvailable?'<div class="configuration-entry"><div><strong>Previous Team Artwork</strong><p>Earlier artwork was shared across dynasties. Choose this dynasty to keep using it here.</p></div><button class="button secondary" id="import-legacy-artwork">Use for This Dynasty</button></div>':''}<p class="muted" data-option-explanation>Custom logos and headers belong to this dynasty, including its renamed saves and copies. Other dynasties have their own artwork. Images stay on this computer.</p><div class="settings-section-heading">Active Save</div><p class="muted">${escapeHtml(state.activeSave?.path || "No save selected")}</p><div class="actions"><button class="button secondary" id="select-save">Change Save</button></div><p class="section muted" data-option-explanation>Theme, custom team artwork, and window size are remembered. Active Dynasty starts empty each time the app launches.</p></section>${ratingsDisplaySettings()}${window.toolkitUpdates?.settings() ?? ""}`;
+  const preferences = state.bootstrap.settings;
+  const hasTeams = Boolean(state.homeContext?.teams?.length);
+  const manageArtwork = hasTeams && ToolkitDynastyIdentity.validDynastyId(state.activeSave?.dynastyId);
+  return `<div class="tool-header settings-page-header"><div><h1>Settings</h1><p>These preferences are saved on this computer.</p></div></div>
+    <div class="settings-layout">
+      <section class="card settings-appearance">
+        <h2>Appearance</h2>
+        <div class="settings-display-fields">
+          <div class="settings-field"><label for="theme-select">Theme</label>
+            <select id="theme-select"><option value="light" ${preferences.theme === 'light' ? 'selected' : ''}>Light</option><option value="dark" ${preferences.theme === 'dark' ? 'selected' : ''}>Dark</option></select>
+          </div>
+          <div class="settings-field"><label for="text-size">Text Size</label>
+            <select id="text-size"><option value="standard"${preferences.textSize === 'standard' ? ' selected' : ''}>Standard</option><option value="large"${preferences.textSize === 'large' ? ' selected' : ''}>Large</option><option value="extra"${preferences.textSize === 'extra' ? ' selected' : ''}>Extra Large</option></select>
+          </div>
+        </div>
+        <div class="settings-color-field"><div>
+          <label for="accent-color">Accent Color</label>
+          <p>Color used for buttons and highlights.</p>
+          </div><div class="accent-settings">
+            <input id="accent-color" type="color" value="${escapeHtml(preferences.accentColor ?? '#087a45')}" aria-label="Choose app accent color">
+            <span id="accent-color-label">${escapeHtml(preferences.accentColor ?? 'Default green')}</span>
+            <button type="button" class="button secondary" id="accent-reset">Default Green</button>
+          </div>
+        </div>
+        <div class="settings-color-field"><div>
+          <label for="base-color">Main Color</label>
+          <p>Tint for dark-mode backgrounds and panels.</p>
+          </div><div class="accent-settings">
+            <input id="base-color" type="color" value="${escapeHtml(preferences.baseColor ?? '#808080')}" aria-label="Choose main app color">
+            <span id="base-color-label">${escapeHtml(preferences.baseColor ?? 'Neutral')}</span>
+            <button type="button" class="button secondary" id="base-reset">Neutral</button>
+          </div>
+        </div>
+      </section>
+      ${ratingsDisplaySettings()}
+      <section class="card settings-save-and-artwork">
+        <h2>Save &amp; Team Artwork</h2>
+        <div class="configuration-entry"><div>
+          <strong>Active Save</strong>
+          <p>${escapeHtml(state.activeSave?.path || 'No save selected')}</p>
+        </div><button type="button" class="button secondary" id="select-save">Change Save</button></div>
+        <div class="configuration-entry"><div>
+          <strong>Team Artwork</strong>
+          <p id="artwork-summary">${Object.keys(state.artwork).length} teams with custom artwork · Defaults are used everywhere else.</p>
+        </div><button type="button" class="button secondary" id="configure-team-artwork" ${manageArtwork ? '' : 'disabled'}>Manage Artwork</button></div>
+        ${state.homeContext?.legacyArtworkAvailable ? '<div class="configuration-entry"><div><strong>Previous Team Artwork</strong><p>Earlier artwork was shared across dynasties. Choose this dynasty to keep using it here.</p></div><button type="button" class="button secondary" id="import-legacy-artwork">Use for This Dynasty</button></div>' : ''}
+        <p>Choose a save each time the Toolkit opens. Custom logos and headers stay on this computer and follow this dynasty, including its renamed saves and copies.</p>
+      </section>
+      <section class="card settings-installed-mods"><h2>Equipment</h2>${installedSourceSummaryMarkup()}</section>
+      ${window.toolkitUpdates?.settings() ?? ''}
+    </div>`;
 }
 function bindSettingsArtwork() {
   const launch=document.querySelector('#configure-team-artwork');
@@ -976,7 +1780,7 @@ function bindSettingsArtwork() {
       if(entry[kind]){URL.revokeObjectURL(entry[kind]);state.artworkUrls.delete(entry[kind]);delete entry[kind];}
       if(upload)entry[kind]=artworkObjectUrl(result.image);
       if(!Object.keys(entry).length)delete state.artwork[key];
-      refreshSettingsArtwork();toast(upload?`${kind==='logo'?'Logo':'Header'} updated for ${teamName}`:`Default ${kind} restored for ${teamName}`);
+      updateToolsArtwork();refreshSettingsArtwork();toast(upload?`${kind==='logo'?'Logo':'Header'} updated for ${teamName}`:`Default ${kind} restored for ${teamName}`);
     }catch(error){if(state.activeSave===active)showError(readableError(error));}
     finally{if(button.isConnected)button.disabled=false;}
   });
@@ -985,29 +1789,33 @@ function bindSettingsArtwork() {
 function render() {
   rememberMapperDraft();
   closeConfigurationDialogs();
-  if(state.saveLoading){content.innerHTML=saveLoadingPage();return;}
-  if (state.page === "home") content.innerHTML = homePage();
+  const focusedTool = state.bootstrap.registry.tools.find(tool => tool.id === state.page);
+  ToolkitWorkspace.sync({ page: state.page, tool: focusedTool, navigate, save: state.activeSave });
+  const directoryLoading = document.querySelector("[data-tools-loading]");
+  directoryLoading.hidden = !state.saveLoading || state.page !== "tools";
+  directoryLoading.innerHTML = directoryLoading.hidden ? "" : saveLoadingPage();
+  document.getElementById('tool-directory').toggleAttribute('data-loading-save',!directoryLoading.hidden);
+  if(state.saveLoading){content.innerHTML=directoryLoading.hidden?saveLoadingPage():"";return;}
+  if (state.page === "tools") { content.replaceChildren(); return; }
   else if (state.page === "saved-review") { renderSavedReview(); return; }
   else if (state.page === "season-lines") { renderSeasonLines(); return; }
-  else if (state.page === "help") content.innerHTML = helpPage();
   else if (state.page === "history") { historyPage(); return; }
-  else if (state.page === "reports") { reportsPage(); return; }
   else if (state.page === "settings") content.innerHTML = settingsPage();
   else if (state.page === "about") content.innerHTML = `<div class="hero"><div class="eyebrow">About</div><h1>Ace&#39;s CFB Toolkit</h1><p class="muted">Version ${escapeHtml(state.bootstrap.app.version)} · Supported schemas ${escapeHtml(state.bootstrap.app.schemas.join(", "))}</p><p>Manage your dynasty with clear previews, detailed reports, and backups before changes are applied.</p><p>Ace&#39;s CFB Toolkit is open source. You are free to copy, modify, reuse, or incorporate its tools and code into your own projects.</p><p><a href="https://github.com/ArtVsTheWorld/Aces-CFB-Toolkit" target="_blank" rel="noopener noreferrer">View the source code on GitHub →</a></p></div>`;
-  else { const tool = state.bootstrap.registry.tools.find(item => item.id === state.page); if (tool?.id === "equipment-quickstart" && tool.status === "available") { equipmentQuickstartPage(tool); return; } if (tool?.id === "equipment-mapper" && tool.status === "available") { equipmentMapperPage(tool); return; } if (tool?.id === "roster-generator" && tool.status === "available") { rosterGeneratorPage(tool); return; } if (tool?.id === "nil-toggle" && tool.status === "available") { nilTogglePage(tool); return; } if (tool?.id === "player-dna" && tool.status === "available") { playerDnaPage(tool); return; } if (tool?.id === "team-boost" && tool.status === "available") { teamBoostPage(tool); return; } if (tool?.id === "jersey-renumber" && tool.status === "available") { jerseyPage(tool); return; } if (["freshman-equipment", "equipment-patcher"].includes(tool?.id) && tool.status === "available") { equipmentPage(tool); return; } if (tool?.id === "automatic-force-win" && tool.status === "available") { forceWinPage(tool); return; } if (tool?.id === "dealbreaker-fixer" && tool.status === "available") { dealbreakerPage(tool); return; } if (tool?.id === "commentary-id" && tool.status === "available") content.innerHTML = state.commentaryReview ? commentaryReviewPage(tool) : commentaryConfigPage(tool); else content.innerHTML = tool?.id === "long-snap" && tool.status === "available" ? longSnapPage(tool) : plannedTool(tool); }
-  bindCommon(); if (state.page === "long-snap") bindRun("long-snap"); if (state.page === "commentary-id") { if (state.commentaryReview) { bindCommentaryReview(); bindCommentaryReviewFilters(); if (state.commentaryReview.autoSkipped) { showStandardPreviewStage(true); if (state.commentaryReview.lastResult) { renderResult(document.querySelector("#run-output"), state.commentaryReview.lastResult); document.querySelector("#commentary-apply").disabled = state.commentaryReview.lastResult.mode !== "preview"; } } } else bindCommentaryConfig(); }
+  else { const tool = state.bootstrap.registry.tools.find(item => item.id === state.page); if (tool?.id === "equipment-quickstart" && tool.status === "available") { equipmentQuickstartPage(tool); return; } if (tool?.id === "equipment-mapper" && tool.status === "available") { equipmentMapperPage(tool); return; } if (tool?.id === "equipment-reset" && tool.status === "available") { equipmentResetPage(tool); return; } if (tool?.id === "roster-generator" && tool.status === "available") { rosterGeneratorPage(tool); return; } if (tool?.id === "nil-toggle" && tool.status === "available") { nilTogglePage(tool); return; } if (tool?.id === "player-dna" && tool.status === "available") { playerDnaPage(tool); return; } if (tool?.id === "team-boost" && tool.status === "available") { teamBoostPage(tool); return; } if (tool?.id === "jersey-renumber" && tool.status === "available") { jerseyPage(tool); return; } if (["freshman-equipment", "equipment-patcher"].includes(tool?.id) && tool.status === "available") { equipmentPage(tool); return; } if (tool?.id === "automatic-force-win" && tool.status === "available") { forceWinPage(tool); return; } if (tool?.id === "dealbreaker-fixer" && tool.status === "available") { dealbreakerPage(tool); return; } if (tool?.id === "commentary-id" && tool.status === "available") content.innerHTML = state.commentaryReview ? commentaryReviewPage(tool) : commentaryConfigPage(tool); else content.innerHTML = tool?.id === "long-snap" && tool.status === "available" ? longSnapPage(tool) : plannedTool(tool); }
+  bindCommon(); if (state.page === "long-snap") bindRun("long-snap"); if (state.page === "commentary-id") { if (state.commentaryReview) { bindCommentaryReview(); bindCommentaryReviewFilters(); if (state.commentaryReview.autoSkipped) { showStandardPreviewStage(true); if (state.commentaryReview.lastResult) { renderResult(document.querySelector("#run-output"), state.commentaryReview.lastResult); document.querySelector("#commentary-apply").disabled = state.commentaryReview.lastResult.mode !== "preview" || state.commentaryReview.lastResult.summary?.find(item => item.label === "Players changed")?.value === 0; } } } else bindCommentaryConfig(); }
 }
 
+bindSaveSettingsFreshness();
 document.querySelector("#change-save").addEventListener("click", chooseActiveSave);
-document.querySelector("#sidebar-toggle").addEventListener("click", event => { document.body.classList.toggle("sidebar-collapsed"); event.currentTarget.setAttribute("aria-expanded", String(!document.body.classList.contains("sidebar-collapsed"))); });
-window.cfbToolkit.bootstrap().then(async snapshot => { state.bootstrap = snapshot; document.documentElement.dataset.theme = snapshot.settings.theme === "dark" ? "dark" : "light"; applyAccentColor(snapshot.settings); document.querySelectorAll("#app-version,#topbar-app-version").forEach(label => label.textContent = `v${snapshot.app.version}`); state.activeSave = snapshot.activeSave; await refreshHistory(); buildNavigation(); updateActiveSave(); render(); }).catch(error => showError(readableError(error))).finally(() => document.querySelector("#startup-screen")?.remove());
+window.cfbToolkit.bootstrap().then(async snapshot => { state.bootstrap = snapshot; document.documentElement.dataset.theme = snapshot.settings.theme === "dark" ? "dark" : "light"; applyAccentColor(snapshot.settings); document.querySelectorAll("#app-version,#topbar-app-version").forEach(label => label.textContent = `v${snapshot.app.version}`); state.activeSave = snapshot.activeSave; seedToolLastUsed(); await refreshHistory(); buildNavigation(); updateActiveSave(); render(); }).catch(error => showError(readableError(error))).finally(() => document.querySelector("#startup-screen")?.remove());
 
 window.cfbToolkit.onDynastyProfilesChanged?.(async()=>{
   const active=state.activeSave,page=state.page;
   await refreshHistory().catch(()=>{});
   if(state.saveLoading||state.activeSave!==active)return;
   if(page==='history'&&state.page===page)historyPage();
-  if(page==='home'&&state.page===page&&!document.querySelector('dialog[open]')){
+  if(page==='tools'&&state.page===page&&!document.querySelector('dialog[open]')){
     await refreshHomeContext({when:()=>!state.saveLoading&&state.page===page&&!document.querySelector('dialog[open]')});
     if(!state.saveLoading&&state.activeSave===active&&state.page===page&&!document.querySelector('dialog[open]'))render();
   }

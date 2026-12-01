@@ -7,13 +7,15 @@ function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,st
     bulkGroups.get(item.category).variantIds.push(item.id);
   }
   const groups=[...bulkGroups.values(),...prepared.groups.filter(group=>!group.legacyEmpty).map(group=>({...group,category:MapperEditor.categoryOf(group)}))].map(group=>({...group,choices:group.variantIds.map(id=>items.get(id)).filter(item=>!item.legacy&&item.copyable!==false&&(!slot||item.slot===slot)&&filter(item))})).filter(group=>group.choices.length).sort((a,b)=>a.category.localeCompare(b.category)||Number(Boolean(b.categorySelection))-Number(Boolean(a.categorySelection))||Number(Boolean(b.emptySelection))-Number(Boolean(a.emptySelection))||a.name.localeCompare(b.name));
+  const sourceLabels=new Map(groups.flatMap(group=>group.choices).map(item=>[item.id,MapperEditor.sourceLabels(item,allItems).join(' / ')]));
+  for(const group of groups)group.searchText=[group.name,group.category,...group.choices.map(item=>sourceLabels.get(item.id))].join(' ').toLowerCase();
   const categoryLabel=category=>({Undershirt:"Undershirts",Tattoo:"Tattoos"})[category]??category;
   const categories=[...new Set(groups.map(group=>group.category))].sort();state.page??=0;state.query??='';state.category??='';state.choices??={};
   if(!categories.includes(state.category))state.category='';
   root.innerHTML=`${slot?`<p class="mapper-slot-notice">Equipment side: <strong>${escapeHtml(mapperSlotLabel(slot))}</strong></p>`:''}<div class="mapper-browser-filters"><label>Search Equipment<input class="input" data-map-search type="search" placeholder="Search by name or equipment source"></label><label>Category<select data-map-category><option value="">All Categories</option>${categories.map(category=>`<option value="${escapeHtml(category)}">${escapeHtml(categoryLabel(category))}</option>`).join('')}</select></label></div><div class="mapper-library-toolbar"><span data-map-count role="status"></span><div><button type="button" class="button secondary" data-map-prev>Previous</button><button type="button" class="button secondary" data-map-next>Next</button></div></div><div class="mapper-item-list" data-map-items></div>`;
   const search=root.querySelector('[data-map-search]'),category=root.querySelector('[data-map-category]');search.value=state.query;category.value=state.category;
   const render=()=>{
-    const query=state.query.trim().toLowerCase(),matches=groups.filter(group=>(!state.category||group.category===state.category)&&`${group.name} ${group.category} ${group.choices.flatMap(item=>MapperEditor.sourceLabels(item,allItems)).join(" ")}`.toLowerCase().includes(query));
+    const query=state.query.trim().toLowerCase(),matches=groups.filter(group=>(!state.category||group.category===state.category)&&group.searchText.includes(query));
     state.page=Math.min(state.page,Math.max(0,Math.ceil(matches.length/100)-1));const start=state.page*100;
     root.querySelector('[data-map-count]').textContent=`${matches.length?start+1:0}–${Math.min(start+100,matches.length)} of ${matches.length.toLocaleString()} items`;
     root.querySelector('[data-map-prev]').disabled=state.page===0;root.querySelector('[data-map-next]').disabled=start+100>=matches.length;
@@ -25,7 +27,12 @@ function mapperLibraryPanel(root,prepared,onChoose,{slot=null,filter=()=>true,st
   };
   search.oninput=()=>{state.query=search.value;state.page=0;render();};category.onchange=()=>{state.category=category.value;state.page=0;render();};
   root.querySelector('[data-map-prev]').onclick=()=>{state.page--;render();};root.querySelector('[data-map-next]').onclick=()=>{state.page++;render();};
-  root.querySelector('[data-map-items]').onchange=event=>{if(event.target.matches('[data-map-choice]')){state.choices[event.target.dataset.mapGroup]=event.target.value;render();}};
+  root.querySelector('[data-map-items]').onchange=event=>{
+    if(!event.target.matches('[data-map-choice]'))return;
+    const group=event.target.dataset.mapGroup;
+    state.choices[group]=event.target.value;render();
+    root.querySelector(`[data-map-choice][data-map-group="${CSS.escape(group)}"]`)?.focus({preventScroll:true});
+  };
   root.querySelector('[data-map-items]').onclick=event=>{const button=event.target.closest('[data-map-choose]');if(button)onChoose(items.get(button.closest('article').querySelector('[data-map-choice]')?.value??button.dataset.mapChoose));};render();
 }
 

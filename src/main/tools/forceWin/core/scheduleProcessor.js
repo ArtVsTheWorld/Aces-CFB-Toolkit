@@ -8,6 +8,7 @@ import { createModelConfig } from "./modelProfiles.js";
 import { pairKey, protectionReason } from "./protections.js";
 import { FORCE_WIN_SCHEMA, getForceWinValue } from "./schema.js";
 import { resolveTeamReference, teamTableId } from "./teamRatings.js";
+import { isWeekZeroGame, weekZeroGameState, WEEK_ZERO_RESET_FIELDS } from "./weekZero.js";
 import {
   calculateCoachingScore,
   calculateHomeContext,
@@ -23,9 +24,8 @@ export function isFcsMismatch(favorite, underdog) {
   return Boolean(underdog?.isBuiltInFcs);
 }
 
-// Only genuinely unplayed games are writable. Active-week CPU results may be
-// staged before advancement, but changing their winner creates inconsistent stats.
 export function gameEligibilityState(record, context, schema = FORCE_WIN_SCHEMA) {
+  if (isWeekZeroGame(record, context, schema)) return weekZeroGameState(record, schema);
   const status = sf(record, schema.game.status);
   const homeScore = Number(sf(record, schema.game.homeScore));
   const awayScore = Number(sf(record, schema.game.awayScore));
@@ -43,10 +43,14 @@ export function findNextActionableWeek(records, context, schema = FORCE_WIN_SCHE
     .filter(record => Number(sf(record, schema.game.season)) === context.currentSeasonRecord)
     .filter(record => {
       const week = Number(sf(record, schema.game.week));
-      return week >= 1 && week <= 14 && week > context.currentWeek;
+      if (week === 0) return isWeekZeroGame(record, context, schema) &&
+        sf(record, schema.game.forceWin) === schema.game.noForceWin &&
+        !protectionReason({ record, conferenceChampionshipWeek: context.conferenceChampionshipWeek, schema }) &&
+        weekZeroGameState(record, schema).eligible;
+      return week >= 1 && week <= 14 && week > context.currentWeek &&
+        sf(record, schema.game.status) === schema.game.unplayedStatus;
     })
     .filter(record => sf(record, schema.game.weekType) === schema.game.regularSeasonType)
-    .filter(record => sf(record, schema.game.status) === schema.game.unplayedStatus)
     .map(record => Number(sf(record, schema.game.week)))
     .filter(Number.isFinite);
   return weeks.length ? Math.min(...weeks) : null;
@@ -56,16 +60,11 @@ export function inSelectedScope(record, context, scope, specificWeek, schema = F
   const season = Number(sf(record, schema.game.season));
   const week = Number(sf(record, schema.game.week));
   if (season !== context.currentSeasonRecord) return false;
-  // Week 0 saves are valid inputs, but Week 0 games are never eligible for a
-  // proposed or applied force win under any schedule scope.
-  // SeasonGame has malformed placeholder rows tagged as Week 15. They are not
-  // playable schedule games and must never appear in Preview or receive writes.
-  if (week < 1 || week > 14) return false;
-  // The active week is always locked. Assigning it can corrupt staged sim
-  // results or produce statistics that do not match the simulated outcome.
-  if (week === context.currentWeek) return false;
-  if (week < context.currentWeek) return false;
-  if (scope === "week") return week === Number(specificWeek);
+  // The active-week exception applies only to verified regular-season Week 0.
+  // Week 15 contains non-playable placeholder rows.
+  if (!Number.isInteger(week) || week < 0 || week > 14) return false;
+  if (week === 0 ? !isWeekZeroGame(record, context, schema) : week <= context.currentWeek) return false;
+  if (scope === "week") return specificWeek != null && specificWeek !== "" && week === Number(specificWeek);
   if (scope === "next") return actionableWeek !== null && week === actionableWeek;
   if (scope === "regular") {
     return sf(record, schema.game.weekType) === schema.game.regularSeasonType;
@@ -99,6 +98,7 @@ export function processSchedule({
   skippedTeamNames = new Set(),
   skippedTeamIds = new Set(),
   random = Math.random,
+  weekZeroRandom = random,
   involvement = FORCE_WIN_CONFIG.involvement.default,
   modelProfile = FORCE_WIN_CONFIG.modelProfiles.default,
   customModel = null,
@@ -292,7 +292,7 @@ export function processSchedule({
       disparity: breakdown.finalDisparity,
       config: modelConfig
     });
-    const modeledDecision = decideForceWin(breakdown.finalDisparity, random, modelConfig, involvement, {
+    const modeledDecision = decideForceWin(breakdown.finalDisparity, week === 0 ? weekZeroRandom : random, modelConfig, involvement, {
       rivalry,
       favoriteSide: favoriteResult.side
     });
@@ -328,6 +328,7 @@ export function processSchedule({
         schema
       })
       : null;
+    const resetWeekZero = Boolean(assignment && eligibility.resetWeekZero);
     const result = {
       ...baseResult,
       status: decision.forced ? "proposed" : "untouched",
@@ -351,9 +352,10 @@ export function processSchedule({
       level,
       decision,
       assignment,
+      resetWeekZero,
       reason: decision.reason,
       evaluationSnapshot: Object.fromEntries(
-        SNAPSHOT_FIELDS.map(field => [field, sf(record, field)])
+        snapshotFields(resetWeekZero).map(field => [field, sf(record, field)])
       )
     };
     results.push(result);
@@ -371,7 +373,7 @@ export function processSchedule({
     const retained = new Set();
     for (const group of weeks.values()) for (const game of group.sort((a, b) => b.breakdown.finalDisparity - a.breakdown.finalDisparity || a.index - b.index).slice(0, weeklyLimit)) retained.add(game.index);
     for (let index = changes.length - 1; index >= 0; index--) if (!retained.has(changes[index].index)) {
-      const game = changes[index]; game.assignment = null; game.status = "untouched"; game.reason = "Weekly force-win limit reached — stronger mismatches take priority"; game.decision = { ...game.decision, forced: false, limitedByWeek: true, reason: game.reason }; changes.splice(index, 1);
+      const game = changes[index]; game.assignment = null; game.resetWeekZero = false; game.status = "untouched"; game.reason = "Weekly force-win limit reached — stronger mismatches take priority"; game.decision = { ...game.decision, forced: false, limitedByWeek: true, reason: game.reason }; changes.splice(index, 1);
     }
     summary.forceWinsApplied = changes.length; summary.fcsForceWinsApplied = changes.filter(game => game.fcsGame).length;
     summary.weeklyLimit = weeklyLimit; summary.weeklyLimitSuppressed = results.filter(game => game.decision?.limitedByWeek).length;
@@ -384,9 +386,13 @@ const SNAPSHOT_FIELDS = Object.freeze([
   "GameStatus", "HomeScore", "AwayScore", "ForceWin", "BowlGame"
 ]);
 
+function snapshotFields(resetWeekZero) {
+  return resetWeekZero ? [...new Set([...SNAPSHOT_FIELDS, ...Object.keys(WEEK_ZERO_RESET_FIELDS)])] : SNAPSHOT_FIELDS;
+}
+
 export function verifyEvaluationSnapshots(changes) {
   for (const change of changes) {
-    for (const field of SNAPSHOT_FIELDS) {
+    for (const field of snapshotFields(change.resetWeekZero)) {
       const expected = change.evaluationSnapshot?.[field];
       const current = sf(change.record, field);
       if (current !== expected) {
@@ -403,9 +409,14 @@ export function applyAssignments(changes, schema = FORCE_WIN_SCHEMA) {
   verifyEvaluationSnapshots(changes);
   const snapshots = changes.map(change => ({
     change,
-    before: Object.fromEntries(SNAPSHOT_FIELDS.map(field => [field, sf(change.record, field)]))
+    before: Object.fromEntries(snapshotFields(change.resetWeekZero).map(field => [field, sf(change.record, field)]))
   }));
-  for (const { change } of snapshots) change.record[schema.game.forceWin] = change.assignment;
+  for (const { change } of snapshots) {
+    if (change.resetWeekZero) {
+      for (const [field, value] of Object.entries(WEEK_ZERO_RESET_FIELDS)) change.record[field] = value;
+    }
+    change.record[schema.game.forceWin] = change.assignment;
+  }
   validateAssignments(snapshots, schema);
   return snapshots;
 }
@@ -415,9 +426,10 @@ export function validateAssignments(snapshots, schema = FORCE_WIN_SCHEMA) {
     if (sf(change.record, schema.game.forceWin) !== change.assignment) {
       throw new Error(`ForceWin validation failed for schedule record ${change.index}.`);
     }
-    for (const field of SNAPSHOT_FIELDS) {
+    for (const field of snapshotFields(change.resetWeekZero)) {
       if (field === schema.game.forceWin) continue;
-      if (sf(change.record, field) !== before[field]) {
+      const expected = change.resetWeekZero && Object.hasOwn(WEEK_ZERO_RESET_FIELDS, field) ? WEEK_ZERO_RESET_FIELDS[field] : before[field];
+      if (sf(change.record, field) !== expected) {
         throw new Error(`Unexpected ${field} change in schedule record ${change.index}.`);
       }
     }

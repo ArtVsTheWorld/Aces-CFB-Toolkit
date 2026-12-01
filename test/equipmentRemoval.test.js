@@ -10,13 +10,13 @@ test('all named assets in every inventory and the readable reference are account
  const audit=auditRemovalCatalog();assert.ok(audit.namedAssets>1100);assert.deepEqual(audit.missing,[]);
  assert.ok(audit.rows.filter(row=>row.sources.includes('docs/catalogs/gear-catalog-readable.md')).length>300);
  const ids=new Set(removalCatalog().map(item=>item.value));
- const choices=new Map(removalCatalog().map(item=>[item.value,item]));
+ const choices=new Map([...removalCatalog(),...removalCatalog({usingAceQaCatalog:true})].map(item=>[item.value,item]));
  assert.ok(audit.rows.filter(row=>row.sources.includes('docs/catalogs/gear-catalog-readable.html')).length>300);
  for(const row of audit.rows.filter(row=>row.reason==='Offered'))for(const name of row.labels){const choice=choices.get(row.id);assert.ok(choice.label.includes(name)||choice.searchAliases.includes(name),`${row.id}: ${name} remains searchable`);}
  for(const item of [...REMOVAL_NAMED_ITEMS,...EQUIPMENT_ITEMS.filter(item=>item.slots.includes('InnerPants'))])assert.ok(ids.has(item.itemName),item.itemName);
  for(const id of [...VANILLA_FACE_PAINT_OPTIONS,...Object.values(MOD_FACE_PAINT_ITEMS).flat()])assert.ok(ids.has(id),id);
  assert.ok(!ids.has('LegTattoo_TEST'),'No Tattoo is an empty choice');
- for(const item of RAW_314.jamoItems){const original=EQUIPMENT_ITEMS.find(stock=>stock.itemName===item.itemName),label=removalCatalog().find(row=>row.value===item.itemName).label;assert.ok(label.includes(item.displayName));if(original)assert.ok(label.includes(original.displayName),'Stock name remains searchable');}
+ for(const item of RAW_314.jamoItems){const original=EQUIPMENT_ITEMS.find(stock=>stock.itemName===item.itemName),choice=choices.get(item.itemName);assert.ok(choice.label.includes(item.displayName));if(original)assert.ok(choice.label.includes(original.displayName)||choice.searchAliases.includes(original.displayName),'Stock name remains searchable');}
 });
 test('supplemental named items remove only optional slots and do not become generation items',()=>{
  for(const item of REMOVAL_NAMED_ITEMS){

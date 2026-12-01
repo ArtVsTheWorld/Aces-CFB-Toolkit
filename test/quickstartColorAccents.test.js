@@ -7,7 +7,7 @@ import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/global
 import {quickstartSettings} from '../src/main/tools/equipmentQuickstart/runner.js';
 import {normalizeEquipmentOptions} from '../src/main/tools/equipment/runner.js';
 import {recolorQuickstartAccent,applyQuickstartColorAccents} from '../src/main/tools/equipmentQuickstart/colorAccents.js';
-import {equipmentColorVariant,RAW_314} from '../src/main/tools/equipment/catalog.js';
+import {equipmentColorVariant,equipmentDisplayName,RAW_314} from '../src/main/tools/equipment/catalog.js';
 
 const whiteMix={white:95,black:5,primary:0,secondary:0},blackMix={white:0,black:100,primary:0,secondary:0},schools=['Alabama','Georgia','Nebraska','Penn State','USC'];
 const element=(slotType,itemAssetName)=>({slotType,itemAssetName,keep:'metadata'}),glove='GearHand_glove_AdidasAdizero11_white',sleeve='GearArmSleeve_Quarter_sleeveLongUnderarmor_normal_White',shirt='Gear_Undershirt_CompressionTCrewSleeveless_White';
@@ -123,4 +123,60 @@ test('large eligible cohorts get independently seeded accents near 5%, spread ac
   const players=Array.from({length:10000},(_,row)=>player(row)),a=players.map(visual),b=structuredClone(a),changes=players.map((_,row)=>({target:{row},visualsRow:row})),options={unlocked:true,players,changes,visualsTableId:10,seed:1701};
   const first=applyQuickstartColorAccents({...options,visuals:a}),second=applyQuickstartColorAccents({...options,visuals:b});assert.deepEqual(first,second);assert.deepEqual(a,b);
   assert.ok(first.length>=430&&first.length<=570,'Expected approximately 5% of players, got '+first.length);assert.equal(new Set(first.map(row=>row.row)).size,first.length);assert.equal(new Set(first.map(row=>row.group)).size,3);assert.equal(new Set(first.map(row=>row.color)).size,2);
+});
+
+
+test('deferred Accessory Recolor sees equipment installed after corrections', () => {
+  const records = [player(0), player(1)];
+  const visuals = [visual(), visual()];
+  const uncovered = JSON.parse(visuals[0].RawData);
+  uncovered.loadouts[0].loadoutElements = uncovered.loadouts[0].loadoutElements.filter(item => item.slotType !== 'LeftHandWear');
+  visuals[0].RawData = JSON.stringify(uncovered);
+  const options = {
+    unlockedRecolorFix: true,
+    unlockedColorTheme: 'black',
+    deferAccessoryRecolor: true,
+    eligiblePlayer: record => record === records[0],
+  };
+  const finish = applyGlobalEquipmentFixes(records, visuals, 10, options);
+  const before = visuals[0].RawData;
+  const other = visuals[1].RawData;
+  assert.equal(finish.unlockedRecolorChanges.length, 0);
+  const updated = JSON.parse(before);
+  updated.loadouts[0].loadoutElements.push(element('LeftHandWear',glove));
+  visuals[0].RawData = JSON.stringify(updated);
+  const result = finish.finalizeAccessoryRecolor();
+  assert.equal(result.unlockedRecolorPlayersChanged, 1);
+  assert.equal(result.visualsChanged, 1);
+  assert.equal(pick(JSON.parse(visuals[0].RawData).loadouts, 'LeftHandWear'), equipmentColorVariant(glove, 'black', ACCESSORY_RECOLOR_CONTEXT));
+  assert.equal(visuals[1].RawData, other);
+  assert.equal(finish.finalizeAccessoryRecolor().unlockedRecolorPlayersChanged, 1);
+});
+
+test('Patcher repairs a long-sleeve outfit before trying to recolor its accessories', () => {
+  const before = [{
+    loadoutType: 'PlayerOnField',
+    loadoutElements: [
+      element('InnerShirt', 'G_CompressionT_Crew_LongSleeve_NikeHQ_B_GLD'),
+      element('LeftWristWear', 'GearWrist_wristTapedLite_TeamColor')
+    ]
+  }];
+  const record = () => ({ isEmpty: false, RawData: JSON.stringify({ loadouts: before }) });
+  const colors = { unlockedRecolorFix: true, unlockedColorTheme: 'black' };
+  const tapeName = equipmentDisplayName('GearWrist_wristTapedLite_TeamColor', ACCESSORY_RECOLOR_CONTEXT);
+
+  const recolorOnly = record();
+  const originalRecolor = applyGlobalEquipmentFixes([player(0)], [recolorOnly], 10, colors);
+  assert.equal(originalRecolor.unlockedRecolorPlayersChanged, 1);
+  assert.ok(originalRecolor.unlockedRecolorChanges.some(change => change.oldItem.includes(tapeName)));
+  assert.equal(pick(JSON.parse(recolorOnly.RawData).loadouts, 'LeftWristWear'), 'GearWrist_wristTapedLite_Black');
+
+  const combined = record();
+  const combinedResult = applyGlobalEquipmentFixes([player(0)], [combined], 10, {
+    ...colors,
+    sleeveCompatibilityFix: true,
+  });
+  assert.equal(pick(JSON.parse(combined.RawData).loadouts, 'LeftWristWear'), 'GearWrist_None');
+  assert.equal(combinedResult.sleeveCompatibilityPlayersChanged, 1);
+  assert.ok(combinedResult.unlockedRecolorChanges.every(change => !change.oldItem.includes(tapeName)));
 });

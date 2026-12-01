@@ -3,6 +3,7 @@ import{createNameHistory}from'./names.js';
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
 import {progressRange,toolProgress} from '../../services/toolProgress.js';
 import path from 'node:path';
+import {realTattooPlayer} from '../equipment/realTattooProtection.js';
 import {planRosterDepthCharts,applyRosterDepthCharts,verifyRosterDepthCharts} from './depthCharts.js';
 import {ROSTER_CAPTAIN_COUNT} from './playerState.js';
 import {rosterCaptainStarterRows,finalizeRosterCaptains,planCaptainTeamCounts,applyCaptainTeamCounts,verifyCaptainTeamCounts} from './captainPlan.js';
@@ -138,6 +139,9 @@ export async function runRosterGenerator(context) {
   const matchCommentary=createCommentaryMatcher(loadCommentaryMap(mapFile),{allowPhonetic:false,allowFirstName:true});
   for(const [teamProgressIndex,team] of teams.entries()) {
     const originals=extractTargets(loaded,team,owners);for(const target of originals){if(used.has(target.row))throw new Error('Two selected teams share a roster player. No write is permitted.');used.add(target.row);}
+    if (context.options?.protectRealTattoos && originals.some(target=>realTattooPlayer(loaded.players.records[target.row]))) {
+      throw Error(`${team.name} has players protected by Real CFB Player Tattoos. Remove that team from selection to keep their player identities and tattoos.`);
+    }
     const teamSeed=(seed^Math.imul(team.teamIndex+1,2654435761))>>>0;
     const configuration=configurations[team.name];
     configuration.settings.schemeContext=resolveSchemeContext(configuration.settings,await inspectTeamSchemes(loaded,team,context.schemaPath),schemeSchema(context.schemaPath),mulberry32(teamSeed^0x534348));

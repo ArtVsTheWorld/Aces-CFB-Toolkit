@@ -29,3 +29,19 @@ test('page transport preserves the original objects, summary, safety flags and r
   assert.equal(displayed.summary,result.summary);assert.equal(displayed.reportPath,result.reportPath);assert.equal(displayed.details.canApply,false);assert.equal(displayed.planId,id);assert.equal(result.details.changes.length,200);
   const schedule={...result,resultKind:'automatic-force-win'};assert.equal(pagePlanResult(schedule),schedule,'Schedule decisions retain their existing full review');
 });
+
+test('Overall sorts the filtered result before paging, keeping unavailable ratings last', () => {
+  const changes = [
+    { row: 4, team: 'LSU', player: 'A', overall: 81 },
+    { row: 5, team: 'LSU', player: 'B' },
+    { row: 6, team: 'LSU', player: 'C', overall: 94 },
+    { row: 7, team: 'LSU', player: 'D', overall: 94 },
+    { row: 8, team: 'Other', player: 'E', overall: 99 },
+  ];
+  const filters = { team: 'LSU' };
+  const id = storePlan({ previewRows: changes });
+  assert.deepEqual(searchPlanRows(id, '', 2, filters, 0, 'overall-desc').changes.map(({row}) => row), [6, 7]);
+  assert.deepEqual(searchPlanRows(id, '', 2, filters, 1, 'overall-desc').changes.map(({row}) => row), [4, 5]);
+  assert.deepEqual(searchPlanRows(id, '', 3, filters, 0, 'overall-asc').changes.map(({row}) => row), [4, 6, 7]);
+  assert.deepEqual(snapshotPlanRows(id), changes);
+});

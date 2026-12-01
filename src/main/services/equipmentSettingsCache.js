@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {saveFingerprint} from '../tools/jersey/planStore.js';
 
-const tools=new Set(['freshman-equipment','equipment-quickstart','equipment-patcher']);
+const tools=new Set(['freshman-equipment','equipment-quickstart','equipment-patcher','player-dna','jersey-renumber','jersey-no-duplicates','team-boost','nil-toggle','dealbreaker-fixer','automatic-force-win','roster-generator','commentary-id']);
 // Only detached settings DTOs are retained. Preview/Apply never use this cache.
 export class EquipmentSettingsCache {
   constructor(memoryFile,{maxEntries=8,maxBytes=16*1024*1024}={}){

@@ -90,3 +90,35 @@ test('saved single-item rules retain IDs, cap semantics and summaries; category 
  assert.equal(editor.describe(old,library.items).sentence,'Remove Tight Turtleneck White.');assert.deepEqual(editor.withFrequency(old,false,5,false),{replacementCap:5,fillToFrequency:false});assert.equal(editor.actionOf(old,library.items,removable),'remove');
  const r=rule({wearingItemId:turtle.id,pairSides:false});assert.deepEqual(JSON.parse(JSON.stringify(r)),r);assert.match(editor.describe(r,library.items).sentence,/Assign evenly from All Turtlenecks/);
 });
+
+test('outfit OR uses original gear per outfit and shares the same result with target counts', t => {
+  const neck = element('NeckWear', items.find(item => item.id === turtle.memberIds[0]).asset);
+  const sleeve = element('LeftArmWear', quarter.asset);
+  const split=players(1,[neck])[0];
+  const raw=JSON.parse(split.rawData);
+  raw.loadouts[1].loadoutElements=[sleeve];
+  split.rawData=JSON.stringify(raw);
+  const input=[split,...players(3)].map((player,index)=>({...player,row:index,visualRow:index}));
+  input[1].rawData=players(1,[neck,sleeve])[0].rawData;
+  input[2].rawData=players(1,[sleeve])[0].rawData;
+  const target=find('GearArmSleeve_Quarter_sleeveLongUnderarmor_normal_White','RightArmWear');
+  const filters={replacementId:target.id,wearingItemId:turtle.id,wearingConditions:[{id:quarter.id,matchMode:'asset'}]};
+  const and=rule(filters), or=rule({...filters,wearingOperator:'any'});
+  assert.deepEqual(buildMapperPreview(input,library,[and]).changes.map(player=>player.row),[1]);
+  const preview=buildMapperPreview(input,library,[or]);
+  assert.deepEqual(preview.changes.map(player=>player.row),[0,1,2]);
+  assert.equal(asset(preview.changes[0],target.slot,0),target.asset);
+  assert.equal(asset(preview.changes[0],target.slot,1),target.asset);
+  assert.match(editor.describe(or,items).sentence,/ or /);
+  assert.throws(()=>buildMapperPreview(input,library,[{...or,wearingOperator:'bad'}]),/Match All or Match Any/);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mapper-outfit-operator-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const savePath=path.join(dir,'SAVE');
+  fs.writeFileSync(savePath,'test');
+  const fingerprint=saveFingerprint(savePath);
+  const sessionId=mapperTargetSession(savePath,fingerprint,input,library);
+  const query={savePath,fingerprint,sessionId};
+  assert.equal(queryMapperTargets({...query,rule:and}).matchingPlayers,1);
+  assert.equal(queryMapperTargets({...query,rule:or}).matchingPlayers,3);
+  assert.equal(queryMapperTargets({...query,rule:and}).matchingPlayers,1);
+});

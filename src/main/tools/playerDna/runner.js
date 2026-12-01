@@ -12,44 +12,61 @@ import {toolProgress} from '../../services/toolProgress.js';
 import {formatHeight, formatWeight} from '../../../shared/playerMeasurements.js';
 import {displayPosition} from '../../../shared/localization.js';
 import {buildRosterTeamNames, ROSTER_TABLE_UID, VALID_POSITIONS} from '../equipment/shared.js';
+import {buildEquipmentUserProtection, EQUIPMENT_USER_TABLE_UID, EQUIPMENT_FRANCHISE_TABLE_UID} from '../equipment/userProtection.js';
 import {matchesPlayerScope, normalizePlayerScope, playerScopeCatalog} from '../playerScope.js';
 import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import {completePlan, saveFingerprint, storePlan, takePlan} from '../jersey/planStore.js';
-import {GAMEPLAY_TABLE_UID, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
-import {buildLabel, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
+import {GAMEPLAY_TABLE_UID, byAnimationPriority, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
+import {buildLabel, bodyTypeNeedsMeasurementReview, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
 
 const ID = 'player-dna', NAME = 'Player DNA';
 const fields = [...PLAYER_PICKER_FIELDS, 'CharacterGameplay', 'CharacterBodyType', 'Height', 'Weight', 'JerseyNum'];
-const tableIds = {players:PLAYER_TABLE_UID, teams:TEAM_TABLE_UID, rosters:ROSTER_TABLE_UID};
-const tableFields = {players:fields, teams:['TeamIndex','DisplayName','ShortName','LongName','Roster']};
+const tableIds = {
+  players:PLAYER_TABLE_UID, teams:TEAM_TABLE_UID, rosters:ROSTER_TABLE_UID,
+  franchiseUsers:EQUIPMENT_USER_TABLE_UID, franchiseInfo:EQUIPMENT_FRANCHISE_TABLE_UID
+};
+const tableFields = {
+  players:fields, teams:['TeamIndex','DisplayName','ShortName','LongName','Roster'],
+  franchiseUsers:['UserEntity'], franchiseInfo:['LeagueOwner']
+};
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 
-async function load(context, readHead = false) {
+async function load(context, readHead = false, settingsOnly = false) {
   validatePickedSaveName(context.savePath, ID);
   const opened = await openCfb27Save(context.savePath, context.schemaPath);
-  const tables = await readTables(opened.franchise, tableIds, readHead ? {...tableFields,players:[...fields,'GenericHeadAssetName']} : tableFields);
+  const tables = await readTables(opened.franchise, tableIds, settingsOnly ? {...tableFields,players:PLAYER_PICKER_FIELDS} :
+    readHead ? {...tableFields,players:[...fields,'GenericHeadAssetName']} : tableFields);
+  let protectedRtgRows;
+  try {
+    protectedRtgRows = buildEquipmentUserProtection(tables).playerRows;
+  } catch {
+    throw Error('The saved Road to Glory player reference is unavailable. Player DNA requires a verified player reference.');
+  }
+  if (/^RTG-/i.test(path.basename(opened.savePath)) && !protectedRtgRows.size) {
+    throw Error('Player DNA could not verify your Road to Glory player. Choose a supported Road to Glory save.');
+  }
   const rosterNames = buildRosterTeamNames(tables.players, tables.teams, tables.rosters);
   const teamNames = new Map();
   for (const [row, name] of rosterNames) {
     const player = tables.players.records[row];
-    if (!name || !player || player.isEmpty || Number(player.TeamIndex) === 255 ||
+    if (!name || !player || player.isEmpty || protectedRtgRows.has(row) || Number(player.TeamIndex) === 255 ||
         !player.FirstName || !player.LastName || !VALID_POSITIONS.includes(player.Position) ||
         player.FirstName === 'Omar' && player.LastName === 'Omar') continue;
     teamNames.set(row, name);
   }
-  if (!teamNames.size) throw Error('Player DNA could not identify active players in this dynasty.');
-  return {...opened, ...tables, teamNames};
+  if (!teamNames.size) throw Error('Player DNA could not identify eligible active players in this save.');
+  return {...opened, ...tables, teamNames, protectedRtgRows};
 }
 
 export async function preparePlayerDna(context) {
-  const loaded = await load(context);
+  const loaded = await load(context,false,true);
   const teamNames = new Map([...loaded.teamNames].map(([row, name]) => [Number(loaded.players.records[row].TeamIndex), name]));
   const catalog = playerScopeCatalog(loaded.players.records, teamNames);
   const players = catalog.players.filter(player => loaded.teamNames.has(Number(player.value))).map(player => {
     const team = loaded.teamNames.get(Number(player.value));
     return {...player, team, label:`${player.name} · ${team} · ${displayPosition(player.position)}`};
   });
-  return {...catalog, players, teams:[...new Set(loaded.teamNames.values())].sort()};
+  return {...catalog, players, teams:[...new Set(loaded.teamNames.values())].sort(), protectedRtgPlayers:loaded.protectedRtgRows.size};
 }
 
 function flags(options) {
@@ -77,7 +94,7 @@ async function preview(context) {
   }
   const names = new Set(loaded.teamNames.values());
   if (scope.teams.some(team => !names.has(team)) || scope.playerRows.some(row => !loaded.teamNames.has(Number(row)))) {
-    throw Error('Choose teams and players from the active dynasty.');
+    throw Error('Choose eligible teams and players from the active save.');
   }
   const gameplay = enabled.animationStyles ? await openGameplay(loaded.franchise, loaded.players) : null;
   const scopedRows = new Set(scope.playerRows.map(Number)), scopedTeams = new Set(scope.teams);
@@ -85,7 +102,8 @@ async function preview(context) {
   const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, scope.skinToneGroups);
   const assignments = [], rows = [];
   let matched = 0, protectedPlayers = 0, bodyChanges = 0, animationChanges = 0, skipped = 0, animationSlotsSkipped = 0;
-  for (const [row, team] of [...loaded.teamNames].sort(([left], [right]) => left - right)) {
+  const eligible = [];
+  for (const [row, team] of loaded.teamNames) {
     const player = loaded.players.records[row];
     if (scopedRows.size && !scopedRows.has(row)) continue;
     if (scopedTeams.size && !scopedTeams.has(team)) continue;
@@ -95,12 +113,20 @@ async function preview(context) {
       protectedPlayers++;
       continue;
     }
+    eligible.push({row, team, player});
+  }
+  const ordered = gameplay ? byAnimationPriority(eligible) : eligible.sort((left, right) => left.row - right.row);
+  for (const {row, team, player} of ordered) {
     const before = player.CharacterBodyType, changes = [], notices = [];
-    const proposed = enabled.bodyTypes && knownBuild(before) ? chooseBodyType(player.Height, player.Weight, player.Position) : null;
+    const measurementReview = enabled.bodyTypes && bodyTypeNeedsMeasurementReview(before, player.Height, player.Weight);
+    const proposed = enabled.bodyTypes && knownBuild(before) && !measurementReview
+      ? chooseBodyType(player.Height, player.Weight, player.Position) : null;
     const body = proposed !== before ? proposed : null;
     if (body) {
       changes.push({label:'Body Type', before:buildLabel(before), after:buildLabel(body)});
       bodyChanges++;
+    } else if (measurementReview) {
+      notices.push('Check this player’s height and weight. They suggest a much slimmer build, so the current body type was kept.');
     } else if (enabled.bodyTypes && !proposed) {
       notices.push('Body type left alone because the measurements or current build are unfamiliar.');
     }
@@ -118,7 +144,7 @@ async function preview(context) {
     if (notices.length || animation?.capacityExhausted) skipped++;
     if (changes.length || notices.length) rows.push({
       row, team, player:`${player.FirstName} ${player.LastName}`, position:displayPosition(player.Position),
-      classYear:player.SchoolYear, jersey:player.JerseyNum, height:formatHeight(player.Height),
+      classYear:player.SchoolYear, overall:player.OverallRating, jersey:player.JerseyNum, height:formatHeight(player.Height),
       weight:formatWeight(player.Weight), changes, notices
     });
   }
@@ -135,11 +161,14 @@ async function preview(context) {
       ...notices.map(notice => [row,team,player,position,classYear,jersey,height,weight,'','','',notice])
     ])
   };
+  const warnings = [];
+  if (loaded.protectedRtgRows.size) warnings.push('Your Road to Glory player is protected.');
+  if (animationSlotsSkipped) warnings.push(`No free animation slots for ${animationSlotsSkipped.toLocaleString()} player${animationSlotsSkipped===1?'':'s'}. Their animations were left alone.`);
   const result = {
     resultKind:ID, mode:'preview', status:'preview', savePath:loaded.savePath, backupPath:null,
     reportPath:context.reports.create(report), summary, historySummary:summary.slice(1,4),
-    details:{canApply:assignments.length > 0, animationSlotsSkipped,
-      warnings:animationSlotsSkipped ? [`No free animation slots for ${animationSlotsSkipped.toLocaleString()} player${animationSlotsSkipped===1?'':'s'}. Their animations were left alone.`] : [], totalPreviewRows:rows.length, changes:rows.slice(0,100)}
+    details:{canApply:assignments.length > 0, animationSlotsSkipped, protectOriginalEaPlayers:enabled.protectOriginalEaPlayers,
+      protectedRtgPlayers:loaded.protectedRtgRows.size, warnings, totalPreviewRows:rows.length, changes:rows.slice(0,100)}
   };
   return {...result, planId:storePlan({
     toolId:ID, savePath:loaded.savePath, saveFingerprint:fingerprint, equipmentScoped:options.equipmentFingerprint!==undefined, assignments, previewRows:rows, report, result

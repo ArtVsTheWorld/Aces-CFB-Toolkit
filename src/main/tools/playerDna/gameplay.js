@@ -7,6 +7,32 @@ const BLOCK_BYTES = 152;
 const rawField = record => record.getFieldByKey('RawData').thirdTableField;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+export function byAnimationPriority(candidates) {
+  const overall = ({player}) => Number.isFinite(Number(player.OverallRating)) ? Number(player.OverallRating) : 0;
+  const ranked = [...candidates].sort((a, b) => overall(b) - overall(a) || a.row - b.row);
+  const tiers = new Map();
+  for (const candidate of ranked) {
+    const tier = Math.floor(overall(candidate) / 5);
+    if (!tiers.has(tier)) tiers.set(tier, new Map());
+    const teams = tiers.get(tier);
+    const team = candidate.player.TeamIndex ?? candidate.team;
+    if (!teams.has(team)) teams.set(team, []);
+    teams.get(team).push(candidate);
+  }
+  return [...tiers.values()].flatMap(teams => {
+    const queues = [...teams.values()];
+    const balanced = [];
+    // Give each team one turn per round among players in the same five-point band.
+    for (let index = 0; queues.length; index++) {
+      for (const queue of queues) balanced.push(queue[index]);
+      for (let team = queues.length - 1; team >= 0; team--) {
+        if (queues[team].length === index + 1) queues.splice(team, 1);
+      }
+    }
+    return balanced;
+  });
+}
+
 export async function openGameplay(franchise, players) {
   const tables = franchise.tables.filter(table => table.header.uniqueId === GAMEPLAY_TABLE_UID);
   if (tables.length !== 1) throw Error('The live animation table could not be identified.');

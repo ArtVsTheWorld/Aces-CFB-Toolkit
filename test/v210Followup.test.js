@@ -55,8 +55,8 @@ test('Player DNA indexes all positions and caps rendered search rows without los
   assert.equal(prev.disabled,false);
   assert.equal(next.disabled,false);
 });
-test('roster editors attach their explanations to titles and apply starting mixes on change',()=>{
+test('roster editors explain ratings and scheme selections and apply starting mixes on change',()=>{
   const source=read('src/renderer/roster-generator.js');assert.doesNotMatch(source,/data-roster-load-spending|Use This Mix|Average player rating, not/);
-  assert.match(source,/titleHelp:"Ratings represent the average player OVR, not the game's team OVR rating\."/);
-  assert.match(source,/title:'Offensive & Defensive Schemes',titleHelp:/);assert.match(source,/spending\.addEventListener\('change'/);assert.match(source,/data-roster-randomize/);
+  assert.match(source,/modelHelpButton\('Roster Strength', 'Sets the average player overall\. The team rating shown in the game uses a different calculation\.'\)/);
+  assert.match(source,/data-roster-offense-description[\s\S]*data-roster-defense-description/);assert.match(source,/spending\.addEventListener\('change'/);assert.match(source,/data-roster-randomize/);
 });

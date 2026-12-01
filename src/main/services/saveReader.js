@@ -13,19 +13,18 @@ const Franchise=maddenPkg.default||maddenPkg;
 // file or another dynasty at the same filename cannot inherit cached identity.
 export class SaveReader {
   constructor(){this.cache=new Map();}
-  async read(savePath,schemaDirectory,{identityOnly=false}={}){
+  async read(savePath,schemaDirectory,{identityOnly=false,onParsed}={}){
     toolProgress(5,'Checking selected save…');
     const fingerprint=saveFingerprint(savePath),key=path.resolve(schemaDirectory)+'|'+fingerprint;
     const cached=this.cache.get(key);
-    if(cached&&(!cached.schema.supported||identityOnly||cached.context!==undefined||cached.contextError))return structuredClone(cached);
+    if(cached&&(!cached.schema.supported||(!onParsed&&(identityOnly||cached.context!==undefined||cached.contextError))))return structuredClone(cached);
     const descriptor=fs.openSync(savePath,'r'),header=Buffer.alloc(80);
     try{fs.readSync(descriptor,header,0,80,0);}finally{fs.closeSync(descriptor);}
-    let schema,context,contextError,dynastyId=null;
+    let schema,context,contextError,dynastyId=null,franchise;
     if(isRosterContainer(header)){
       schema=inspectSaveSchema(savePath,schemaDirectory);
       if(schema.supported&&!identityOnly)context=await readHomeContext(savePath,schema.path);
     }else{
-      let franchise;
       try{
         // Constructor inflates once. Public settings + parse reuse that same
         // instance after checking the bundled schema, instead of opening again.
@@ -47,15 +46,20 @@ export class SaveReader {
         if(identityOnly){try{dynastyId=await equipmentDynastyId(franchise);}catch{}}
         else{
           toolProgress(65,'Reading teams and season…');
-          try{context=await homeContextFromFranchise(franchise);dynastyId=context.dynastyId;}
+          try{context=await homeContextFromFranchise(franchise,{primeSettings:Boolean(onParsed)});dynastyId=context.dynastyId;}
           catch(error){contextError=error.message;try{dynastyId=await equipmentDynastyId(franchise);}catch{}}
         }
       }
     }
     toolProgress(92,'Verifying selected save…');
     if(saveFingerprint(savePath)!==fingerprint)throw Error('The save changed while loading. Select it again.');
-    const value={schema,dynastyId,context,contextError};this.cache.set(key,value);
+    if(franchise&&schema.supported)onParsed?.(savePath,schema.path,fingerprint,franchise);
+    const value={schema,dynastyId,context,contextError,fingerprint};this.cache.set(key,value);
     while(this.cache.size>64)this.cache.delete(this.cache.keys().next().value);
     return structuredClone(value);
+  }
+  cachedSchema(savePath,schemaDirectory){
+    const key=path.resolve(schemaDirectory)+'|'+saveFingerprint(savePath);
+    return this.cache.get(key)?.schema;
   }
 }

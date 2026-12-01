@@ -7,6 +7,16 @@ const borders={Alabama:'Florida Georgia Mississippi Tennessee',Alaska:'',Arizona
 const codes='AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' ');
 const states=Object.keys(borders),aliases=new Map(states.flatMap((state,index)=>[[state.toLowerCase(),state],[codes[index].toLowerCase(),state]]));
 export const normalizedHomeState=value=>aliases.get(String(value??'').replace(/[^a-z]/gi,'').toLowerCase())??null;
+const nameRegions = {
+  'New England':'CT ME MA NH RI VT', 'Middle Atlantic':'NJ NY PA',
+  'East North Central':'IL IN MI OH WI', 'West North Central':'IA KS MN MO NE ND SD',
+  'South Atlantic':'DE DC FL GA MD NC SC VA WV', 'East South Central':'AL KY MS TN',
+  'West South Central':'AR LA OK TX', Mountain:'AZ CO ID MT NV NM UT WY',
+  Pacific:'AK CA HI OR WA',
+};
+const stateNameRegions = new Map(Object.entries(nameRegions).flatMap(([region, list]) =>
+  list.split(' ').map(code => [normalizedHomeState(code), region])));
+export const hometownNameRegion = state => stateNameRegions.get(normalizedHomeState(state)) ?? null;
 const catalogs=new WeakMap();
 function hometownIndex(catalog){
   if(catalogs.has(catalog))return catalogs.get(catalog);

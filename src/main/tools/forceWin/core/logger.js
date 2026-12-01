@@ -295,7 +295,7 @@ export function buildCsvReport(result, {
       HomeTeam: game.homeTeam ? formatTeamName(game.homeTeam) : "",
       Favorite: game.favorite ? formatTeamName(game.favorite) : "",
       FavoriteLocation: game.favoriteLocation,
-      Outcome: game.status,
+      Outcome: game.assignment && game.week === 0 ? (game.resetWeekZero ? "Reset + Force Win" : "Force Win") : game.status,
       SkipReason: game.reason,
       Mismatch: game.level?.label,
       Disparity: game.breakdown?.finalDisparity?.toFixed(2),

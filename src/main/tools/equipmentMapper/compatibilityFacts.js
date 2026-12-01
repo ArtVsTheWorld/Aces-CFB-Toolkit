@@ -2,7 +2,7 @@ import {equipmentItem,equipmentSemantics} from '../equipment/catalog.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
 import {generatedItemConflict} from '../equipment/core/generatedCompatibility.js';
 import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,KNEE_BRACE_SLOTS,CUTOFF_KNEE_BRACE_CONFLICT,stockSleevelessConflict,STOCK_SLEEVELESS_CONFLICT} from '../equipment/core/uniformCompatibility.js';
-import {facemaskFitsHelmet,helmetModel} from '../equipment/core/helmets.js';
+import {AXIOM_VISOR_REASON,facemaskFitsHelmet,helmetModel,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
 
 const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 export function mapperCorrectionReason(issue){
@@ -16,6 +16,7 @@ export function mapperCorrectionReason(issue){
 }
 const pairs=new Set([
   ['InnerShirt','OuterShirt'],
+  ['NeckWear','Neckpad'],
   ...['Left','Right'].flatMap(side=>[
     [side+'ArmWear','InnerShirt'],[side+'ArmWear',side+'WristWear'],[side+'ArmWear',side+'ElbowWear'],
     ['InnerShirt',side+'WristWear'],['InnerShirt',side+'ElbowWear'],[side+'WristWear',side+'ElbowWear']
@@ -69,6 +70,7 @@ export function mapperCompatibilityFacts(elements,position,options={}){
   }
   const helmet=get('HeadWear'),mask=get('FaceMask'),model=helmetModel(helmet);
   if(!model||!facemaskFitsHelmet(mask,helmet))add('helmet-mask','The helmet and facemask do not have a verified compatible pairing.',['HeadWear','FaceMask']);
+  if(requiresAxiomVisor(helmet,mask)&&get('Visor')!==OAKLEY_CLEAR_VISOR)add('axiom-visor',AXIOM_VISOR_REASON,['HeadWear','FaceMask','Visor']);
   if(active(get('HelmetAccessory'))&&!model?.guardianCap)add('helmet-accessory','This helmet does not support the equipped helmet accessory.',['HeadWear','HelmetAccessory']);
   if(/^GuardianCap_GuardianXT/.test(get('GuardianCap')??'')&&!model?.guardianCap)add('helmet-guardian','This helmet does not support the equipped helmet accessory.',['HeadWear','GuardianCap']);
   if(active(get('MouthWear'))&&/PacifierDualHanging/i.test(get('MouthWear'))&&!model?.hangingMouthpiece)add('helmet-mouthpiece','This helmet does not support the hanging mouthpiece.',['HeadWear','MouthWear']);

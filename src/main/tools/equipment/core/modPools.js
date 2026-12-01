@@ -1,9 +1,9 @@
-import { EQUIPMENT_ITEMS, RAW_ACCESSORIES_POOLS, UNLOCKED_POOLS, EQUIPMENT_TRUCK_POOLS, canGenerateItem, equipmentDisplayName, equipmentItem, RAW_314, itemBrand } from "../catalog.js";
+import { EQUIPMENT_ITEMS, RAW_ACCESSORIES_POOLS, UNLOCKED_POOLS, EQUIPMENT_TRUCK_POOLS, canGenerateItem, equipmentDisplayName, equipmentMenuLabel, equipmentItem, RAW_314, itemBrand } from "../catalog.js";
 import fs from "node:fs";
 import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
-import { MOD_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
-import {ACE_ITEMS,ACE_TATTOOS} from '../aceInventory.js';
+import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
+import {ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceQa} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -17,8 +17,26 @@ export const defaultUnlockedElbowItem=item=>!/^GearBicepBand_|^ElbowGear_(?:elbo
 // One allowlisted catalog feeds validation, generation, and the editors. A mod
 // manifest alone is never permission to generate an unknown asset or slot.
 let cachedDefinitions;
+let qaDefinitions;
 const freeze=value=>{if(value&&typeof value==='object'&&!Object.isFrozen(value)){Object.values(value).forEach(freeze);Object.freeze(value);}return value;};
-export function modPoolDefinitions() {
+export function modPoolDefinitions(options) {
+  if (usesAceQa(options)) {
+    if (qaDefinitions) return qaDefinitions;
+    const base=modPoolDefinitions();
+    const qaItems=group=>ACE_QA_ITEMS.filter(item=>item.category===group).map(item=>equipmentItem(item.itemName));
+    const variants=base.ace.map(entry=>{
+      if(entry.id==='neckwear')return {...entry,label:'Neck Pad Necklaces',items:qaItems('Neckwear'),
+        defaultItems:qaItems('Neckwear').map(item=>item.itemName),legacyItemIds:ACE_QA_LEGACY_NECKLACES};
+      if(entry.id==='facepaint')return {...entry,items:[...entry.items,...qaItems('Eye Black / Face Tape')],
+        defaultChance:1,defaultItems:['FaceMarks_Ace_castellanos']};
+      return entry;
+    });
+    for(const [id,label,items,defaultChance] of [
+      ['qaElbowGear','Team Logo Elbow Bands',qaItems('Elbow Wear'),2],
+      ['qaShoulderPads','Low Profile Pads',qaItems('Shoulder Pads'),0]
+    ])variants.push(category(id,label,items,{defaultChance,defaultItems:items.map(item=>item.itemName)}));
+    return qaDefinitions=freeze({...base,ace:variants});
+  }
   if(cachedDefinitions)return cachedDefinitions;
   const gloves = EQUIPMENT_ITEMS.filter(item => item.category === "Gloves" && /^GearHand_(?!None)/i.test(item.itemName) && canGenerateItem(item));
   const teamGloveBrands = new Set(gloves.filter(item => /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName)).map(itemBrand));
@@ -49,7 +67,8 @@ export function modPoolDefinitions() {
         ['waistGear','Pants Strings','Waist Gear'],['jerseys','Jersey Styles','Jersey Style'],['pants','Pants Styles','Pants'],
         ['backplates','Backplates','Back Plate'],['towels','Black Towels','Towel'],['facepaint','Face Paint','Eye Black / Face Tape']]
         .map(([id,label,group])=>category(id,label,ACE_ITEMS.filter(item=>item.category===group).map(item=>equipmentItem(item.itemName)),{
-          defaultChance:['pants','towels','facepaint'].includes(id)?0:1
+          defaultChance:['pants','towels','facepaint'].includes(id)?0:1,
+          ...(id==='facepaint'?{defaultItems:[]}:{})
         })),
       {id:'tattoos',label:'Tattoos',items:ACE_TATTOOS,defaultChance:30}
     ],
@@ -86,13 +105,14 @@ export function modPoolDefinitions() {
   definitions.vanilla = [...vanilla, {id:'facepaint',label:'Facepaint & Eye Tape',defaultChance:10,items:VANILLA_FACE_PAINT_OPTIONS.map(itemName=>({itemName,displayName:equipmentDisplayName(itemName)}))}];
   return cachedDefinitions=freeze(Object.fromEntries(Object.entries(definitions).map(([origin, categories]) => [origin, [...categories, ...(MOD_FACE_PAINT_ITEMS[origin] ? [{
     id: "facepaint", label: "Facepaint & Eye Tape", defaultChance: 10,
+    ...(origin === "unlocked" ? { defaultItems: UNLOCKED_DEFAULT_FACE_PAINT_ITEMS } : {}),
     items: MOD_FACE_PAINT_ITEMS[origin].map(itemName => ({ itemName, displayName: equipmentDisplayName(itemName) }))
   }] : [])].map(entry => ({ ...entry, defaultItems: (entry.defaultItems ?? entry.items.map(item => item.itemName)).filter(id=>!/^GearWrist_wristbrace_CompressShort_/i.test(id)) }))])));
 }
 
-export function normalizeModPools(value, defaultPercent = 10) {
+export function normalizeModPools(value, defaultPercent = 10, options) {
   if (value !== undefined && (value === null || typeof value !== "object" || Array.isArray(value))) throw new Error("Equipment pool settings must contain named mod pools.");
-  const definitions = modPoolDefinitions();
+  const definitions = modPoolDefinitions(options);
   value = PoolMigration.migrate(value, definitions, defaultPercent);
   if(value?._version!==undefined&&value._version!==2)throw Error("Unsupported equipment pool settings version.");
   for (const origin of Object.keys(value ?? {})) if (origin!=="_version"&&!definitions[origin]) throw new Error(`Unknown equipment pool: ${origin}.`);
@@ -120,6 +140,6 @@ export function configuredModItems(pool, configuration, category) {
   return selected === undefined ? pool : pool.filter(item => selected.includes(item.itemName));
 }
 export const modCategoryChance = (configuration, category, fallback) => configuration?.[category]?.chance === undefined ? fallback : configuration[category].chance / 100;
-export function modPoolEditorCatalog() {
-  return Object.fromEntries(Object.entries(modPoolDefinitions()).map(([origin, categories]) => [origin, categories.map(category => ({ ...category, items: category.items.map(item => ({ value: item.itemName, label: item.displayName, ...(item.replacedByUnlocked?{replacedByUnlocked:true}:{}),...(item.disabledWithUnlocked?{disabledWithUnlocked:true}:{}),...(item.replacedByRaw?{replacedByRaw:true}:{}) })) }))]));
+export function modPoolEditorCatalog(context) {
+  return Object.fromEntries(Object.entries(modPoolDefinitions(context)).map(([origin, categories]) => [origin, categories.map(category => ({ ...category, items: category.items.map(item => ({ value: item.itemName, label: equipmentMenuLabel(item.itemName,item.displayName,context,origin), ...(item.replacedByUnlocked?{replacedByUnlocked:true}:{}),...(item.disabledWithUnlocked?{disabledWithUnlocked:true}:{}),...(item.replacedByRaw?{replacedByRaw:true}:{}) })) }))]));
 }

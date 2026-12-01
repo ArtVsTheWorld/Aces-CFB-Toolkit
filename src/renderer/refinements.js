@@ -4,6 +4,9 @@ function appConfirm(title, message, proceed = 'Continue', footer = 'Nothing chan
   return new Promise(resolve => {
     const dialog = createConfigurationDialog({ title, description: message, eyebrow: 'Please Confirm', saveLabel: proceed, immediate: true, className: 'confirmation-editor' });
     if (!dialog) { resolve(false); return; }
+    const description = dialog.querySelector('.configuration-description');
+    description.classList.add('confirmation-message');
+    dialog.querySelector('.configuration-body').append(description);
     let settled = false;
     const finish = value => { if (settled) return; settled = true; close(); resolve(value); };
     const close = dialog.closeEditor; dialog.closeEditor = () => finish(false);
@@ -80,24 +83,12 @@ function addExplicitSelectionModes(root = content) {
     control.addEventListener('change', () => { if(mode.value==='user' && matchesUsers()) return; if (control.selectedOptions.length) mode.value = control.selectedOptions.length === control.options.length ? 'all' : 'selected'; else mode.value = skip || required ? 'none' : control.options.length ? 'selected' : 'all'; });
   }
 }
-function extendedPlayerMarkup(prefix, prepared, { teams = false, positions = false } = {}) {
-  return `<div class="extra-player-scope">${teams ? teamPicker(prefix + '-teams', 'Teams', prepared.teams ?? [], 'Choose All Teams or a specific selection.') : ''}${positions ? multiSelect(prefix + '-positions', 'Positions', [...(prepared.positions ?? [])].sort(positionCompare).map(value => ({ value, label: localizedPosition(value) })), 'All positions unless restricted.') : ''}${multiSelect(prefix + '-classes', 'Class Years', (prepared.classes ?? []).map(value => ({ value, label: value })), 'All class years unless restricted.')}${redshirtScopeMarkup(prefix + '-redshirt')}${skinToneScopeMarkup(prefix)}${multiSelect(prefix + '-players', 'Individual Players', prepared.players ?? [], 'All eligible players unless restricted. This combines with the other filters.')}</div>`;
+function extendedPlayerMarkup(prefix, prepared, { teams = false, positions = false, individual = true } = {}) {
+  return `<div class="extra-player-scope">${teams ? teamPicker(prefix + '-teams', 'Teams', prepared.teams ?? [], 'Choose All Teams or a specific selection.') : ''}${positions ? multiSelect(prefix + '-positions', 'Positions', [...(prepared.positions ?? [])].sort(positionCompare).map(value => ({ value, label: localizedPosition(value) })), 'All positions unless restricted.') : ''}${multiSelect(prefix + '-classes', 'Class Years', (prepared.classes ?? []).map(value => ({ value, label: value })), 'All class years unless restricted.')}${redshirtScopeMarkup(prefix + '-redshirt')}${skinToneScopeMarkup(prefix)}${individual ? multiSelect(prefix + '-players', 'Individual Players', prepared.players ?? [], 'All eligible players unless restricted. This combines with the other filters.') : ''}</div>`;
 }
 function extraScope(prefix) { return { teams: selected('#' + prefix + '-teams'), positions: selected('#' + prefix + '-positions'), classes: selected('#' + prefix + '-classes'), redshirtStatuses: redshirtScopeStatuses(document.getElementById(prefix + '-redshirt')?.value), skinToneGroups: selected('#' + prefix + '-skin-tone-groups'), playerRows: selected('#' + prefix + '-players') }; }
 let commentaryScopeRequest;
-function showPlayerFilterLoading(parent) {
-  const node=document.createElement('section');node.className='configuration-entry additional-filter-loading';
-  node.innerHTML=`<div><strong>Additional Player Filters</strong>${toolLoading('Reading players and filters…')}</div>`;
-  parent.append(node);return node;
-}
-async function prepareBoostPlayerFilters(prepared) {
-  const form=document.getElementById('boost-positions'),parent=form?.closest('.ops-section-body'),button=document.getElementById('preview'),save=state.activeSave?.path;
-  if(!parent)return;const loader=showPlayerFilterLoading(parent);button.disabled=true;
-  // Let the page and its progress indicator paint before installing selectors.
-  await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-  if(state.page!=='team-boost'||state.activeSave?.path!==save||!form.isConnected)return;
-  try{installExtraScope('boost',prepared);}finally{loader.remove();button.disabled=false;}
-}
+
 function ensureCommentaryScope() {
   const save = state.activeSave?.path, page = state.page, form = document.getElementById('freshmen-only');
   if (!form || page !== 'commentary-id') return Promise.resolve(false);
@@ -105,23 +96,35 @@ function ensureCommentaryScope() {
   if (commentaryScopeRequest?.form === form) return commentaryScopeRequest.promise;
   const button = document.getElementById('analyze-commentary');
   button.disabled = true; button.textContent = 'Loading Player Filters…';
-  const loader=showPlayerFilterLoading(form.closest('.ops-section-body'));
+  const workbench = form.closest('.commentary-workbench');
+  const loader = document.createElement('div');
+  loader.className = 'card additional-filter-loading';
+  loader.innerHTML = toolLoading('Reading player filters…');
+  workbench.before(loader);
+  workbench.hidden = true;
   const request = { form, promise: null };
   const current = () => state.page === page && state.activeSave?.path === save && document.getElementById('freshmen-only') === form;
   request.promise = (async () => {
     try {
-      const prepared = await window.cfbToolkit.prepareTool({ toolId: 'commentary-id', savePath: save, options: { ...commentaryOptionsFromForm(), scopeCatalogOnly: true } });
+      const prepared = state.prepared.get('commentary-id-scope|'+save) ??
+        await window.cfbToolkit.prepareTool({ toolId: 'commentary-id', savePath: save, options: { ...commentaryOptionsFromForm(), scopeCatalogOnly: true } });
       if (!current()) return false;
       state.prepared.set('commentary-id-scope|'+save,prepared);
       installExtraScope('commentary', prepared, { teams: true, positions: true });
+      mountRemainingToolFlow();
       return true;
     } catch (error) {
-      if (current()) { content.dataset.commentaryScopeError = save; if(typeof showOtherToolLoadingError!=='function'||!showOtherToolLoadingError(error))showError(readableError(error)); }
+      if (current()) { content.dataset.commentaryScopeError = save; showError(readableError(error)); }
       return false;
     } finally {
       if (commentaryScopeRequest === request) commentaryScopeRequest = null;
       loader.remove();
-      if (current()) { button.disabled = false; button.textContent = document.getElementById('commentary-classes') ? 'Analyze Matches →' : 'Retry Loading Player Filters'; }
+      if (current()) {
+        const ready = Boolean(document.getElementById('commentary-classes'));
+        if (!ready) workbench.hidden = false;
+        button.disabled = false;
+        button.textContent = ready ? 'Analyze Matches' : 'Retry Loading Player Filters';
+      }
     }
   })();
   commentaryScopeRequest = request;
@@ -170,20 +173,6 @@ function overlapNotice() {
   let note = parent.querySelector('[data-overlap-note]'); if (!note) { note = document.createElement('p'); note.dataset.overlapNote = ''; parent.append(note); }
   const text = messages.join(' '); if (note.textContent !== text) note.textContent = text; note.hidden = !text;
 }
-function bindHelpSearch() {
-  if (state.page !== 'help' || document.getElementById('help-search')) return;
-  const header = content.querySelector('.tool-header'); if (!header) return;
-  header.insertAdjacentHTML('afterend', '<div class="help-search-controls"><label>Search Help<input class="input" id="help-search" type="search" placeholder="Search settings, errors, or why a player did not change"></label><label>Tool<select class="input" id="help-tool"><option value="">All Topics</option></select></label></div>');
-  const sections = [...content.querySelectorAll('.help-tool,[data-help-topic]')]; const select = document.getElementById('help-tool');
-  for (const section of sections) { const title = section.dataset.helpTopic ?? section.querySelector('h2').textContent; select.add(new Option(title, title)); }
-  const search = document.getElementById('help-search'), initialOpen = new Map(sections.map(section=>[section,section.open]));
-  const filter = () => sections.forEach(section => {
-    const title=section.dataset.helpTopic ?? section.querySelector('h2').textContent, query=search.value.trim().toLowerCase();
-    section.hidden=Boolean(select.value&&title!==select.value||!section.textContent.toLowerCase().includes(query));
-    if(section.matches('details'))section.open=(query||select.value)?!section.hidden:initialOpen.get(section);
-  });
-  search.oninput = filter; select.onchange = filter;
-}
 function compactOptionDescriptions() {
   for (const small of content.querySelectorAll('.toggle-card small')) {
     if (small.dataset.readingHelp || small.textContent.length < 260) continue;
@@ -199,9 +188,9 @@ helpPage = () => {
   const host = document.createElement('div'); host.innerHTML = helpBeforeRefinements();
   const extra = {
     'Configuration Windows': [['How Percentages Differ', 'Replacement choices split a pool and total 100%. Patcher frequencies combine a chance per eligible player with a per-team population limit. Existing items count first. Fill to Frequency skips the roll and fills available spaces; compatibility and protections still apply. Helmet targets describe the eligible population; rounding, protected players, and position overrides can prevent exact totals. Normalizing percentages does not apply a tool.'], ['All, Selected, or None', 'Team selectors explicitly choose All Teams or Selected Teams. Protection lists also offer No Teams Protected. Selected Teams requires at least one checked team. Other empty player filters allow all values, unless labeled selection required; donor, tattoo, and attribute pools use checked choices only.']],
-    'Config Presets': [['Export, Import, and Compatibility', 'Export creates a JSON settings file, not a dynasty. Import previews compatibility and saves the preset without loading it. Check Compatibility shows missing teams and unavailable settings. Loading validates names and donor fingerprints; it does not run the tool. Individual locks are tied to their original save.'], ['Save as My Default', 'Your default is stored on this computer and loaded on the first visit to that tool in a fresh app session. Toolkit Defaults remain available through Reset. Use Toolkit Default on Startup removes your personal default without deleting presets.']],
-    'Equipment Randomizer': [['Starting a Configuration', 'Choose teams, player filters and any optional equipment or style changes on Choose Options. Configure always includes Donor Settings and shows only your selected extras. Existing defaults work without opening every editor. Donor files are read-only, and no save changes until Apply.'], ['Mixing Example', 'At Cross-Position 10% and Multiple Donors 30%, about 10 of 100 eligible receivers use configured cross-position sources, 30 mix compatible donors, and 60 use one donor. These are exclusive outcomes sharing one 100% budget, not two independent chances. Availability can trigger a normal-pool fallback.'], ['Donor Sources and Brand Substitutions', 'Preview identifies the donor for each copied equipment category. Donor fallback notes explain missing position pools or differing builds. Shoes and gloves use receiver-brand compatibility checks even when universal gear comes from another brand. Reports retain exact before/after gear and source information.'], ['Why Didn’t This Player Change?', 'Check the Player Pool, original EA player protection, active-roster membership, and valid unique equipment row. Equipment tools are available in every week, including the offseason. Previously randomized players are protected by default using shared tracking for this dynasty, including renamed saves and autosaves. Active-save donors keep their gear unless Randomize Donors Too is enabled. A same-result roll may also produce no change. Extra-mod chances add items only when enabled and compatible; they do not guarantee a change to every player.']],
-    'Equipment Patcher': [['Starting a Configuration', 'Start on Choose Options to select teams, player filters and the changes you want. Configure shows only your selected options; defaults are ready to use, or open an editor to adjust them. All passes start off unless a saved preset or My Default selects them. Original EA player protection stays on by default.'], ['Accessory and Tape Colors', 'Recolor Accessories can use one shared mix, fixed colors, or independent team percentage distributions. Team accessory defaults match the tape defaults: 95% white and 5% black unless a school has its own override. Match Tape to Player Accessory Color uses the same rolled color for each player, without another roll. Separate tape distributions remain available. Each team row totals 100%.'], ['Lower Rolled Jersey', 'Requires CFB27 Unlocked v0.99+ by Orckestra. Converts Jersey Rolled Low Tucked Undershirt to Jersey Rolled Lowest, and Rolled Jersey Low to Jersey Rolled Lowest Untucked. Frequencies start at 100% except OL and DT at 0%. Each percentage is a chance per eligible player and a per-team maximum. Existing lowest-rolled jerseys count first and are preserved above the cap. Groups are independent; they do not total 100%.'], ['Cutoff Pants', 'Requires CFB27 Unlocked v0.99+ by Orckestra. Starts with Fill to Frequency on: HB, TE, EDGE and LB at 5%; WR, CB, FS and SS at 10%; K/P at 20%; QB, FB, OL and DT at 0%. Teams share fractional cutoff slots so small groups stay close to their overall target. With Equipment Additions, new cutoffs for skill positions default to a 75% Mid Length split. Turn Fill off to use the percentage as a chance per eligible player as well as a limit. Cutoff pants remove knee braces from both legs. With Equipment Additions selected, players can keep their jersey and undershirt. With Unlocked alone, a compatible jersey and undershirt are required, and towels are removed. Adjust Outfit can add a compatible jersey or undershirt. Also Replace All Below-Knee Pants can go over your frequency limit. The pass uses the pants each player started with.'], ['Overlapping Passes', 'Unlocked Sock Styles takes priority and prevents Mid-Sock Replacement from running. Tattoos preserve the resulting sock style. Equipment Compatibility checks the final outfit after changes and removals. Clear Tattoos removes tattoos without altering gear and cannot be combined with Add Tattoos. Add Visors affects missing visors; Brand Existing Visors changes branding, not tint. Repair Only keeps helmets allowed by the effective position mix, but 0% excludes a model and unchecked masks are repaired.'], ['Copy and Inherited Settings', 'Copy to checked groups creates independent overrides; later changes to the original do not update those copies. Groups without overrides display and use the effective All Positions mix/pool. Save the window to commit; Cancel discards copies.'], ['Why Didn’t This Player Change?', 'Confirm the pass is enabled, the player matches every filter, original EA player protection permits changes, and their equipment qualifies. Existing gear counts toward frequency limits first, and a player may miss the chance roll. Fill to Frequency skips that roll. Repair Only is not nationwide balancing. Shared rows stay protected when changing them would affect an excluded player.']],
+    'Config Presets': [['Export, Import, and Compatibility', 'Export creates a JSON settings file, not a dynasty. Import previews compatibility and saves the preset without loading it. Check Compatibility shows missing teams and unavailable settings. Loading validates names and donor fingerprints; it does not run the tool. Individual locks are tied to their original save.'], ['Remembered Settings', 'Valid choices are remembered for each tool. Older My Default settings can initialize a tool once, and are still available in its presets. Reset to Defaults resets the tool’s remembered choices.']],
+    'Equipment Randomizer': [['Starting a Configuration', 'Select who receives outfits, then choose the donor strategy. Open equipment pools to adjust optional additions. Preview shows the proposed outfits. Donor files stay read-only.'], ['Mixing Example', 'At Cross-Position 10% and Multiple Donors 30%, about 10 of 100 eligible receivers use configured cross-position sources, 30 mix compatible donors, and 60 use one donor. These are exclusive outcomes sharing one 100% budget, not two independent chances. Availability can trigger a normal-pool fallback.'], ['Donor Sources and Brand Substitutions', 'Preview identifies the donor for each copied equipment category. Donor fallback notes explain missing position pools or differing builds. Shoes and gloves use receiver-brand compatibility checks even when universal gear comes from another brand. Reports retain exact before/after gear and source information.'], ['Why Didn’t This Player Change?', 'Check the Player Pool, original EA player protection, active-roster membership, and valid unique equipment row. Equipment tools are available in every week, including the offseason. Previously randomized players are protected by default using shared tracking for this dynasty, including renamed saves and autosaves. Active-save donors keep their gear unless Randomize Donors Too is enabled. A same-result roll may also produce no change. Extra-mod chances add items only when enabled and compatible; they do not guarantee a change to every player.']],
+    'Equipment Patcher': [['Starting a Configuration', 'Select the teams and players to update. Choose Fixes adds or removes passes. Adjust opens the settings for a selected fix. Preview Fixes reviews their combined effects. Original EA player protection starts on.'], ['Accessory and Tape Colors', 'Recolor Accessories can use one shared mix, fixed colors, or independent team percentage distributions. Team accessory defaults match the tape defaults: 95% white and 5% black unless a school has its own override. Match Tape to Player Accessory Color uses the same rolled color for each player, without another roll. Separate tape distributions remain available. Each team row totals 100%.'], ['Lower Rolled Jersey', 'Requires CFB27 Unlocked v0.99+ by Orckestra. Converts Jersey Rolled Low Tucked Undershirt to Jersey Rolled Lowest, and Rolled Jersey Low to Jersey Rolled Lowest Untucked. Frequencies start at 100% except OL and DT at 0%. Each percentage is a chance per eligible player and a per-team maximum. Existing lowest-rolled jerseys count first and are preserved above the cap. Groups are independent; they do not total 100%.'], ['Cutoff Pants', 'Requires CFB27 Unlocked v0.99+ by Orckestra. Starts with Fill to Frequency on: HB, TE, EDGE and LB at 5%; WR, CB, FS and SS at 10%; K/P at 20%; QB, FB, OL and DT at 0%. Teams share fractional cutoff slots so small groups stay close to their overall target. With Equipment Additions, new cutoffs for skill positions default to a 75% Mid Length split. Turn Fill off to use the percentage as a chance per eligible player as well as a limit. Cutoff pants remove knee braces from both legs. With Equipment Additions selected, players can keep their jersey and undershirt. With Unlocked alone, a compatible jersey and undershirt are required, and towels are removed. Adjust Outfit can add a compatible jersey or undershirt. Also Replace All Below-Knee Pants can go over your frequency limit. The pass uses the pants each player started with.'], ['Overlapping Passes', 'Unlocked Sock Styles takes priority and prevents Mid-Sock Replacement from running. Tattoos preserve the resulting sock style. Equipment Compatibility checks the final outfit after changes and removals. Clear Tattoos removes tattoos without altering gear and cannot be combined with Add Tattoos. Add Visors affects missing visors; Brand Existing Visors changes branding, not tint. Repair Only keeps helmets allowed by the effective position mix, but 0% excludes a model and unchecked masks are repaired.'], ['Copy and Inherited Settings', 'Copy to checked groups creates independent overrides; later changes to the original do not update those copies. Groups without overrides display and use the effective All Positions mix/pool. Save the window to commit; Cancel discards copies.'], ['Why Didn’t This Player Change?', 'Confirm the pass is enabled, the player matches every filter, original EA player protection permits changes, and their equipment qualifies. Existing gear counts toward frequency limits first, and a player may miss the chance roll. Fill to Frequency skips that roll. Repair Only is not nationwide balancing. Shared rows stay protected when changing them would affect an excluded player.']],
     'Commentary ID Patcher': [['Player Scope and Original EA Protection', 'Team, position, class, redshirt, and individual-player filters combine with True Freshmen Only. Original EA players are always protected using the built-in identity reference. Changing the NIL flag does not change this protection.'], ['Why Didn’t This Player Change?', 'They may be outside scope, matched to an original EA player, already have the right ID, lack a known match, or have an unapproved similar-sounding suggestion. First-name fallback applies only when an exact last-name match is unavailable.']],
     'Jersey Renumber': [['Player Locks and Custom Rules', 'Player Locks, Retired Numbers, and Team Traditions have separate pages in one window. Locks preserve each selected player’s current number. Highlighted jerseys show the team’s effective retired list; changing a jersey creates a custom list, and Use Toolkit Defaults restores it. Custom traditions award a number to the highest-rated eligible player matching side, position, personality, and upperclassman filters; matching default tradition numbers are replaced. A team retired-number override replaces that team’s entire list, including an explicitly empty list. Number conflicts are explained before Preview.'], ['Why Didn’t This Player Change?', 'Their number may already satisfy the rules, their team may be protected, or a player lock or original EA protection may apply. Retired numbers and stronger traditions can leave fewer available choices. Preview reasons and fallback notes explain allocations.']],
     'Team Boost': [['Additional Player Filters and Position Ranges', 'Class, redshirt, and individual-player filters narrow the selected scope. Position overrides use their own whole-number min/max; unchecked groups use the main range. Room averages still include eligible teammates rather than only the filtered selection. Relevant Ratings adjusts the position’s full relevant rating set; Specific Attributes adjusts every checked supported rating.'], ['Why Didn’t This Player Change?', 'Check team and player filters, the above/below-average condition, selected supported attributes, and the adjustment range. Ratings are bounded at 0–99, so a positive boost may not change a rating already at 99.']],
@@ -221,10 +210,13 @@ helpPage = () => {
 };
 function applyReadingSize() { document.documentElement.dataset.textSize = state.bootstrap?.settings?.textSize ?? 'standard'; }
 function bindReadingSize() {
-  applyReadingSize(); if (state.page !== 'settings' || document.getElementById('text-size')) return;
-  const theme = document.getElementById('theme-select'); if (!theme) return;
-  theme.insertAdjacentHTML('afterend', '<label for="text-size">Text Size</label><select class="input" id="text-size"><option value="standard">Standard</option><option value="large">Large</option><option value="extra">Extra Large</option></select>');
-  const control = document.getElementById('text-size'); control.value = state.bootstrap.settings.textSize ?? 'standard'; control.onchange = async () => { try { state.bootstrap.settings = await window.cfbToolkit.updateReadingSize(control.value); applyReadingSize(); } catch (error) { toast(readableError(error).message); } };
+  applyReadingSize();
+  const control = document.getElementById('text-size');
+  if (!control || control.onchange) return;
+  control.onchange = async () => {
+    try { state.bootstrap.settings = await window.cfbToolkit.updateReadingSize(control.value); applyReadingSize(); }
+    catch (error) { control.value = state.bootstrap.settings.textSize ?? 'standard'; toast(readableError(error).message); }
+  };
 }
 let refinementTimer;
 function scheduleRefinements() { clearTimeout(refinementTimer); refinementTimer = setTimeout(refreshRefinements, 50); }
@@ -232,7 +224,7 @@ function refreshRefinements() {
   if (!state.bootstrap) return;
   if (state.page === 'dealbreaker-fixer') syncDealbreakerEligibility();
   if (state.page === 'nil-toggle') syncNilTargetChoices();
-  addExplicitSelectionModes(); overlapNotice(); bindReadingSize(); bindHelpSearch(); compactOptionDescriptions(); bindRangeEditor(); bindJerseyCustomization(); bindDealbreakerProtection(); bindExtendedPresets();
+  addExplicitSelectionModes(); overlapNotice(); bindReadingSize(); compactOptionDescriptions(); bindRangeEditor(); bindJerseyCustomization(); bindDealbreakerProtection(); bindExtendedPresets();
   if (state.page === 'commentary-id' && document.getElementById('freshmen-only') && content.dataset.commentaryScopeError !== state.activeSave?.path && !document.getElementById('commentary-classes')) ensureCommentaryScope();
   document.querySelectorAll('dialog.configuration-dialog[open]').forEach(dialog => { installPositionCopy(dialog); });
   if(typeof mountRemainingToolFlow==='function')mountRemainingToolFlow();
@@ -246,27 +238,15 @@ for (const name of ['runEquipment','runJersey','runForceWin','runDealbreaker','r
   window[name] = async (...args) => { const error = validateSelectionModes(); if (error && args[1] !== 'apply') { toast(error); return; } if (name === 'runTool' && args[0] === 'nil-toggle' && args[1] === 'preview' && affectedScopeSummary().startsWith('ENTIRE DYNASTY') && !await appConfirm('Change NIL Flags Across the Dynasty?', 'Every eligible rostered player will be included. This changes in-game editing eligibility, not the Toolkit’s built-in original EA roster protection.', 'Build Dynasty Preview')) return; return original(...args); };
 }
 
-const originalHistoryPage = historyPage;
-  historyPage = async () => {
-  const canScope=ToolkitDynastyIdentity.validDynastyId(state.activeSave?.dynastyId);let scope=canScope&&historyFilters.scope==='dynasty'?'dynasty':'all';
-  content.innerHTML = '<div class="tool-header"><div><h1>History</h1><p>Revisit saved reviews and reports. The latest 250 runs are retained.</p></div></div><div class="view-toggle history-dynasty-scope" role="group" aria-label="History scope"><button type="button" id="history-all-dynasties">All Dynasties</button><button type="button" id="history-this-dynasty">This Dynasty</button></div><div class="help-search-controls history-filter-controls"><label>Search<input class="input" id="history-search" type="search" placeholder="Tool, save, result, or date"></label><label>Tool<select class="input" id="history-tool"><option value="">All Tools</option></select></label><label>Operation<select class="input" id="history-mode"><option value="">Preview and Apply</option><option value="preview">Preview</option><option value="apply">Apply</option></select></label></div><section class="card" id="history-list"></section><div class="actions"><button class="button secondary" id="history-prev">Previous</button><span id="history-count" role="status"></span><button class="button secondary" id="history-next">Next</button></div><section id="history-detail"></section>';
-  const tool = document.getElementById('history-tool'); [...new Map(state.history.map(entry => [entry.toolId, entry.toolName]))].forEach(([id, name]) => tool.add(new Option(name, id)));
-  document.getElementById('history-search').value = historyFilters.query; tool.value = historyFilters.tool; document.getElementById('history-mode').value = historyFilters.mode;
-  let page = historyFilters.page; const draw = () => { const query = document.getElementById('history-search').value.toLowerCase(), mode = document.getElementById('history-mode').value;
-    const scoped=scope==='dynasty'?ToolkitDynastyIdentity.historyForSave(state.history,state.activeSave):state.history;
-    content.querySelectorAll('.history-dynasty-scope button').forEach(button=>{const selected=button.id===(scope==='dynasty'?'history-this-dynasty':'history-all-dynasties');button.classList.toggle('active',selected);button.setAttribute('aria-pressed',String(selected));});document.getElementById('history-this-dynasty').disabled=!canScope;
-    const rows = scoped.filter(entry => (!tool.value || entry.toolId === tool.value) && (!mode || entry.mode === mode) && JSON.stringify({ ...entry, timestamp: formatDate(entry.timestamp) }).toLowerCase().includes(query));
-    page = Math.min(page, Math.max(0, Math.ceil(rows.length / 20) - 1)); Object.assign(historyFilters, { page, query, tool: tool.value, mode,scope }); document.getElementById('history-list').innerHTML = rows.length ? activityRows(rows.slice(page * 20, (page + 1) * 20)) : '<div class="empty">No matching runs.</div>'; bindHistory();
-    document.getElementById('history-count').textContent = `${rows.length ? page * 20 + 1 : 0}–${Math.min(rows.length, (page + 1) * 20)} of ${rows.length}`; document.getElementById('history-prev').disabled = page === 0; document.getElementById('history-next').disabled = (page + 1) * 20 >= rows.length;
-  };
-  document.getElementById('history-all-dynasties').onclick=()=>{scope='all';page=0;draw();};document.getElementById('history-this-dynasty').onclick=()=>{if(canScope){scope='dynasty';page=0;draw();}};
-  document.getElementById('history-search').oninput = () => { page = 0; draw(); }; tool.onchange = document.getElementById('history-mode').onchange = () => { page = 0; draw(); };
-  document.getElementById('history-prev').onclick = () => { page--; draw(); }; document.getElementById('history-next').onclick = () => { page++; draw(); }; draw();
-};
 const defaultsVisited = new Set(), pendingDefaults = new Set();
+function availableOldToolDefault(toolId) {
+  const settings = state.bootstrap?.settings;
+  if (settings?.retiredToolDefaults?.[toolId] || settings?.toolLastUsed?.[toolId]) return null;
+  return settings?.toolDefaults?.[toolId];
+}
 const jerseyPageBeforePersonalDefault = jerseyPage;
 jerseyPage = tool => {
-  const configuration = state.bootstrap?.settings?.toolDefaults?.['jersey-renumber'];
+  const configuration = availableOldToolDefault('jersey-renumber');
   if (configuration && !defaultsVisited.has('jersey-renumber') && !state.toolSettings.has('jersey-renumber')) state.jerseyMode = configuration.jerseyMode === 'no-duplicates' ? 'no-duplicates' : 'standard';
   return jerseyPageBeforePersonalDefault(tool);
 };
@@ -275,7 +255,7 @@ document.addEventListener('input', event => { if (event.isTrusted && (content.co
 document.addEventListener('pointerdown', event => { if (event.isTrusted && event.target.closest('dialog.configuration-dialog')) { personalDefaultEditVersion++; defaultsVisited.add(state.page); pendingDefaults.delete(state.page); } }, true);
 const restoreBeforeRefinement = restoreToolSettings;
 restoreToolSettings = () => {
-  const tool = state.bootstrap?.registry?.tools.find(item => item.id === state.page), configuration = state.bootstrap?.settings?.toolDefaults?.[tool?.id];
+  const tool = state.bootstrap?.registry?.tools.find(item => item.id === state.page), configuration = availableOldToolDefault(tool?.id);
   if (tool && configuration && !defaultsVisited.has(tool.id) && (!state.toolSettings.has(tool.id) || pendingDefaults.has(tool.id))) {
     pendingDefaults.add(tool.id);
     const delayed = Object.keys(configuration.values ?? {}).some(id => /^(?:commentary|boost)-(?:classes|redshirt|players)|^boost-position-ranges|^jersey-custom-json|^db-protected-/.test(id) && !document.getElementById(id)) || Object.keys(configuration.teamSelections ?? {}).some(id => !document.getElementById(id));
@@ -286,7 +266,7 @@ restoreToolSettings = () => {
       else {
         const status = presetCompatibility(configuration);
         if (status.messages.length) toast('Personal default needs review: ' + status.messages[0]);
-        else { state.toolSettings.set(tool.id, status.values); content.querySelectorAll('[data-session-restored]').forEach(node => delete node.dataset.sessionRestored); }
+        else { installToolPreset(tool.id, configuration, status.values, { renderPage: false }); content.querySelectorAll('[data-session-restored]').forEach(node => delete node.dataset.sessionRestored); }
       }
     }
   }
@@ -301,7 +281,7 @@ async function loadPersonalDonorDefault(tool, configuration, donor) {
     if (expected && expected !== catalog.donorFingerprint) throw new Error('The donor file changed. Reload it before using this default.');
     equipmentDonorCatalogs.set(donor, catalog); const status = presetCompatibility(configuration);
     if (status.messages.length) throw new Error(status.messages[0]);
-    state.toolSettings.set(tool.id, status.values); render();
+    installToolPreset(tool.id, configuration, status.values);
   } catch (error) { if (form?.isConnected) toast('Personal default not loaded: ' + readableError(error).message); }
 }
 content.addEventListener('change', event => {
@@ -332,12 +312,20 @@ function addConfigurationDepartures() {
   const text = notes.join('\n'); if (note.dataset.summary !== text) { note.dataset.summary = text; note.innerHTML = '<summary>Important Configuration Choices</summary>' + notes.map(value => '<p>' + escapeHtml(value) + '</p>').join(''); }
   note.hidden = !notes.length;
 }
-const historyFilters = { query: '', tool: '', mode: '', page: 0 };
 function presetCompatibility(configuration) {
   configuration={...configuration,values:migrateOriginalEaProtectionSettings({...configuration.values})};
   if(typeof NoDrip!=='undefined')NoDrip.migrateSettings(configuration.values);
   if(state.page==='roster-generator'){configuration={...configuration,values:{...configuration.values}};delete configuration.values['roster-seed'];if(typeof rosterMigrateTalentValues==='function')rosterMigrateTalentValues(configuration.values,configuration.teamSelections?.['roster-teams']);}
-  const messages = [], values = {};
+  const messages = [], values = {}, sourceMessages = [];
+  const toolId = state.page;
+  try {
+    const requirements = ToolkitInstalledEquipmentSources.presetRequirements(toolId, configuration);
+    sourceMessages.push(...ToolkitInstalledEquipmentSources.requirementMessages(requirements, installedEquipmentSources()), ...retiredPatcherRemovalNotes(configuration, requirements));
+  } catch (error) { sourceMessages.push(readableError(error).message); }
+  messages.push(...sourceMessages);
+  if (presetHasPlayerSelections(configuration) && (!configuration.saveScope || configuration.saveScope !== activeToolPreferencesScope())) {
+    messages.push('These individual player settings belong to another or an unverified save. The saved preset is still available. Open its original save or choose the players again in this tool.');
+  }
   if (configuration.values?.['fix-clear-tattoos'] && configuration.values?.['fix-unlocked-tattoos']) messages.push('Clear Tattoos and Add Tattoos cannot both be enabled. Choose one tattoo pass before loading this preset.');
   try { const custom = JSON.parse(configuration.values?.['jersey-custom-json'] ?? '{}'); if (custom.lockedRows?.length && custom.lockSourcePath !== state.activeSave?.path) messages.push('Individual jersey locks belong to another save. Re-select those players before loading these settings.'); }
   catch { messages.push('The preset contains invalid jersey number rules.'); }
@@ -347,16 +335,26 @@ function presetCompatibility(configuration) {
     const control = document.getElementById(id), available = new Set([...control?.options ?? []].map(option => option.textContent.trim().toLowerCase()));
     const missing = labels.filter(label => !available.has(label.toLowerCase())); if (missing.length) messages.push(`${id}: missing ${missing.slice(0, 3).join(', ')}`);
   }
-  for (const [id] of Object.entries(configuration.values ?? {})) if (!document.getElementById(id) && !/^tape-team|^selection-mode/.test(id)) messages.push(`${id}: setting is unavailable here`);
+  for (const [id] of Object.entries(ToolkitInstalledEquipmentSources.presetCompatibleValues(toolId, configuration))) if (!document.getElementById(id) && !/^tape-team|^selection-mode/.test(id)) messages.push(`${id}: setting is unavailable here`);
   try { Object.assign(values, presetValues(configuration)); } catch (error) { messages.push(readableError(error).message); }
-  return { values, messages };
+  return { values, messages, sourceMessages };
 }
 
 function copyGroupMarkup(key, groups) {
   return `<details class="copy-position-settings"><summary>Copy Current Settings to Other Position Groups</summary><p>Checked groups receive an independent copy. Other groups stay unchanged. Save the configuration window to keep it.</p><div class="compact-choice-picker toggle-grid">${groups.map(group => `<label class="check-row"><input type="checkbox" data-copy-target="${key}" value="${group}"> ${group}</label>`).join('')}</div><button type="button" class="button secondary" data-copy-run="${key}">Copy to Checked Groups</button><p role="status" data-copy-status="${key}"></p></details>`;
 }
 function installPositionCopy(dialog) {
-  const root = dialog.querySelector('.configuration-draft'); if (!root || dialog.querySelector('[data-copy-run]')) return;
+  const root = dialog.querySelector('.configuration-draft');
+  if (!root) return;
+  const quickstart = root.querySelector('[data-quickstart-visor-settings]');
+  if (quickstart) {
+    if (!quickstart.dataset.copyBound) {
+      bindQuickstartVisorCopy(quickstart);
+      quickstart.dataset.copyBound = 'true';
+    }
+    return;
+  }
+  if (dialog.querySelector('[data-copy-run]')) return;
   const visors = configurationRead(root, 'visor-frequency-QB'), mouth = configurationRead(root, 'mouthpiece-style-mode');
   if (!visors && !mouth) return;
   const groups = ['QB','HB','FB','WR','TE','OL','EDGE','DT','LB','CB','FS','SS','K/P'], key = visors ? 'visor' : 'mouthpiece';
@@ -437,12 +435,29 @@ const originalDealbreakerOptions = dealbreakerOptions; dealbreakerOptions = () =
 function bindExtendedPresets() {
   const panel = content.querySelector('.config-presets'), tool = state.bootstrap.registry.tools.find(item => item.id === state.page);
   if (!panel || !tool || panel.dataset.extended) return; panel.dataset.extended = 'true';
-  const buttons = document.createElement('div'); buttons.className = 'actions'; buttons.innerHTML = '<button type="button" class="button secondary" data-preset-export>Export Current Settings</button><button type="button" class="button secondary" data-preset-import>Import Preset</button><button type="button" class="button secondary" data-preset-default>Save as My Default</button><button type="button" class="button secondary" data-preset-reset-default>Use Toolkit Default on Startup</button><button type="button" class="button secondary" data-preset-check>Check Compatibility</button>'; panel.append(buttons);
+  const buttons = panel.querySelector('.preset-overflow');
+  buttons.insertAdjacentHTML('afterbegin', '<button type="button" class="button secondary" data-preset-import>Import Preset</button><button type="button" class="button secondary" data-preset-export>Export Settings</button><button type="button" class="button secondary" data-preset-check>Check Compatibility</button>' + '<button type="button" class="button secondary" data-preset-previous-default ' + (state.bootstrap.settings.toolDefaults?.[tool.id] ? '' : 'hidden') + '>Load My Default</button>');
   const chosen = () => state.bootstrap.settings.toolPresets.find(preset => preset.id === panel.querySelector('#preset-choice').value);
-  buttons.querySelector('[data-preset-export]').onclick = async () => { try { const file = await window.cfbToolkit.presetTransfer({ action: 'export', toolId: tool.id, name: panel.querySelector('#preset-name').value || tool.name, configuration: presetConfiguration() }); if (file) toast('Preset exported. No dynasty data was included.'); } catch (error) { toast(readableError(error).message); } };
+  buttons.querySelector('[data-preset-export]').onclick = async () => { try { const file = await window.cfbToolkit.presetTransfer({ action: 'export', toolId: tool.id, name: chosen()?.name || tool.name, configuration: presetConfiguration() }); if (file) toast('Preset exported. No dynasty data was included.'); } catch (error) { toast(readableError(error).message); } };
   buttons.querySelector('[data-preset-check]').onclick = async () => { const preset = chosen(); if (!preset) { toast('Choose a saved preset first.'); return; } const status = presetCompatibility(preset.configuration); await appConfirm('Preset Compatibility', status.messages.length ? status.messages.join('\n') : 'All saved team selections and settings are available in this save. Loading will still validate donor files and percentages.', 'Done'); };
   buttons.querySelector('[data-preset-import]').onclick = async () => { try { const imported = await window.cfbToolkit.presetTransfer({ action: 'read', toolId: tool.id }); if (!imported || !panel.isConnected) return; const status = presetCompatibility(imported.configuration); if (!await appConfirm('Import Preset', `${imported.name}\n${status.messages.length ? 'Compatibility notes:\n' + status.messages.join('\n') : 'Available settings and team names match this save.'}\nThe preset is saved only, not applied. Donor files are checked when loading.`, 'Save Imported Preset')) return; const existing = (state.bootstrap.settings.toolPresets ?? []).find(item => item.toolId === tool.id && item.name.toLowerCase() === imported.name.toLowerCase()); if (existing) throw new Error('A preset already uses this name. Rename it or delete it before importing.'); const saved = await window.cfbToolkit.savePreset({ toolId: tool.id, ...imported }); (state.bootstrap.settings.toolPresets ??= []).push(saved); panel.remove(); addPresetControls(); scheduleRefinements(); toast('Preset imported. Load it when ready.'); } catch (error) { toast(readableError(error).message); } };
-  buttons.querySelector('[data-preset-default]').onclick = async () => { try { const configuration = presetConfiguration(); if (!await appConfirm('Save My Default?', 'These settings will be loaded when you first open this tool after starting the app. Unavailable teams or donor files will not be silently substituted.', 'Save My Default')) return; state.bootstrap.settings = await window.cfbToolkit.setToolDefault({ toolId: tool.id, configuration }); toast('Personal default saved'); } catch (error) { toast(readableError(error).message); } };
-  buttons.querySelector('[data-preset-reset-default]').onclick = async () => { try { state.bootstrap.settings = await window.cfbToolkit.setToolDefault({ toolId: tool.id, configuration: null }); toast('Fresh app sessions will use Toolkit defaults'); } catch (error) { toast(readableError(error).message); } };
-  // Personal defaults are applied by restoreToolSettings before session capture.
+  buttons.querySelector('[data-preset-previous-default]')?.addEventListener('click', async () => {
+    const active = state.activeSave;
+    try {
+      const configuration = state.bootstrap.settings.toolDefaults[tool.id];
+      if (!configuration) return;
+      const donor = configuration.values?.['equipment-donor']?.trim();
+      if (donor) {
+        const catalog = await window.cfbToolkit.prepareEquipmentDonors({ savePath: donor });
+        equipmentDonorCatalogs.set(donor, catalog);
+      }
+      if (!panel.isConnected || active !== state.activeSave) return;
+      const current = () => panel.isConnected && state.page === tool.id && state.activeSave === active;
+      const reviewed = await reviewPresetForLoad(configuration, { current });
+      if (!reviewed || !current()) return;
+      if (!reviewed.reviewedRetired && !await appConfirm('Load My Default?', 'These choices replace the current settings and clear this tool’s preview. The toolkit remembers later edits.', 'Load Settings', '')) return;
+      if (current()) installToolPreset(tool.id, reviewed.configuration, reviewed.values);
+    } catch (error) { toast(readableError(error).message); }
+  });
+
 }

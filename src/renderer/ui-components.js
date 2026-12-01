@@ -19,7 +19,12 @@ const ToolkitUI = Object.freeze({
   },
   choice(control, {title,help,requirement=''}) {
     const row=document.createElement('div');row.className='toggle-card ui-option-row';
-    row.innerHTML=`<div class="ui-option-copy"><div class="ui-field-caption"><label for="${escapeHtml(control.id)}">${escapeHtml(title)}</label>${modelHelpButton(title,help)}</div>${requirement?`<span class="ui-requirement">${escapeHtml(requirement)}</span>`:''}</div>`;
+    const requirementId = `${control.id}-choice-requirement`;
+    row.innerHTML=`<div class="ui-option-copy"><div class="ui-field-caption"><label for="${escapeHtml(control.id)}">${escapeHtml(title)}</label>${help?modelHelpButton(title,help):''}</div>${requirement?`<span class="ui-requirement" id="${escapeHtml(requirementId)}">${escapeHtml(requirement)}</span>`:''}</div>`;
+    if (requirement) {
+      const description = control.getAttribute('aria-describedby')?.trim();
+      control.setAttribute('aria-describedby', [description, requirementId].filter(Boolean).join(' '));
+    }
     row.prepend(control);return row;
   },
   settingCard({title,help,body}) {
@@ -46,8 +51,8 @@ function activateChoiceRow(event) {
   if(event.defaultPrevented||event.button!==0)return;
   const target=event.target?.closest?event.target:event.target?.parentElement;
   if(!target||target.closest('label,button,a,input,select,textarea,summary,[role="button"],[role="checkbox"],[role="radio"],[role="switch"],[contenteditable]:not([contenteditable="false"])'))return;
-  const selector='.ui-option-row,.toggle-card,.check-row',row=target.closest(selector);
-  if(!row||row.closest('.is-disabled,[aria-disabled="true"],[inert]'))return;
+  const selector='.toolkit-choice,.ui-option-row,.toggle-card,.check-row',row=target.closest(selector);
+  if(!row||row.hasAttribute('data-display-only')||row.closest('.is-disabled,[aria-disabled="true"],[inert]'))return;
   const controls=[...row.querySelectorAll('input[type="checkbox"],input[type="radio"]')].filter(control=>control.closest(selector)===row);
   if(controls.length!==1||controls[0].matches(':disabled'))return;
   const control=controls[0];

@@ -58,14 +58,10 @@ test('default caliber frequencies use the requested named preset weights',()=>{
   const output=Batch.build({mode:'variety',teams:Array.from({length:100},(_,i)=>({name:String(i),teamIndex:i,positionCounts:{QB:3,WR:8,'K/P':2}})),shared:{},presets:ROSTER_PRESETS,schemes:NATIVE_SCHEMES,rng:mulberry32(225)});
   for(const values of Object.values(output))assert.ok(!['startup','all-time'].includes(values['roster-caliber']));
 });
-test('renderer scheme counts reuse constrained allocation and modal controls have distinct meanings',()=>{
-  const scripts=['roster-schemes.js','roster-batch.js'].map(file=>fs.readFileSync(new URL('../src/renderer/'+file,import.meta.url),'utf8'));scripts.forEach(source=>assert.doesNotThrow(()=>new vm.Script(source)));
-  const page=fs.readFileSync(new URL('../src/renderer/roster-generator.js',import.meta.url),'utf8');for(const id of ['roster-makeup','roster-configure-teams'])assert.ok(page.includes(id));assert.ok(scripts[0].includes('RosterComposition.counts'));assert.ok(scripts[1].includes('control.value=next'));assert.ok(scripts[1].includes('Keep Each Team Similar'));assert.ok(scripts[1].includes('Copy to Selected Teams'));assert.ok(scripts[1].includes('dialog.closeEditor()'));
-});
-test('one Configure Teams window owns both workflows and only commits its draft on Save',()=>{
-  const page=fs.readFileSync(new URL('../src/renderer/roster-generator.js',import.meta.url),'utf8'),batch=fs.readFileSync(new URL('../src/renderer/roster-batch.js',import.meta.url),'utf8'),editor=fs.readFileSync(new URL('../src/renderer/roster-team-settings.js',import.meta.url),'utf8');
-  assert.ok(page.includes('Configure Teams'));assert.ok(!page.includes('roster-build-batch'));assert.ok(!page.includes('roster-edit-overrides'));
-  assert.equal((batch.match(/createConfigurationDialog\(/g)??[]).length,1);assert.ok(!editor.includes('createConfigurationDialog('));assert.ok(!editor.includes('captureToolSettings('));
-  assert.ok(batch.includes('mountRosterTeamEditor'));assert.ok(editor.includes('Back to Team List'));assert.ok(batch.includes('let drafts=structuredClone(existing)'));assert.ok(batch.includes('if(changed){control.value=next'));
-  for(const id of ['roster-caliber','roster-age','roster-potential','roster-talent-shares','roster-offense','roster-defense','roster-skin-tone','roster-reorder-depth','roster-makeup','roster-talent-mix','roster-talent-counts'])assert.ok(editor.includes(id),id+' remains in the shared full-team editor');
+test('roster renderer scripts compile as browser scripts', () => {
+  // Draft commits, scheme controls and bulk-edit behavior are exercised by smoke-roster-bulk-ui.cjs.
+  for (const file of ['roster-generator.js', 'roster-schemes.js', 'roster-batch.js', 'roster-team-settings.js']) {
+    const source = fs.readFileSync(new URL('../src/renderer/' + file, import.meta.url), 'utf8');
+    assert.doesNotThrow(() => new vm.Script(source, { filename: file }));
+  }
 });

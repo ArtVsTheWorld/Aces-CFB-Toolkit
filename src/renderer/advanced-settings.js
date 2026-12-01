@@ -98,7 +98,7 @@ function openCustomMatchupEditor() {
       const savedSettings = await window.cfbToolkit.saveCustomMatchupModel(draft);
       state.bootstrap.settings = savedSettings;
       const control = document.getElementById("force-custom-model-json"), value = JSON.stringify(savedSettings.customMatchupModel);
-      state.seasonLines = null; state.seasonLinesSave = null; state.seasonLinesError = null;
+      resetSeasonLinesState();
       dialog.closeEditor();
       if (value !== control.value) { control.value = value; control.dispatchEvent(new Event("change", { bubbles: true })); captureToolSettings(); }
       toast("Custom model saved on this computer");

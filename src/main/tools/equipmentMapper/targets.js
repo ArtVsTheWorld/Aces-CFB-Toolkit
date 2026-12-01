@@ -10,8 +10,22 @@ import {equipmentModContext} from '../equipment/catalog.js';
 // One detached source snapshot per worker. Native record/franchise objects are
 // never retained. Query matches cache only row numbers, not parsed appearance.
 let session;
+export function currentMapperPreparation(key) {
+  return session?.preparedKey === key ? structuredClone(session.prepared) : null;
+}
+export function rememberMapperPreparation(id, key, prepared) {
+  if (session?.id === id && Buffer.byteLength(JSON.stringify(prepared)) <= 16 * 1024 * 1024) {
+    session.prepared = structuredClone(prepared);
+    session.preparedKey = key;
+  }
+  return prepared;
+}
+export function clearMapperSession() { session = null; }
 export function mapperTargetSession(savePath,fingerprint,players,library){
-  session={id:randomUUID(),savePath:path.resolve(savePath),fingerprint,players,library,matches:new Map()};
+  const items=new Map(MapperEditor.withCategories(library.items).map(item=>[item.id,item]));
+  const byName=[...players].sort((a,b)=>a.player.localeCompare(b.player)||a.team.localeCompare(b.team)||a.row-b.row);
+  const searchText=new Map(players.map(player=>[player.row,`${player.player} ${player.team} ${player.position} ${displayPosition(player.position)}`.toLowerCase()]));
+  session={id:randomUUID(),savePath:path.resolve(savePath),fingerprint,players,library,items,byName,searchText,matches:new Map()};
   return session.id;
 }
 export function queryMapperTargets({savePath,sessionId,fingerprint,rule,query='',page=0,selectedRows=[],selectedOnly=false,checkOnly=false,countsOnly=false}){
@@ -21,13 +35,13 @@ export function queryMapperTargets({savePath,sessionId,fingerprint,rule,query=''
   if(checkOnly===true)return {current:currentSource};
   if(!currentSource)throw Error('The equipment list changed. Reload Equipment Mapper before choosing players.');
   if(typeof query!=='string'||query.length>300||!Number.isInteger(page)||page<0||!Array.isArray(selectedRows)||selectedRows.length>30000||selectedRows.some(row=>!Number.isSafeInteger(row)||row<0)||typeof selectedOnly!=='boolean')throw Error('Invalid player search.');
-  const normalized=normalizeMapperRules([{...rule,scope:'all',playerRows:[],playerIdentities:[]}])[0],items=new Map(MapperEditor.withCategories(source.library.items).map(item=>[item.id,item]));
+  const normalized=normalizeMapperRules([{...rule,scope:'all',playerRows:[],playerIdentities:[]}])[0],items=source.items;
   const parts=expandMapperRules([normalized],items);
   try {validateMapperSelections(normalized,parts,items);} catch(error) {
     if(/unavailable.*catalog/.test(error.message))throw Error('Select available catalog items before choosing players. '+error.message);
     throw error;
   }
-  const key=JSON.stringify([parts.map(part=>[part.action,part.sourceId,part.replacementId,part.matchMode]),MapperEditor.conditions(normalized)]);
+  const key=JSON.stringify([parts.map(part=>[part.action,part.sourceId,part.replacementId,part.matchMode]),MapperEditor.conditions(normalized),normalized.wearingOperator??'all']);
   if(!source.matches.has(key)){
     const rows=new Set();let unreadable=0;
     const modContext=equipmentModContext(source.library.mods),colorsMatch=(asset,other)=>sameColorFamily(asset,other,modContext);
@@ -44,7 +58,8 @@ export function queryMapperTargets({savePath,sessionId,fingerprint,rule,query=''
   const eligibleRows=new Set(eligible.map(player=>player.row)),selectedMatching=selectedRows.filter(row=>eligibleRows.has(row)).length;
   const counts={fingerprint,matchingPlayers:eligible.length,selectedMatching,selectedOutsideFilters:selected.size-selectedMatching,unreadable:equipment.unreadable};
   if(countsOnly===true)return counts;
-  const visible=(selectedOnly?source.players.filter(player=>selected.has(player.row)):eligible).filter(player=>`${player.player} ${player.team} ${player.position} ${displayPosition(player.position)}`.toLowerCase().includes(wanted)).sort((a,b)=>a.player.localeCompare(b.player)||a.team.localeCompare(b.team)||a.row-b.row);
+  const allowedRows=selectedOnly?selected:eligibleRows;
+  const visible=source.byName.filter(player=>allowedRows.has(player.row)&&source.searchText.get(player.row).includes(wanted));
   const pages=Math.max(1,Math.ceil(visible.length/100)),current=Math.min(page,pages-1);
   return {...counts,totalMatches:visible.length,page:current,pages,rows:visible.slice(current*100,current*100+100).map(({row,player,team,position,overall})=>({row,player,team,position,overall,outsideFilters:!eligibleRows.has(row)}))};
 }

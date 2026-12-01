@@ -1,21 +1,21 @@
 # Ace's CFB Toolkit
 
-A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This repository contains the maintained Electron application source, build resources, and regression tests alongside the official release downloads. Current source: **v26.7**. Source updates and installer releases are published separately.
+A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This branch contains the **v27 Focused Preview** source, build resources, and regression tests.
 
-See the [v26.7 release notes](docs/RELEASE_NOTES_V26_7.md) for equipment updates, new roster faces, and the shared Skin Tone filter. Long Snap Fixer is temporarily paused.
+See the [v27 draft release notes](docs/RELEASE_NOTES_V27_0.md) for changes since v26.7.
 
 ## Download the app
 
 Download the **Aces-CFB-Toolkit-Setup** EXE from [the latest release](https://github.com/ArtVsTheWorld/Aces-CFB-Toolkit/releases/latest). The installer edition checks for updates when it opens and asks before downloading or restarting. The `.blockmap` and `latest.yml` release attachments are updater files; normal users only need the Setup EXE.
 
-The installer is currently unsigned, so Windows may show an unknown-publisher warning. Keep backups and review proposed changes before applying a tool. Optional Unlocked and Raw Accessories settings require the corresponding external mods, which are **not included** here.
+The installer is currently unsigned, so Windows may show an unknown-publisher warning. Keep backups and review proposed changes before applying a tool. Optional equipment settings require the corresponding external mods.
 
 ## Build or reuse the source
 
 Prerequisites: Windows, Git, and Node.js 24 with npm. The published source was checked with Node.js **24.18.0**. Electron and build dependencies are installed from the lockfile.
 
 ```sh
-git clone https://github.com/ArtVsTheWorld/Aces-CFB-Toolkit.git
+git clone --branch focused-usability https://github.com/ArtVsTheWorld/Aces-CFB-Toolkit.git
 cd Aces-CFB-Toolkit
 npm ci
 npm start
@@ -27,14 +27,11 @@ Development mode does not check for installer updates. Your saves are selected t
 # Run tests that do not require private dynasty fixtures
 npm run test:source
 
-# Build the Windows installer without publishing
+# Build the Focused Preview Windows portable
 npm run build
-
-# Optional manual-update portable edition
-npm run build:portable
 ```
 
-Build output is written to `dist/`. App display version **26.7** uses installer/update SemVer **26.7.0**. Tools share the app release version instead of separate tool version numbers. No installer is published by the build commands above.
+Build output is written to `dist/`. The **v27.0.0 Focused Preview** uses a separate app profile and has automatic updates disabled. To return to the installed edition, close the preview and reopen the installed app.
 
 ## Project layout
 

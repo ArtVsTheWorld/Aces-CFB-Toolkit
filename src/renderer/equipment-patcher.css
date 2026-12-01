@@ -1,18 +1,31 @@
-.patcher-flow .patcher-option-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--ui-space-4);align-items:start}
 .patcher-flow .helmet-settings-summary{width:100%;margin:0;padding:0;border:0;background:transparent}
 .patcher-flow .helmet-editor-launch{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0;padding:0;border:0;background:transparent}
 .patcher-flow .helmet-editor-launch>div{min-width:0}
 .patcher-flow .helmet-editor-launch strong{font-size:12px;line-height:1.5}
 .patcher-flow .helmet-editor-launch p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
 .patcher-flow #helmet-zero-summary{display:none}
-@media(max-width:1100px){.patcher-flow .patcher-option-groups{grid-template-columns:1fr}.patcher-flow .ui-option-row{min-height:46px}.patcher-flow .ui-option-group{padding-top:14px;padding-bottom:8px}}
 @media(max-width:760px){.patcher-flow .helmet-editor-launch{flex-wrap:wrap}.patcher-flow .helmet-editor-launch>div{flex-basis:100%}}
 
-.patcher-flow [data-patcher-mods]{padding:0 var(--ui-space-4)}
-.experimental-ui .patcher-flow [data-patcher-mods]>.ui-option-row{align-items:center}
-.experimental-ui .patcher-flow [data-patcher-mods]>.ui-option-row:first-child{border-top:0}
-.patcher-flow [data-patcher-mods]>.ui-option-row>input{margin:0}
-.patcher-flow [data-patcher-mods]>.ace-mod-requires-unlocked>input{align-self:start}
+.experimental-ui .tool-ui [data-patcher-settings] .ui-option-row {
+  grid-template-columns: 17px minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding-block: var(--ui-space-2);
+  cursor: default;
+}
+.patcher-selected-mark {
+  display: grid;
+  place-items: center;
+  min-height: 17px;
+  border-radius: 3px;
+  background: var(--action);
+  color: var(--action-ink);
+  font-size: 12px;
+}
+.patcher-flow [data-patcher-settings] .ui-option-copy { grid-column: 2; }
+.patcher-flow [data-patcher-settings] .ui-option-row > .button { grid-column: 3; margin: 0; }
+.patcher-flow [data-patcher-settings] .ui-option-row > .model-help-button { grid-column: 4; justify-self: end; margin: 0; }
 
 [data-option-picker$="equipment-remove-items"] .team-picker-toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,220px) auto auto; align-items:end; }
 [data-option-picker$="equipment-remove-items"] .team-picker-toolbar > label { margin:0; min-width:0; }

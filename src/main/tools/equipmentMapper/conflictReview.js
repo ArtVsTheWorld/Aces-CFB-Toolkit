@@ -5,7 +5,8 @@ import {equipmentItem,equipmentSemantics,equipmentModContext} from '../equipment
 import {RELAXED_TEE_REPLACEMENTS,relaxedTeeJerseyConflict,relaxedTeeNeckwearConflict,sleeveUndershirtConflict,armAccessoryRestrictions,equippedMask,isHangingMouthpiece} from '../equipment/core/compatibility.js';
 import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,CUTOFF_KNEE_BRACE_CONFLICT,KNEE_BRACE_SLOTS,removeCutoffKneeBraces,compatibleSleevelessShirt,stockSleevelessConflict} from '../equipment/core/uniformCompatibility.js';
 import {introducedMapperConflicts} from './compatibilityFacts.js';
-import {facemaskFitsHelmet,helmetModel} from '../equipment/core/helmets.js';
+import {QA_NECKLACE_CONFLICT} from '../equipment/core/generatedCompatibility.js';
+import {AXIOM_VISOR_REASON,facemaskFitsHelmet,helmetModel,OAKLEY_CLEAR_VISOR} from '../equipment/core/helmets.js';
 
 const clone=structuredClone,empty=asset=>!asset||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot,resolution)=>elements.find(e=>resolveMapperSlot(e,resolution)===slot);
@@ -62,7 +63,9 @@ function safeNeighbors(elements,locked,library,reason,options){
   if(/Overlapping neckwear|Existing neckwear occupies/i.test(reason)){
     for(const slot of ['NeckWear','Neckpad','FaceWear','HeadBand','HelmetAccessory'])if(equipmentItem(get(slot),options))clear(slot);
   }
-  if(/helmet|facemask|hanging mouthpiece|guardian cap/i.test(reason)){
+  if(reason===QA_NECKLACE_CONFLICT){clear('NeckWear');clear('Neckpad');}
+  if(reason===AXIOM_VISOR_REASON)put('Visor',OAKLEY_CLEAR_VISOR);
+  else if(/helmet|facemask|hanging mouthpiece|guardian cap/i.test(reason)){
     if(/hanging mouthpiece/i.test(reason))clear('MouthWear');
     if(/helmet accessory|guardian cap/i.test(reason)){clear('GuardianCap');clear('HelmetAccessory');}
     const mask=library.items.find(i=>i.slot==='FaceMask'&&facemaskFitsHelmet(i.asset,get('HeadWear')));if(mask)put('FaceMask',mask.asset);

@@ -9,15 +9,23 @@ function createConfigurationDialog({ title, titleHelp = "", description = "", ey
   dialog.className = `configuration-dialog ${className}${(toolLayout??Boolean(document.querySelector('[data-equipment-flow],[data-other-tool-flow],[data-ui-tool-review]'))) ? ' tool-ui-dialog' : ''}`;
   dialog.setAttribute("aria-labelledby", `${token}-title`);
   dialog.setAttribute("aria-describedby", `${token}-description`);
-  dialog.innerHTML = `<header class="configuration-header"><div><div class="eyebrow">${escapeHtml(eyebrow)}</div><h2 id="${token}-title">${escapeHtml(title)}</h2></div><button type="button" class="button secondary" data-config-cancel aria-label="Close ${escapeHtml(title)}">Close</button></header><p id="${token}-description" class="configuration-description">${escapeHtml(description)}</p><div class="configuration-body"></div><footer class="configuration-footer"><div><span data-config-dirty>${immediate ? "Changes are saved immediately on this computer." : "Settings stay unchanged until you save. Cancel discards this draft."}</span><p class="configuration-error" role="alert" data-config-error hidden></p></div><div class="configuration-footer-actions">${immediate ? "" : '<button type="button" class="button secondary" data-config-reset>Reset Defaults</button><button type="button" class="button secondary" data-config-cancel>Cancel</button>'}<button type="button" class="button" data-config-save>${escapeHtml(saveLabel)}</button></div></footer>`;
+  dialog.innerHTML = `<header class="configuration-header"><div><div class="eyebrow">${escapeHtml(eyebrow)}</div><h2 id="${token}-title">${escapeHtml(title)}</h2></div><button type="button" class="button secondary" data-config-cancel aria-label="Close ${escapeHtml(title)}">Close</button></header><p id="${token}-description" class="configuration-description">${escapeHtml(description)}</p><div class="configuration-body"></div><footer class="configuration-footer"><div><span data-config-dirty>${immediate ? "Changes are saved immediately on this computer." : "Save keeps these settings. Cancel discards the draft."}</span><p class="configuration-error" role="alert" data-config-error hidden></p></div><div class="configuration-footer-actions">${immediate ? "" : '<button type="button" class="button secondary" data-config-reset>Reset Defaults</button><button type="button" class="button secondary" data-config-cancel>Cancel</button>'}<button type="button" class="button" data-config-save>${escapeHtml(saveLabel)}</button></div></footer>`;
   document.body.append(dialog);
   if (titleHelp) { dialog.querySelector('h2').insertAdjacentHTML('beforeend', ' ' + modelHelpButton(title, titleHelp)); bindModelHelp(dialog); }
   dialog.closeEditor = () => { dialog.close(); dialog.remove(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   dialog.querySelectorAll("[data-config-cancel]").forEach(button => button.addEventListener("click", () => dialog.closeEditor()));
   dialog.addEventListener("cancel", event => { event.preventDefault(); dialog.closeEditor(); });
+  ToolkitWorkspace.bindEditor(dialog);
   return dialog;
 }
 function closeConfigurationDialogs() { document.querySelectorAll("dialog.configuration-dialog").forEach(dialog => dialog.closeEditor()); }
+function originalEaProtectionMarkup(id, description = 'Keep players matched to the built-in EA roster reference.') {
+  return `<label class="toggle-card original-ea-protection">
+    <input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}-label" aria-describedby="${id}-description" checked>
+    <span><strong id="${id}-label">Protect Original EA Roster Players</strong><small id="${id}-description">${escapeHtml(description)}</small></span>
+    <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
+  </label>`;
+}
 function configurationValue(control) { return control.multiple ? [...control.selectedOptions].map(option => option.value) : ["checkbox", "radio"].includes(control.type) ? control.checked : control.value; }
 function setConfigurationValue(control, value) {
   if (control.multiple) { const chosen = new Set(value); [...control.options].forEach(option => option.selected = chosen.has(option.value)); }
@@ -34,8 +42,28 @@ function configurationSelectionSummary(control, empty = multiSelectEmptyMeaning(
 }
 function configurationRead(root, id) { return root.querySelector(`[data-config-original="${id}"]`) ?? root.querySelector(`#${id}`); }
 function configurationLabel(root, id) { const control = configurationRead(root, id); return control?.selectedOptions?.[0]?.textContent.trim() ?? ""; }
+function equipmentPlayerFilterSummary(root) {
+  const parts = [];
+  for (const [id, label] of [['positions', 'Positions'], ['classes', 'Class Years'], ['bodies', 'Body Types']]) {
+    const control = configurationRead(root, 'equipment-' + id);
+    if (control?.selectedOptions.length && control.selectedOptions.length < control.options.length) {
+      parts.push(label + ': ' + configurationSelectionSummary(control));
+    }
+  }
+  const skinTone = skinToneScopeSummary(root, 'equipment');
+  if (skinTone) parts.push(skinTone);
+  const redshirt = configurationRead(root, 'equipment-redshirt-group');
+  if (redshirt?.value !== 'all' && redshirt?.value) parts.push(configurationLabel(root, redshirt.id || 'equipment-redshirt-group'));
+  const min = configurationRead(root, 'equipment-min').value;
+  const max = configurationRead(root, 'equipment-max').value;
+  if (min && max) parts.push(`OVR ${min}–${max}`);
+  else if (min) parts.push(`OVR ${min}+`);
+  else if (max) parts.push(`OVR ${max} or Lower`);
+  return parts.join(' · ') || 'All Eligible Players';
+}
+
 function configurationNumber(root, id) { const control = configurationRead(root, id); return control?.value.trim() === "" ? NaN : Number(control?.value); }
-const redshirtFilterIds = ['equipment-redshirt-group','commentary-redshirt','boost-redshirt','nil-redshirts'];
+const redshirtFilterIds = ['equipment-redshirt-group','commentary-redshirt','boost-redshirt','nil-redshirts','dna-redshirt'];
 function redshirtScopeValue(value) {
   if (!Array.isArray(value)) return ['all','true','redshirt'].includes(value) ? value : 'all';
   if (!value.length || value.includes('Previous') && value.some(status => status !== 'Previous')) return 'all';
@@ -110,12 +138,12 @@ function addPlayerFilterPages(dialog, root) {
   const page = (title, ids) => ({ title, nodes: [...new Set(ids.map(field).filter(Boolean))] });
   let pages;
   if (read('equipment-positions')) {
-    pages = [page('Positions', ['equipment-positions']), page('Class & Redshirt', ['equipment-classes','equipment-redshirt-group']), page('Appearance & Overall', ['equipment-bodies','equipment-skin-tone-groups','equipment-min']), page('Player Protection', ['equipment-protect-ea','equipment-protect-previous','equipment-randomize-donors'])];
+    pages = [page('Positions', ['equipment-positions']), page('Class & Redshirt', ['equipment-classes','equipment-redshirt-group']), page('Appearance & Overall', ['equipment-bodies','equipment-skin-tone-groups','equipment-min']), page('Run Protections', ['equipment-protect-previous','equipment-randomize-donors'])];
     root.querySelector('.ops-subheading')?.remove();
   } else if(read('db-protected-values')) {
     pages=[page('Dealbreakers',['db-protected-values']),page('Players',['db-protected-players'])];
   } else {
-    const prefix = ['commentary','boost','nil'].find(prefix => read(prefix + '-classes'));
+    const prefix = ['commentary','boost','nil','dna'].find(prefix => read(prefix + '-classes'));
     if (!prefix) return;
     pages = [page('Player Scope', ['player-scope']),page('Teams', [prefix + '-teams']), page('Positions', [prefix + '-positions']), page('Class & Redshirt', [prefix + '-classes',prefix + (prefix === 'nil' ? '-redshirts' : '-redshirt'),'freshmen-only']), page('Skin Tone', [prefix + '-skin-tone-groups']), page('Individual Players', [prefix + '-players'])];
   }
@@ -139,8 +167,18 @@ function addDonorSettingsPages(dialog,root){
   const host=root.querySelector('.donor-settings-content');if(!host)return;
   const mixing=read('equipment-cross-percent').closest('.probability-grid'),mixNote=read('equipment-mixing-help'),cross=root.querySelector('[data-cross-receiver]').closest('section');
   const source=read('equipment-donor').closest('section'),label=mode.previousElementSibling,top=read('equipment-top-donors'),players=read('equipment-selected-donors');
-  addConfigurationPages(dialog,host,[{title:'Donor Source & Players',nodes:[source,label,mode,top,players]},{title:'Mixing & Donor Sources',nodes:[mixing,mixNote,cross]}]);
-  dialog.querySelector('.configuration-description').textContent='Choose your donor source and players, then adjust mixing if needed. Donor files are read-only.';
+  const donorPool = document.createElement('div');
+  donorPool.className = 'donor-pool-choices configuration-stack';
+  const poolField = document.createElement('div');
+  poolField.className = 'configuration-field';
+  poolField.append(label, mode);
+  donorPool.append(poolField, top, players);
+  if (read('equipment-donor').value.trim()) source.querySelector('[data-donor-file-choice="another"]').checked = true;
+  mixing.classList.add('donor-mixing-settings');
+  addConfigurationPages(dialog,host,[{title:'Donor Source & Players',nodes:[source,donorPool]},{title:'Mixing & Position Sources',nodes:[mixing,mixNote,cross]}]);
+  dialog.classList.add('compact-donor-editor');
+  dialog.querySelector('.configuration-description').hidden = true;
+  top.querySelectorAll('p').forEach(note => {note.hidden = true;});
 }
 function commitConfigurationDraft(controls, draft, original, close) {
   const donor = configurationRead(draft, 'equipment-donor-players');
@@ -151,6 +189,7 @@ function commitConfigurationDraft(controls, draft, original, close) {
       replaceDonorPicker(content, catalog, [...donor.selectedOptions].map(option => option.value));
       controls = controls.map(control => document.getElementById(control.id) ?? control);
       document.getElementById('equipment-donor-fingerprint').dataset.sourcePath = source.dataset.sourcePath ?? '';
+      document.getElementById('equipment-donor-status').textContent = donorSourceStatus(catalog);
     }
   }
   const changed = controls.filter(control => JSON.stringify(configurationValue(configurationRead(draft, control.id))) !== JSON.stringify(original[control.id]));
@@ -208,23 +247,68 @@ function openConfigurationEditor(source, defaults, specification, refresh) {
   paginateNoDripEditor(dialog,draft);
   const update = () => {
     syncConfigurationDraft(draft);
+    specification.syncDraft?.(draft);
+    const donorFile = configurationRead(draft, 'equipment-donor');
+    if (donorFile) {
+      const anotherFile = draft.querySelector('[data-donor-file-choice="another"]').checked;
+      const fingerprint = configurationRead(draft, 'equipment-donor-fingerprint');
+      const loaded = fingerprint.value && donorFile.value.trim() === fingerprint.dataset.sourcePath && draft.dataset.donorLoading !== 'true';
+      draft.querySelector('[data-donor-file-controls]').hidden = !anotherFile;
+      draft.querySelector('.donor-pool-choices').hidden = anotherFile && !loaded;
+      configurationRead(draft, 'equipment-load-donor').disabled = !anotherFile || !donorFile.value.trim();
+    }
     const error = validateConfigurationDraft(draft, specification), node = dialog.querySelector("[data-config-error]");
     node.textContent = error; node.hidden = !error; dialog.querySelector("[data-config-save]").disabled = Boolean(error);
     const dirty = Object.entries(original).some(([id, value]) => JSON.stringify(configurationValue(configurationRead(draft, id))) !== JSON.stringify(value));
-    dialog.querySelector("[data-config-dirty]").textContent = dirty ? "Unsaved settings · Save to keep them, or Cancel to discard." : "Settings stay unchanged until you save. Cancel discards this draft.";
+    dialog.querySelector("[data-config-dirty]").textContent = dirty ? "Unsaved settings · Save to keep them, or Cancel to discard." : "Save keeps these settings. Cancel discards the draft.";
   };
   const updateFromControl = event => { if (!event.target.matches('[data-option-search]')) update(); };
   draft.addEventListener("input", updateFromControl); draft.addEventListener("change", updateFromControl);
   draft.querySelectorAll("[data-balance-tape],[data-balance-accessory-team]").forEach(button => button.addEventListener("click", () => { balanceTeamTapeWeights(button.closest("[data-tape-team-row],[data-accessory-team-row]")); update(); }));
   const loadDonor = async value => {
-    dialog.querySelector('[data-config-save]').disabled = true;
-    try { await loadDonorSelection(draft, value); }
-    catch (error) { configurationRead(draft, 'equipment-donor-fingerprint').value = ''; configurationRead(draft, 'equipment-donor-status').textContent = readableError(error).message; }
-    finally { if (dialog.isConnected) update(); }
+    const fingerprint = configurationRead(draft, 'equipment-donor-fingerprint');
+    const load = loadDonorSelection(draft, value, { keepSelection: value === (fingerprint.dataset.sourcePath ?? '') });
+    const request = draft.dataset.donorRequest;
+    update();
+    try { await load; }
+    catch (error) {
+      if (dialog.isConnected && draft.dataset.donorRequest === request) {
+        fingerprint.value = '';
+        configurationRead(draft, 'equipment-donor-status').textContent = readableError(error).message;
+      }
+    } finally {
+      if (dialog.isConnected && draft.dataset.donorRequest === request) update();
+    }
   };
-  configurationRead(draft, 'browse-donor')?.addEventListener('click', async () => { const value = await window.cfbToolkit.chooseSave("equipment-donor"); if (value && dialog.isConnected) await loadDonor(value); });
-  configurationRead(draft, 'equipment-load-donor')?.addEventListener('click', () => loadDonor(configurationRead(draft, 'equipment-donor').value.trim()));
-  configurationRead(draft, 'equipment-active-donor')?.addEventListener('click', () => loadDonor(''));
+  const anotherDonorFile = draft.querySelector('[data-donor-file-choice="another"]');
+  if (anotherDonorFile) {
+    const donorFile = configurationRead(draft, 'equipment-donor');
+    const status = configurationRead(draft, 'equipment-donor-status');
+    const updateFileStatus = () => {
+      const value = donorFile.value.trim();
+      const fingerprint = configurationRead(draft, 'equipment-donor-fingerprint');
+      if (!value) status.textContent = 'Choose a read-only donor file.';
+      else if (fingerprint.value && value === fingerprint.dataset.sourcePath) {
+        const source = equipmentDonorCatalogs.get(value);
+        if (source) status.textContent = donorSourceStatus(source);
+      } else status.textContent = 'Load the file to verify which players can supply outfits.';
+    };
+    anotherDonorFile.addEventListener('change', updateFileStatus);
+    donorFile.addEventListener('input', updateFileStatus);
+    draft.querySelector('[data-donor-file-choice="active"]').addEventListener('change', () => {
+      donorFile.value = '';
+      void loadDonor('');
+    });
+    configurationRead(draft, 'browse-donor').addEventListener('click', async () => {
+      if (!anotherDonorFile.checked) return;
+      const value = await window.cfbToolkit.chooseSave("equipment-donor");
+      if (value && dialog.isConnected && anotherDonorFile.checked) {
+        donorFile.value = value;
+        await loadDonor(value);
+      }
+    });
+    configurationRead(draft, 'equipment-load-donor').addEventListener('click', () => loadDonor(donorFile.value.trim()));
+  }
   const cleatSearch=configurationRead(draft,'cleat-team-search');
   cleatSearch?.addEventListener('input',()=>filterTeamCleatRows(draft,cleatSearch.value));
   const tapeSearch = configurationRead(draft, "tape-team-search");
@@ -242,6 +326,8 @@ function openConfigurationEditor(source, defaults, specification, refresh) {
       const catalog = { donorPlayers: active.donorPlayers, donorFingerprint: '', donorKind: 'active' };
       equipmentDonorCatalogs.set(state.activeSave.path, catalog); replaceDonorPicker(draft, catalog);
       configurationRead(draft, 'equipment-donor-fingerprint').dataset.sourcePath = '';
+      configurationRead(draft, 'equipment-donor-status').textContent = donorSourceStatus(catalog);
+      draft.querySelector('[data-donor-file-choice="active"]').checked = true;
     }
     draft.querySelectorAll("[data-option-picker]").forEach(picker => { sortDonorPicker(picker); filterCheckboxPicker(picker); syncCheckboxPicker(picker); });
     draft.querySelectorAll("[data-team-picker]").forEach(picker => syncTeamPicker(picker.dataset.teamPicker, draft));
@@ -302,7 +388,6 @@ function validateConfigurationDraft(root, specification) {
   }
   if (control("equipment-min") && control("equipment-min").value !== "" && control("equipment-max").value !== "" && Number(control("equipment-min").value) > Number(control("equipment-max").value)) return "Minimum Overall cannot be greater than Maximum Overall.";
   if (control("equipment-cross-percent") && configurationNumber(root, "equipment-cross-percent") + configurationNumber(root, "equipment-multiple-percent") > 100) return "Cross-position and multiple-donor chances must total no more than 100%.";
-  if (control("equipment-donor-mode")?.value === "selected" && !control("equipment-donor-players").selectedOptions.length) return "Choose at least one donor player.";
   if (control("unlocked-color-theme")?.value === "weighted" && [...root.querySelectorAll("[data-accessory-color]")].reduce((sum, input) => sum + Number(input.value), 0) !== 100) return "Accessory percentages must total 100%.";
   if (control("unlocked-color-theme")?.value === "team") {
     const invalid = [...root.querySelectorAll("[data-accessory-team-row]")].find(row => [...row.querySelectorAll("[data-accessory-team-color]")].some(input => !Number.isInteger(Number(input.value)) || input.value === "" || !input.checkValidity()) || [...row.querySelectorAll("[data-accessory-team-color]")].reduce((sum, input) => sum + Number(input.value), 0) !== 100);
@@ -326,12 +411,12 @@ function bindConfigurationWindows() {
   if (get("#equipment-wizard")) {
     installEquipmentFrequencySettings();
     for (const [field, toggle] of [["bears-pads-style-field", "fix-bears-pads"]]) get("#" + toggle)?.closest(".toggle-card")?.after(get("#" + field));
-    feature(".player-filter-group", { title: "Player Filters", description: "These filters work together. Empty selections allow every option; original EA player protection is configured here too.", summary: root => [["equipment-positions", "positions"], ["equipment-classes", "class years"], ["equipment-bodies", "body types"]].filter(([id]) => configurationRead(root, id)).map(([id, label]) => `${label}: ${configurationSelectionSummary(configurationRead(root, id))}`).join(" · ") + (skinToneScopeSummary(root,'equipment') ? ` · ${skinToneScopeSummary(root,'equipment')}` : '') + ` · ${configurationLabel(root, "equipment-redshirt-group")} · ${configurationRead(root, "equipment-protect-ea").checked ? "EA Players Protected" : "EA Players Included"} · OVR ${configurationRead(root, "equipment-min").value || "Any"}–${configurationRead(root, "equipment-max").value || "Any"}` });
+    feature(".player-filter-group", { title: "Player Filters", description: "These filters work together. Empty selections allow every option.", summary: equipmentPlayerFilterSummary });
     const donor = get('[data-equipment-panel="1"]:has(#equipment-donor-mode)');
     if (donor && !donor.querySelector(".configuration-entry")) {
       const group = document.createElement("div"); group.className = "donor-settings-content";
       [...donor.children].filter(node => !node.matches("header")).forEach(node => group.append(node)); donor.append(group);
-      condenseConfiguration(group, { title: "Donor Settings", description: "Donors are the players whose outfits you copy. Choose them from this save or another file. Then decide whether to copy one outfit, mix several donors, or borrow from other positions. Donor files are never changed.", summary: root => `${configurationLabel(root, "equipment-donor-mode")} · ${configurationRead(root, "equipment-donor-mode").value === "selected" ? configurationRead(root, "equipment-donor-players").selectedOptions.length + " players" : configurationRead(root, "equipment-top").value + " per position"} · Cross-position ${configurationRead(root, "equipment-cross-percent").value}% · Multiple donors ${configurationRead(root, "equipment-multiple-percent").value}%` });
+      condenseConfiguration(group, { title: "Donor Settings", className: "donor-settings-dialog", description: "Choose whose outfits to copy and how to mix them.", summary: root => `${configurationRead(root, "equipment-donor").value.trim() ? "Donor file · read-only" : "Active save"} · ${configurationLabel(root, "equipment-donor-mode")} · ${configurationRead(root, "equipment-donor-mode").value === "selected" ? configurationRead(root, "equipment-donor-players").selectedOptions.length + " players" : configurationRead(root, "equipment-top").value + " per position"} · Cross-position ${configurationRead(root, "equipment-cross-percent").value}% · Multiple donors ${configurationRead(root, "equipment-multiple-percent").value}%` });
     }
     feature('#remove-equipment-field', {title:'Items to Remove',description:'Search the catalog and choose items to remove. Your player and team filters apply. Removal runs after your other selected changes.',dependencies:['fix-remove-equipment'],enabled:()=>get('#fix-remove-equipment')?.checked,summary:root=>configurationSelectionSummary(configurationRead(root,'equipment-remove-items'),'None selected')});
     feature("#equipment-no-drip-chances", { title: "No Drip Chances", description: "One chance per player to remove selected accessories. Set each position independently.", dependencies: ["equipment-no-drip"], enabled: () => get("#equipment-no-drip").checked, summary: root => noDripPositionSummary(root) });

@@ -1,9 +1,9 @@
-function modPoolName(origin) { return { vanilla: "CFB 27 Equipment", unlocked: "CFB27 Unlocked", raw: "RAW Accessories", eljax: "ELJAX's Equipment Truck", ace: "Ace’s Equipment Additions", specter:"Specter’s Helmets & Visors" }[origin] ?? origin; }
+function modPoolName(origin) { return { vanilla: "Base Game Equipment", unlocked: "CFB27 Unlocked", raw: "RAW Accessories", eljax: "GameDay Gear", ace: "Ace’s Equipment Additions", specter:"Specter’s Helmets & Visors" }[origin] ?? origin; }
 function modPoolOptions() {
   return readJsonControl("equipment-mod-pools", {});
 }
 function modPoolControlsMarkup() {
-  return '<input type="hidden" id="equipment-mod-pools" value="{}">' + ["vanilla", "unlocked", "raw", "eljax", "ace", "specter"].map(origin => `<section class="configuration-entry" data-mod-pool-entry="${origin}"><div><strong>${escapeHtml(modPoolName(origin))} Pool Settings</strong><p data-mod-pool-summary></p></div><button type="button" class="button secondary" data-mod-pool-open="${origin}">Configure Pool</button></section>`).join("");
+  return '<input type="hidden" id="equipment-mod-pools" value="{}">' + ["vanilla", "unlocked", "ace", "specter"].map(origin => `<section class="configuration-entry" data-mod-pool-entry="${origin}"><div><strong>${escapeHtml(modPoolName(origin))} Pool Settings</strong><p data-mod-pool-summary></p></div><button type="button" class="button secondary" data-mod-pool-open="${origin}">Configure Pool</button></section>`).join("");
 }
 function modPoolSummary(origin, prepared) {
   const categories = prepared.modPoolCategories?.[origin] ?? [], custom = modPoolOptions()[origin];
@@ -41,7 +41,7 @@ function openModPoolEditor(origin, prepared) {
     const category = categories.find(category => category.id === active), choices = draft[active], query = search.value.trim().toLowerCase(), selected = new Set(choices.items);
     const items = category.items.filter(item => `${item.label} ${item.value}`.toLowerCase().includes(query));
     body.querySelector("[data-pool-count]").textContent = `${selected.size} of ${category.items.length} selected · ${items.length} shown. Clear prevents new additions in this category.`;
-    body.querySelector("[data-pool-items]").innerHTML = items.length ? items.map(item => `<label class="mod-pool-item ${selected.has(item.value) ? "selected" : ""}"><input type="checkbox" data-pool-item="${escapeHtml(item.value)}" ${selected.has(item.value) ? "checked" : ""}><span>${escapeHtml(item.label)}${choices.rollGroups?` · ${choices.rollGroups.find(g=>g.items.includes(item.value))?.chance??choices.chance}%`:''}${origin==='vanilla'&&item.replacedByUnlocked&&document.getElementById('equipment-unlocked').checked?' · Use the Unlocked pool for this style':''}${origin==='vanilla'&&item.disabledWithUnlocked&&document.getElementById('equipment-unlocked').checked?' · Unavailable with Unlocked':''}${origin==='vanilla'&&item.replacedByRaw&&document.getElementById('equipment-raw-accessories').checked?' · RAW replaces this style':''}</span></label>`).join("") : '<p class="muted">No matching items.</p>';
+    body.querySelector("[data-pool-items]").innerHTML = items.length ? items.map(item => `<label class="mod-pool-item ${selected.has(item.value) ? "selected" : ""}"><input type="checkbox" data-pool-item="${escapeHtml(item.value)}" ${selected.has(item.value) ? "checked" : ""}><span>${escapeHtml(item.label)}${choices.rollGroups?` · ${choices.rollGroups.find(g=>g.items.includes(item.value))?.chance??choices.chance}%`:''}${origin==='vanilla'&&item.replacedByUnlocked&&installedEquipmentSources().unlocked?' · Use the Unlocked pool for this style':''}${origin==='vanilla'&&item.disabledWithUnlocked&&installedEquipmentSources().unlocked?' · Unavailable with Unlocked':''}${origin==='vanilla'&&item.replacedByRaw&&installedEquipmentSources().raw?' · RAW replaces this style':''}</span></label>`).join("") : '<p class="muted">No matching items.</p>';
     body.querySelectorAll("[data-pool-item]").forEach(input => input.addEventListener("change", () => { const items = new Set(draft[active].items); if (input.checked) items.add(input.dataset.poolItem); else items.delete(input.dataset.poolItem); draft[active].items = [...items]; if(draft[active].rollGroups){for(const g of draft[active].rollGroups)g.items=g.items.filter(id=>items.has(id));if(input.checked&&!draft[active].rollGroups.some(g=>g.items.includes(input.dataset.poolItem)))draft[active].rollGroups.push({chance:draft[active].chance,items:[input.dataset.poolItem]});} input.closest("label").classList.toggle("selected", input.checked); body.querySelector("[data-pool-count]").textContent = `${items.size} of ${category.items.length} selected · ${body.querySelectorAll("[data-pool-item]").length} shown. Clear prevents new additions in this category.`; validate(); }));
   };
   const render = () => {
@@ -83,15 +83,22 @@ function bindModPoolWindows() {
   for (const entry of content.querySelectorAll("[data-mod-pool-entry]")) {
     const origin = entry.dataset.modPoolEntry, toggle = document.getElementById({ vanilla: "equipment-vanilla", unlocked: "equipment-unlocked", raw: "equipment-raw-accessories", eljax: "equipment-truck", ace: "equipment-ace", specter:"equipment-specter" }[origin]);
     toggle.closest(".toggle-card").after(entry);
-    const refresh = () => { entry.hidden = !toggle.checked; entry.querySelector("button").disabled = !toggle.checked; entry.querySelector("[data-mod-pool-summary]").textContent = !modPoolOptions()[origin] ? origin === "ace" ? "Toolkit defaults · 1% for hoodies, necklaces, watches, pants strings and Ultra Tight Sleeves · Black towels and face paint off · 30% tattoo frequency" : `Toolkit defaults · ${document.getElementById("equipment-expanded-percent").value}% for most categories${["unlocked", "raw"].includes(origin) ? " · Jamo sleeves off" : origin === "eljax" ? " · Logo handwarmer off" : ""} · Default items` : "Custom pool · " + (prepared.modPoolCategories[origin] ?? []).filter(category => (modPoolOptions()[origin][category.id]?.items.length ?? category.defaultItems.length) && (modPoolOptions()[origin][category.id]?.chance ?? category.defaultChance ?? 10)).length + " categories active"; };
+    const refresh = () => { entry.hidden = !toggle.checked; entry.querySelector("button").disabled = !toggle.checked; entry.querySelector("[data-mod-pool-summary]").textContent = !modPoolOptions()[origin] ? origin === "ace" ? "Toolkit defaults · 1% for hoodies, necklaces, watches, pants strings and Ultra Tight Sleeves · Black towels off · 30% tattoo frequency" : `Toolkit defaults · ${document.getElementById("equipment-expanded-percent").value}% for most categories${["unlocked", "raw"].includes(origin) ? " · Jamo sleeves off" : origin === "eljax" ? " · Logo handwarmer off" : ""} · Default items` : "Custom pool · " + (prepared.modPoolCategories[origin] ?? []).filter(category => (modPoolOptions()[origin][category.id]?.items.length ?? category.defaultItems.length) && (modPoolOptions()[origin][category.id]?.chance ?? category.defaultChance ?? 10)).length + " categories active"; };
     toggle.addEventListener("change", refresh); document.getElementById("equipment-mod-pools").addEventListener("change", refresh); document.getElementById("equipment-expanded-percent").addEventListener("change", refresh);
     entry.querySelector("button").addEventListener("click", () => openModPoolEditor(origin, prepared)); refresh();
   }
 }
 
 function migrateEquipmentPoolSettings(values) {
-  if(typeof EquipmentPoolMigration==='undefined'||state.page!=='freshman-equipment')return;
+  if(typeof EquipmentPoolMigration==='undefined')return;
   const prepared=state.prepared.get(`${state.page}|${state.activeSave?.path}`);
+  if(state.page==='equipment-quickstart'){
+    const aliases=prepared?.quickstartPoolCategories?.ace?.find(category=>category.id==='neckwear')?.legacyItemIds;
+    const id='quickstart-pool-ace-neckwear-items';
+    if(aliases&&Array.isArray(values[id]))values[id]=EquipmentPoolMigration.remapItems(values[id],aliases);
+    return;
+  }
+  if(state.page!=='freshman-equipment')return;
   if(!prepared?.modPoolCategories)return;
   const raw=values['equipment-mod-pools'];
   if(raw){

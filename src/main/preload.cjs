@@ -1,8 +1,13 @@
 const { contextBridge, ipcRenderer } = require("electron");
 const applyListeners = new Set();
+const staleSaveListeners = new Set();
 const progressListeners = new Set();
 const emitProgress = update => { for (const callback of progressListeners) { try { callback(update); } catch {} } };
 ipcRenderer.on('tools:progress', (_event, update) => emitProgress({...update, phase:'progress'}));
+ipcRenderer.on('context:worker-session-lost', (_event, savePath) => notifySaveRefresh(savePath, 'worker'));
+function notifySaveRefresh(savePath, reason = 'changed') {
+  for (const callback of staleSaveListeners) { try { callback(savePath, reason); } catch {} }
+}
 async function invokeOperation(channel, request = {}) {
   const operationId = globalThis.crypto.randomUUID();
   emitProgress({phase:'start', operationId, channel, toolId:request.toolId, savePath:request.savePath, percent:0});
@@ -12,6 +17,9 @@ async function invokeOperation(channel, request = {}) {
     return result;
   } catch (error) {
     emitProgress({phase:'error', operationId, message:error.message});
+    if (/\b(?:active )?save changed (?:after these settings were prepared|while preparing the tool|after Preview|during (?:Preview|Apply)|while (?:building Quickstart|reading equipment|Preview was))/i.test(error.message)) {
+      notifySaveRefresh(request.savePath);
+    }
     throw error;
   }
 }
@@ -48,6 +56,9 @@ contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   updateRatingsDisplay: value => ipcRenderer.invoke("settings:update-ratings-display", value),
   presetTransfer: request => ipcRenderer.invoke("settings:preset-transfer", request),
   setToolDefault: request => ipcRenderer.invoke("settings:set-tool-default", request),
+  setInstalledEquipmentSources: value => ipcRenderer.invoke("settings:installed-equipment-sources", value),
+  saveToolLastUsed: request => ipcRenderer.invoke("settings:save-tool-last-used", request),
+  resetToolLastUsed: toolId => ipcRenderer.invoke("settings:reset-tool-last-used", toolId),
   updateTheme: theme => ipcRenderer.invoke(channels.updateTheme, theme),
   updateAccent: color => ipcRenderer.invoke("settings:update-accent", color),
   updateBaseColor: color => ipcRenderer.invoke("settings:update-base-color", color),
@@ -62,10 +73,11 @@ contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   importLegacyTeamArtwork: request => ipcRenderer.invoke("settings:import-legacy-team-artwork", request),
   runTool: async request => {
     const result = await invokeOperation(channels.runTool, request);
-    if (request?.mode === 'apply' && result?.status === 'completed') for (const callback of applyListeners) { try { callback(); } catch {} }
+    if (request?.mode === 'apply' && result?.status === 'completed') for (const callback of applyListeners) { try { callback(result, request); } catch {} }
     return result;
   },
   onToolApplied: callback => { if (typeof callback !== 'function') throw new TypeError('Apply listener must be a function.'); applyListeners.add(callback); return () => applyListeners.delete(callback); },
+  onSaveNeedsRefresh: callback => { if (typeof callback !== 'function') throw new TypeError('Save refresh listener must be a function.'); staleSaveListeners.add(callback); return () => staleSaveListeners.delete(callback); },
   onToolProgress: callback => { if (typeof callback !== 'function') throw new TypeError('Progress listener must be a function.'); progressListeners.add(callback); return () => progressListeners.delete(callback); },
   prepareTool: request => invokeOperation(channels.prepareTool, request),
   prepareEquipmentDonors: request => invokeOperation(channels.prepareEquipmentDonors, request),
@@ -73,6 +85,8 @@ contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   searchPreview: request => ipcRenderer.invoke(channels.searchPreview, request),
   mapperTargets: request => ipcRenderer.invoke(channels.mapperTargets, request),
   listReports: () => invokeOperation(channels.listReports),
+  exportReport: target => ipcRenderer.invoke('reports:export', target),
+  exportDiscordReport: target => ipcRenderer.invoke('reports:export-discord', target),
   listHistory: () => ipcRenderer.invoke(channels.listHistory),
   getHistory: id => ipcRenderer.invoke(channels.getHistory, id),
   getReview: id => invokeOperation(channels.getReview, {id}),

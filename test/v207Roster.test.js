@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {UpdatePrompts} from '../src/main/services/updatePrompts.js';
 import {loadObservedCatalog} from '../src/main/tools/rosterGenerator/catalog.js';
-import {observedSurnamePool,makeSurname} from '../src/main/tools/rosterGenerator/names.js';
+import {rosterSurnamePool,makeSurname} from '../src/main/tools/rosterGenerator/names.js';
 import {toneWeights,normalizeGenerationSettings} from '../src/main/tools/rosterGenerator/settings.js';
 import {teamGenerationConfigurations} from '../src/main/tools/rosterGenerator/runner.js';
 import {buildAppearancePreview} from '../src/main/tools/rosterGenerator/core.js';
@@ -15,9 +15,9 @@ test('update consent belongs to one live window and is single-use',async()=>{
  assert.equal(broker.respond({}, {id:sender.request.id,accepted:true}),false);assert.equal(broker.respond(sender,{id:sender.request.id,accepted:'true'}),false);assert.equal(broker.respond(sender,{id:sender.request.id,accepted:true}),true);assert.equal(await promise,true);assert.equal(broker.respond(sender,{id:sender.request.id,accepted:true}),false);assert.equal(broker.pending.size,0);
  const cancel=broker.request(window,'download',{version:'20.7.0'});sender.emit('did-start-loading');assert.equal(await cancel,false);assert.equal(sender.listenerCount('destroyed'),0);assert.equal(await broker.request(null,'install',{}),false);
 });
-test('surname pools follow observed head-tone associations, including suffixes and hyphens',()=>{
- const {catalog}=loadObservedCatalog(),appearance=tone=>({skinTone:tone,fields:{}}),light=observedSurnamePool(catalog,appearance(2)),dark=observedSurnamePool(catalog,appearance(7));
- assert.ok(!light.names.includes('Abanikanda'));assert.ok(!light.names.includes('Kamalu'));assert.ok(dark.names.includes('Abanikanda'));assert.ok(dark.names.includes('Kamalu'));
+test('Standard surname pools retain names from the observations and allow suffixes and hyphens',()=>{
+ const {catalog}=loadObservedCatalog(),pool=rosterSurnamePool(catalog);
+ assert.ok(pool.names.includes('Abanikanda'));assert.ok(pool.names.includes('Kamalu'));
  let i=0;const surname=makeSurname(['Alpha','Beta'],()=>[0,.9][i++%2],{hyphen:true,suffix:'III'},{Alpha:2,Beta:2});assert.equal(surname.value,'Alpha-Beta III');
  for(const [bucket,pool]of Object.entries(catalog.names.lastByTone)){assert.ok(Object.keys(pool).length>300,bucket);assert.ok(Object.keys(pool).every(name=>catalog.names.last.includes(name)));}
 });

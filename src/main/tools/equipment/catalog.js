@@ -4,7 +4,7 @@ import equipmentCollisions from "../../../shared/equipmentCollisions.cjs";
 import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
-import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem} from './aceInventory.js';
+import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceQa} from './aceInventory.js';
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 
@@ -30,6 +30,20 @@ const offlineLabels = new Map(Object.entries(offlineInventory.displayNames).map(
 const liveFacemasks = JSON.parse(fs.readFileSync(new URL("./equipmentLiveFacemasks.json", import.meta.url), "utf8"));
 const vanillaMenu = JSON.parse(fs.readFileSync(new URL("./equipmentVanillaMenuInventory.json", import.meta.url), "utf8"));
 const vanillaMenuByName = new Map(vanillaMenu.items.map(item=>[item.itemName,item]));
+const menuLabels = JSON.parse(fs.readFileSync(new URL("./equipmentMenuLabels.json", import.meta.url), "utf8"));
+
+// Use catalog labels at display boundaries. Pool and compatibility rules keep
+// their existing item definitions and stable IDs.
+export function equipmentMenuLabel(asset, fallback, options, origin) {
+  if (options?.installedSources) options = equipmentModContext(options.installedSources);
+  if (options?.usingRawAccessoriesMod || options?.usingEquipmentTruckMod ||
+      ['raw','eljax','specter','unverified'].includes(origin)) return fallback;
+  const key = String(asset ?? '').toLowerCase();
+  if (options?.usingAceEquipmentMod || (options === undefined && origin === 'ace')) return menuLabels.ace[key] ?? fallback;
+  if (options?.usingUnlockedMod || ['ace','unlocked'].includes(origin)) return fallback;
+  return menuLabels.stock[key] ?? fallback;
+}
+
 const resolvedStockItems = new Map();
 const resolvedModItems = new Map();
 const EXPLICIT_COLOR_LOOKUP = new Map(), VERIFIED_COLOR_LABELS = new Map();
@@ -154,6 +168,8 @@ const FIXED_MOUTHPIECE_COLORS = {
 function catalogSemantics(item, overrides) {
   const semantic = {...describeEquipment(item), ...overrides};
   if(item.origin==='ace'&&item.slots.includes('NeckWear'))semantic.groups=['neckwear'];
+  if(item.itemName.startsWith(ACE_QA_NECKLACE)) Object.assign(semantic,{groups:['neck-pad-necklace'],bodyRegion:'neck'});
+  if(item.requiresAceQa&&item.category==='Elbow Wear') Object.assign(semantic,{actualType:'sweatband',bodyRegion:'elbow'});
   const displaced=rawStockOriginals.get(item.itemName);
   const fixedColors=FIXED_MOUTHPIECE_COLORS[item.itemName]??(item.origin==='unlocked'?UNLOCKED_FIXED_COLORS[item.itemName]:null);
   if(displaced)semantic.colors=describeEquipment({...item,itemName:displaced}).colors;
@@ -169,7 +185,7 @@ const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless
   origin:'unlocked', category:'Undershirt', slots:['InnerShirt'], tags:[], displayOnly:true};
 const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
 acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
-const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS].map(item => [item.itemName, item]));
+const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable; only previously missing IDs append.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName))mergedItems.set(item.itemName,item);
 for(const item of SPECTER_ITEMS){
@@ -187,12 +203,13 @@ const RAW_JAMO_ITEMS = RAW_314.jamoItems.map(item => { const semantic = {...desc
 const RAW_JAMO_BY_NAME = new Map(RAW_JAMO_ITEMS.map(item => [item.itemName, item]));
 const TATTOO_DISPLAY_NAMES = new Map(UNLOCKED_TATTOO_POOL.map(item => [item.value, item.label]));
 export const equipmentItem = (itemName, options) => {
+  if (options?.installedSources) options=equipmentModContext(options.installedSources);
   const name=String(itemName??''),item=(options?.usingRawAccessoriesMod?RAW_JAMO_BY_NAME.get(name):null)??BY_ITEM_NAME.get(name);
   return item&&options?equipmentForSelectedMods(item,options):item;
 };
 export const equipmentModContext = mods => ({
   usingUnlockedMod:mods?.unlocked===true, usingRawAccessoriesMod:mods?.raw===true,
-  usingEquipmentTruckMod:mods?.eljax===true || mods?.gameday===true,usingAceEquipmentMod:mods?.ace===true,usingSpecterMod:mods?.specter===true
+  usingEquipmentTruckMod:mods?.eljax===true || mods?.gameday===true,usingAceEquipmentMod:mods?.ace===true,usingAceQaCatalog:mods?.aceQa===true,usingSpecterMod:mods?.specter===true
 });
 export const equipmentAssetIdentity = (asset,slot) => {
   const shared=equipmentCollisions.records.find(record=>record.slot===slot&&typeof asset==='string'&&record.asset.toLowerCase()===asset.toLowerCase());
@@ -216,8 +233,11 @@ export const canGenerateItem = item => item?.semantic.poolEligible === true;
 export function equipmentDisplayName(itemName, options) {
   const value = String(itemName ?? "");
   if(RETIRED_EQUIPMENT_ITEMS.has(value))return MapperEditor.retiredItemLabel(value);
-  if(options&&BY_ITEM_NAME.has(value))return equipmentItem(value,options).displayName;
-  return TATTOO_DISPLAY_NAMES.get(value) || BY_ITEM_NAME.get(value)?.displayName || sourcedInventory.displayNames[value] || unlocked097.observedDisplayNames[value] || FACEPAINT_DISPLAY_NAMES.get(value) || offlineLabels.get(value.toLowerCase()) || value;
+  const item = equipmentItem(value,options);
+  const fallback = options && item ? item.displayName : TATTOO_DISPLAY_NAMES.get(value) || item?.displayName ||
+    sourcedInventory.displayNames[value] || unlocked097.observedDisplayNames[value] ||
+    FACEPAINT_DISPLAY_NAMES.get(value) || offlineLabels.get(value.toLowerCase()) || value;
+  return equipmentMenuLabel(value, fallback, options, item?.origin);
 }
 
 const FACEPAINT_DISPLAY_NAMES = new Map([
@@ -234,6 +254,8 @@ const FACEPAINT_DISPLAY_NAMES = new Map([
 // Exact verified styles can reuse an asset ID. Consumers with installed-mod
 // information must use the matching label and requirement, not filename origin.
 export function equipmentForSelectedMods(item, options) {
+  if (options?.installedSources) options=equipmentModContext(options.installedSources);
+  if (usesAceQa(options)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,item.itemName)) return {...item,legacyAceNecklace:true};
   if(options?.usingAceEquipmentMod&&item.itemName===UNLOCKED_ROLLED_HOODIE)return acePrimaryHoodie;
   if(options?.usingRawAccessoriesMod&&RAW_JAMO_BY_NAME.has(item.itemName))return RAW_JAMO_BY_NAME.get(item.itemName);
   const collision=equipmentCollisions.records.find(entry=>item.slots?.includes(entry.slot)&&entry.asset.toLowerCase()===item.itemName.toLowerCase());

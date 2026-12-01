@@ -6,7 +6,7 @@ function prepareResultPage(result){
   first.previewPage={...first.previewPage,total,pages:Math.max(1,Math.ceil(total/100)),end:Math.min(total,first.changes.length)};
   return {...result,details:{...details,changes:first.changes,previewPage:first.previewPage}};
 }
-function resultPageKey(result){return JSON.stringify([result.details?.previewPage?.index??0,result.details?.searchQuery??'',...ToolkitPreviewPages.FIELDS.map(field=>result.details?.searchFilters?.[field]??'')]);}
+function resultPageKey(result){return JSON.stringify([result.details?.previewPage?.index??0,result.details?.searchQuery??'',result.details?.previewSort??'',...ToolkitPreviewPages.FIELDS.map(field=>result.details?.searchFilters?.[field]??'')]);}
 function previewPagerMarkup(result){
   const page=result.details?.previewPage;if(!page)return '';
   return `<nav class="preview-pagination" aria-label="Preview pages"><span>${page.start.toLocaleString()}–${page.end.toLocaleString()} of ${page.total.toLocaleString()}</span><div><button type="button" class="button secondary" data-preview-page-step="-1" ${page.index===0?'disabled':''}>Previous</button><label><select class="input" data-preview-page data-order="preserve" aria-label="Preview page">${Array.from({length:page.pages},(_,index)=>`<option value="${index}" ${index===page.index?'selected':''}>Page ${index+1} of ${page.pages}</option>`).join('')}</select></label><button type="button" class="button secondary" data-preview-page-step="1" ${page.index>=page.pages-1?'disabled':''}>Next</button></div></nav>`;
@@ -56,6 +56,9 @@ function equipmentResultOverview(result){
 function runPrimaryMetrics(result){
   const preview=result.mode==='preview',details=result.details??{};
   if(result.resultKind==='equipment-mapper'&&details.impact){const impact=details.impact;return [{label:'Players matching rules',value:impact.matching},{label:preview?'Players to update':'Players updated',value:impact.changing},{label:'Players left unchanged',value:impact.unchanged}];}
+  if(result.resultKind==='equipment-quickstart'&&Number.isInteger(details.changedPlayers)){
+    return [{label:'Players in scope',value:details.matchedPlayers},{label:'Eligible new players',value:details.eligiblePlayers},{label:preview?'Players to update':'Players updated',value:details.changedPlayers}];
+  }
   if(EQUIPMENT_RESULT_KINDS.includes(result.resultKind)){
     const overview=equipmentResultOverview(result);
     return [{label:preview?'Players to update':'Players updated',value:overview.players},...(overview.teams===null?[]:[{label:'Teams affected',value:overview.teams}]),...(overview.changes===null?[]:[{label:'Equipment changes',value:overview.changes}])];
@@ -135,11 +138,15 @@ function runDetailsMarkup(result){
     ${overview?.byTeam?.length?`<details class="run-detail-section"><summary>Players Changed by Team</summary><dl class="run-statistics">${overview.byTeam.map(item=>`<div><dt>${escapeHtml(item.team)}</dt><dd>${item.players.toLocaleString()}</dd></div>`).join('')}</dl></details>`:''}
     <div data-result-settings></div><div data-run-diagnostics>${EQUIPMENT_RESULT_KINDS.includes(result.resultKind)?equipmentSkippedNotice(result)+equipmentSafeguardNotice(result):''}</div>
     ${issues.notes.length?`<details class="run-detail-section"><summary>Run Notes</summary><ul>${issues.notes.map(note=>`<li>${escapeHtml(note)}</li>`).join('')}</ul></details>`:''}
-    ${result.reportPath||result.backupPath?`<section class="run-detail-section run-files"><h3>Files & Reports</h3>${result.reportPath?`<div class="actions"><button type="button" class="button secondary" data-open="${escapeHtml(result.reportPath)}">Open ${/\.csv$/i.test(result.reportPath)?'CSV ':''}Report</button>${/\.csv$/i.test(result.reportPath)?`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Show Report Folder</button>`:''}</div><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}${result.backupPath?`<dl><dt>Backup file</dt><dd>${escapeHtml(result.backupPath)}</dd></dl>`:''}</section>`:''}`;
+    ${result.reportPath||result.backupPath?`<section class="run-detail-section run-files"><h3>Files & Reports</h3>${result.reportPath?`<div class="actions">${state.page === 'saved-review' ? historyReportActions(result.reportPath) : `<button type="button" class="button secondary" data-open="${escapeHtml(result.reportPath)}">Open ${/\.csv$/i.test(result.reportPath)?'CSV ':''}Report</button>${/\.csv$/i.test(result.reportPath)?`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Show Report Folder</button>`:''}`}</div><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}${result.backupPath?`<dl><dt>Backup file</dt><dd>${escapeHtml(result.backupPath)}</dd></dl>`:''}</section>`:''}`;
 }
 function runResultsMarkup(result){
   const status=runStatus(result),equipment=EQUIPMENT_RESULT_KINDS.includes(result.resultKind);
-  return `<section class="run-results" data-run-result><div class="run-overview" data-run-tone="${status.tone}"><div class="run-status"><strong data-run-status>${escapeHtml(status.title)}</strong><p data-run-message>${escapeHtml(status.message)}</p></div><div class="run-primary-metrics">${runMetricsMarkup(result)}</div></div>
+  const protection = result.details?.protection?.enabled ?? result.details?.protectOriginalEaPlayers;
+  const protectionStatus = result.mode === 'preview' && typeof protection === 'boolean'
+    ? `<p data-run-protection>Original EA player protection is <b>${protection ? 'ON' : 'OFF'}</b>.</p>`
+    : '';
+  return `<section class="run-results" data-run-result><div class="run-overview" data-run-tone="${status.tone}"><div class="run-status"><strong data-run-status>${escapeHtml(status.title)}</strong><p data-run-message>${escapeHtml(status.message)}</p>${protectionStatus}</div><div class="run-primary-metrics">${runMetricsMarkup(result)}</div></div>
     <div data-run-attention role="status">${runIssueMarkup(result)}</div><div class="run-result-scroll"><details class="run-details"><summary>Run Details <span>Settings, totals, limits and reports</span></summary><div class="run-details-body">${runDetailsMarkup(result)}</div></details>
     <section class="run-affected"><h3>${equipment?'Affected Players':result.resultKind==='automatic-force-win'?'Schedule Changes':result.mode==='preview'?'Proposed Changes':'Applied Changes'}</h3>${previewPagerMarkup(result)}${resultTable(result)}${previewPagerMarkup(result)}</section></div></section>`;
 }

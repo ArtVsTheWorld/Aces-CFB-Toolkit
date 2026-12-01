@@ -1,14 +1,26 @@
 const QUICKSTART_MOD_CHOICES = Object.freeze([
-  ['quickstart-unlocked','CFB27 Unlocked v0.99+','Add the Unlocked equipment pool and its included corrections. Eligible skill players have a 5% chance to get a Lowest rolled jersey. Accessory colors use team percentages and tape matches accessory color. Requires CFB27 Unlocked v0.99+ by Orckestra.'],
-  ['quickstart-ace','Ace’s Equipment Additions',EquipmentCollisions.aceHelp],
-  ['quickstart-raw','RAW Accessories v3.2.1+','Add RAW’s default accessory pool. RAW Jamo sleeves start off. Requires RAW Accessories v3.2.1+ by Delonte RAW.'],
-  ['quickstart-specter','Specter’s Helmets & Visors',EquipmentCollisions.specterHelp],
-  ['quickstart-specter-pool','Add Specter Gear','Adds compatible Specter helmets and gives new visors more styles. Off by default.'],
-  ['quickstart-gameday','GameDay Gear v2.0+','Add the default Equipment Truck pool and team logo or team brand clear visors. Other visor tints are kept. Requires GameDay Gear v2.0+ by ElJax YT.'],
+  ['unlocked','quickstart-unlocked','Unlocked','Adds Unlocked accessories and fit corrections, including team accessory colors and matching tape.'],
+  ['ace','quickstart-ace','Ace’s Equipment Additions','Adds compatible gear from Ace’s Equipment Additions. Requires Unlocked in this setup.'],
+  ['specter','quickstart-specter-pool','Specter’s Helmets & Visors','Adds compatible Specter helmets and expands the styles for new visors.'],
 ]);
 
+function quickstartRecipientTeams() {
+  const all = document.getElementById('selection-mode-quickstart-included-teams')?.value === 'all';
+  return all ? [] : selected('#quickstart-included-teams');
+}
+
 function quickstartFormOptions() {
-  return {...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),...(document.getElementById('quickstart-ace')?.checked?{ace:true}:{}),...(document.getElementById('quickstart-specter')?.checked?{specter:true,specterPool:document.getElementById('quickstart-specter-pool')?.checked===true}:{}),protectOriginalEaPlayers:document.getElementById('quickstart-protect-ea').checked};
+  const specterPool = document.getElementById('quickstart-specter-pool').checked;
+  const specter = installedEquipmentSources().specter || specterPool;
+  return {
+    includedTeams: quickstartRecipientTeams(),
+    visorFrequencies: visorFrequencyOptions(),
+    ...quickstartPoolOptions(document),
+    ...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),
+    ...(document.getElementById('quickstart-ace')?.checked ? { ace: true } : {}),
+    ...(specter ? { specter: true, specterPool } : {}),
+    protectOriginalEaPlayers: document.getElementById('quickstart-protect-ea').checked,
+  };
 }
 function equipmentMemoryMarkup(id,count){return `<div class="tool-memory-row"><div><strong>Player Memory ${modelHelpButton('Dynasty Equipment Memory','Quickstart and Randomizer share player memory for this dynasty and its saved copies on this computer. Clearing it lets previously equipped players be randomized again. It does not undo equipment changes.')}</strong><span data-equipment-memory-count>${count==null?'Shared by Quickstart and Randomizer':Number(count).toLocaleString()+' players remembered'}</span></div><button type="button" class="button secondary" id="${id}" ${count===0?'disabled':''}>Clear Dynasty Memory</button></div>`;}
 async function clearDynastyEquipmentMemory(button,refresh){
@@ -23,57 +35,269 @@ async function clearDynastyEquipmentMemory(button,refresh){
   }catch(error){if(state.page===page&&state.activeSave?.path===savePath){button.disabled=false;toast(readableError(error).message);}}
 }
 function updateQuickstartCounts(prepared) {
-  for (const key of ['newPlayers','remembered','protectedPlayers']) {
+  for (const key of ['matchedPlayers','newPlayers','remembered','protectedPlayers','donorPlayersProtected']) {
     const element = document.querySelector('[data-quickstart-count="'+key+'"]');
     if (element) element.textContent = Number(prepared[key]).toLocaleString();
   }
+  const eligible = content.querySelector('[data-quickstart-eligibility]');
+  if (eligible) eligible.textContent = Number(prepared.newPlayers).toLocaleString() + ' eligible new players';
   const clear = document.getElementById('quickstart-clear');
   if (clear) clear.disabled = (prepared.rememberedTotal??prepared.remembered) === 0;
   const count=content.querySelector('[data-equipment-memory-count]');if(count)count.textContent=Number(prepared.rememberedTotal??prepared.remembered).toLocaleString()+' players remembered';
 }
 let quickstartCountsRequest=0;
 async function refreshQuickstartCounts() {
-  const savePath = state.activeSave?.path,request=++quickstartCountsRequest,protectOriginalEaPlayers=document.getElementById('quickstart-protect-ea')?.checked!==false;
+  const savePath = state.activeSave?.path;
+  const request = ++quickstartCountsRequest;
+  const metrics = content.querySelector('[data-quickstart-metrics]');
+  const include = quickstartRecipientTeams();
+  const protectOriginalEaPlayers = content.querySelector('#quickstart-protect-ea')?.checked !== false;
+  const current = () => request === quickstartCountsRequest && metrics?.isConnected &&
+    state.page === 'equipment-quickstart' && state.activeSave?.path === savePath;
+  const status = content.querySelector('[data-quickstart-count-status]');
+  metrics.hidden = true;
+  const eligibility = content.querySelector('[data-quickstart-eligibility]');
+  eligibility.textContent = 'Checking recipient eligibility…';
+  status.textContent = '';
   try {
-    const prepared = await window.cfbToolkit.prepareTool({toolId:'equipment-quickstart',savePath,options:{protectOriginalEaPlayers}});
-    if (request===quickstartCountsRequest&&state.page==='equipment-quickstart' && state.activeSave?.path===savePath) updateQuickstartCounts(prepared);
-  } catch { /* A completed write must not be presented as failed if the status refresh fails. */ }
+    const prepared = await window.cfbToolkit.prepareTool({
+      toolId: 'equipment-quickstart', savePath,
+      options: { includeRecipientCount: true, includedTeams: include, protectOriginalEaPlayers }
+    });
+    if (!current()) return;
+    updateQuickstartCounts(prepared);
+    metrics.hidden = false;
+    status.textContent = '';
+  } catch (error) {
+    if (current()) {
+      eligibility.textContent = 'Recipient counts unavailable';
+      status.textContent = readableError(error).message;
+    }
+  }
 }
+
+function quickstartPoolEnabled(root, origin) {
+  if (Object.hasOwn(ToolkitInstalledEquipmentSources.retired, origin) || origin === 'gameday') return false;
+  return origin === 'vanilla' || configurationRead(root, 'quickstart-' + origin)?.checked === true;
+}
+
+function quickstartPoolOptions(root) {
+  const overrides = {};
+  for (const group of root.querySelectorAll('[data-quickstart-pool]')) {
+    const { quickstartPool: origin, category } = group.dataset;
+    if (!quickstartPoolEnabled(root, origin)) continue;
+    const rate = group.querySelector('input[type="number"]');
+    const picker = group.querySelector('select[multiple]');
+    const changed = rate.value !== rate.defaultValue ||
+      [...picker.options].some(option => option.selected !== option.defaultSelected);
+    if (changed) (overrides[origin] ??= {})[category] = {
+      chance: Number(rate.value), items: [...picker.selectedOptions].map(option => option.value)
+    };
+  }
+  return Object.keys(overrides).length ? { poolOverrides: overrides } : {};
+}
+
+function syncQuickstartPoolDraft(root) {
+  const specter = configurationRead(root, 'quickstart-specter-pool');
+  const specterInstalled = installedEquipmentSources().specter;
+  specter.disabled = !specterInstalled && !specter.checked;
+  if (specter.checked && specterInstalled) configurationRead(root, 'quickstart-specter').checked = true;
+  for (const section of root.querySelectorAll('[data-quickstart-pool]')) {
+    const enabled = quickstartPoolEnabled(root, section.dataset.quickstartPool);
+    section.hidden = !enabled;
+    for (const control of section.querySelectorAll('input,select,button')) control.disabled = !enabled;
+    const picker = section.querySelector('select[multiple]');
+    const count = section.querySelector('[data-quickstart-item-count]');
+    const label = `${picker.selectedOptions.length} of ${picker.options.length}`;
+    if (count.textContent !== label) count.textContent = label;
+  }
+}
+
+function quickstartPoolCategoryMarkup(prepared, groupName, match) {
+  return Object.entries(prepared.quickstartPoolCategories ?? {}).flatMap(([source, categories]) =>
+    categories.filter(category => match(category, source)).map(category => {
+      const pool = QUICKSTART_MOD_CHOICES.find(([key]) => key === source)?.[2] ?? 'Base Game Equipment';
+      const label = category.id.startsWith('qa') || category.legacyItemIds ? category.label :
+        groupName === 'neckwear' ? `${category.id === 'neckwear' && source !== 'ace' ? 'Turtlenecks' : 'Necklaces'} · ${pool}` : pool;
+      const id = `quickstart-pool-${source}-${category.id}`;
+      return `<section class="quickstart-pool-category" data-quickstart-pool="${source}" data-category="${category.id}">
+        <h3>${escapeHtml(label)}</h3>
+        <label class="quickstart-rate">Chance <input class="input" id="${id}-chance" type="number" min="0" max="100" step="1" value="${category.defaultChance ?? 10}" aria-label="${escapeHtml(label)} chance in percent"><span>%</span></label>
+        <details class="tactile-disclosure quickstart-item-list${category.items.length <= 12 ? ' quickstart-short-list' : ''}" name="quickstart-${groupName}-items">
+          <summary aria-label="Choose items for ${escapeHtml(label)}">Choose Items <span class="muted" data-quickstart-item-count></span></summary>
+          ${checkboxPicker(id + '-items', category.label, category.items, '', category.defaultItems)}
+        </details>
+      </section>`;
+    })).join('');
+}
+
+function quickstartVisorMarkup(prepared) {
+  const groups = Object.entries(prepared.defaultVisorFrequencies);
+  const positionOptions = groups.map(([group]) => `<option>${group}</option>`).join('');
+  return `<div data-quickstart-visor-settings>
+    <p>Each percentage sets both the chance to add a visor and the cap for that position on each team. Existing visors stay.</p>
+    <div class="quickstart-visor-rates">${groups.map(([group, value]) =>
+      `<label class="quickstart-rate">${group}<input class="input" id="visor-frequency-${group.replace('/', '-')}" type="number" min="0" max="100" step="1" value="${value}" aria-label="${group} visor frequency in percent"><span>%</span></label>`
+    ).join('')}</div>
+    <div class="quickstart-visor-copy">
+      <label>Copy From<select data-copy-source>${positionOptions}</select></label>
+      <label>To<select data-quickstart-visor-target><option value="">Choose Position</option>${positionOptions}<option value="all">All Other Positions</option></select></label>
+      <button type="button" class="button secondary" data-copy-run="visor">Copy Rate</button>
+    </div>
+    <p role="status" data-copy-status="visor"></p>
+  </div>`;
+}
+
+function bindQuickstartVisorCopy(host) {
+  const from = host.querySelector('[data-copy-source]');
+  const to = host.querySelector('[data-quickstart-visor-target]');
+  const button = host.querySelector('[data-copy-run]');
+  const status = host.querySelector('[data-copy-status]');
+  const rate = group => configurationRead(host, 'visor-frequency-' + group.replace('/', '-'));
+  const refresh = () => { button.disabled = !to.value || from.value === to.value || !rate(from.value).value || !rate(from.value).validity.valid; };
+  host.addEventListener('input', refresh);
+  host.addEventListener('change', refresh);
+  button.addEventListener('click', () => {
+    const targets = to.value === 'all' ? [...from.options].map(option => option.value).filter(value => value !== from.value) : [to.value];
+    for (const target of targets) rate(target).value = rate(from.value).value;
+    host.dispatchEvent(new Event('input', { bubbles: true }));
+    status.textContent = `Copied ${from.value}’s rate to ${to.value === 'all' ? 'all other positions' : to.value}.`;
+  });
+  refresh();
+}
+
+function quickstartCustomizeMarkup(prepared) {
+  const installed = installedEquipmentSources();
+  const modOptions = QUICKSTART_MOD_CHOICES.map(([source, id, label, help]) =>
+    `<div class="quickstart-mod-row"><label><input type="checkbox" id="${id}" ${source !== 'specter' && installed[source] ? 'checked' : ''} ${!installed[source] ? 'disabled' : ''}><strong>${label}</strong></label>
+      ${equipmentInstallationStatusMarkup(installed[source])}${modelHelpButton(label, help)}</div>`
+  ).join('');
+  const qaExtra=quickstartPoolCategoryMarkup(prepared,'qa-fit',category=>['qaElbowGear','qaShoulderPads'].includes(category.id));
+  return `<div id="quickstart-customize-source">
+    <details class="ui-config-review" name="quickstart-customize" open><summary>Equipment Pools</summary><div>
+      <p class="notice warning" data-equipment-collisions role="status" hidden></p>
+      <input type="checkbox" id="quickstart-raw" hidden><input type="checkbox" id="quickstart-gameday" hidden>
+      <input type="checkbox" id="quickstart-specter" ${installed.specter ? 'checked' : ''} hidden>
+      <div class="quickstart-mod-list"><div class="quickstart-mod-row"><strong>Base Game Equipment</strong><span class="muted">Always on</span></div>
+        ${modOptions}</div></div>
+    </details>
+    <details class="ui-config-review" name="quickstart-customize"><summary>Neckwear</summary><div>
+      ${quickstartPoolCategoryMarkup(prepared, 'neckwear', category => ['neckwear','necklaces'].includes(category.id))}</div>
+    </details>
+    <details class="ui-config-review" name="quickstart-customize"><summary>Face Paint</summary><div>
+      ${quickstartPoolCategoryMarkup(prepared, 'facepaint', category => category.id === 'facepaint')}</div>
+    </details>
+    ${qaExtra ? `<details class="ui-config-review" name="quickstart-customize"><summary>Elbow Bands & Shoulder Pads</summary><div>${qaExtra}</div></details>` : ''}
+    <details class="ui-config-review" name="quickstart-customize"><summary>Visor Frequency</summary><div>
+      ${quickstartVisorMarkup(prepared)}</div>
+    </details>
+  </div>`;
+}
+
+function mountFocusedQuickstartEditor(prepared) {
+  const source = content.querySelector('#quickstart-customize-source');
+  condenseConfiguration(source, {
+    title: 'Customize Quickstart', action: 'Customize',
+    className: 'quickstart-customize-dialog',
+    syncDraft: syncQuickstartPoolDraft,
+    summary: () => '',
+    validate: root => {
+      const read = key => configurationRead(root, 'quickstart-' + key).checked;
+      const warning = root.querySelector('[data-equipment-collisions]');
+      showEquipmentCollisionWarning(warning, {
+        unlocked: read('unlocked'), ace: read('ace'), specter: read('specter')
+      });
+      if (read('ace') && !read('unlocked')) return EquipmentCollisions.dependencyMessage;
+      if (read('specter-pool') && !installedEquipmentSources().specter) return 'Turn off the Specter pool or enable Specter in Installed Mods.';
+      return '';
+    }
+  });
+  syncInstalledSourceControls('equipment-quickstart');
+}
+
 async function equipmentQuickstartPage(tool) {
-  if (!state.activeSave?.exists) { content.innerHTML=toolHeader(tool)+inputCard(); bindCommon(); return; }
-  const savePath=state.activeSave.path;
-  content.innerHTML=toolHeader(tool)+`<section class="card">${toolLoading('Checking players and Quickstart memory…')}</section>`;
+  const request = ++quickstartCountsRequest;
+  if (!state.activeSave?.exists) { content.innerHTML = toolHeader(tool) + inputCard(); bindCommon(); return; }
+  const savePath = state.activeSave.path;
+  const current = () => request === quickstartCountsRequest && state.page === tool.id && state.activeSave?.path === savePath;
+  content.innerHTML = toolHeader(tool) + `<section class="card">${toolLoading('Checking players and Quickstart memory…')}</section>`;
+  bindCommon();
   try {
-    const prepared=await window.cfbToolkit.prepareTool({toolId:tool.id,savePath,options:{protectOriginalEaPlayers:state.toolSettings.get(tool.id)?.['quickstart-protect-ea']!==false}});
-    if(state.page!==tool.id || state.activeSave?.path!==savePath)return;
-    const mod=([id,label,help])=>`<label class="toggle-card compact-toggle"><input type="checkbox" id="${id}"><span>${label} ${modelHelpButton(label,help)}</span></label>`;
-    content.innerHTML=toolHeader(tool)+`<div class="standard-config-workspace nil-toggle-workspace quickstart-workspace">
-      <section class="ops-section"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Mods You Use</h2><p>Leave these off for an unmodded game.</p></div></header><div class="ops-section-body quickstart-mod-grid"><p class="notice warning" data-equipment-collisions role="status" hidden></p>
-        ${QUICKSTART_MOD_CHOICES.map(mod).join('')}
-      </div></section>
-      <section class="ops-section"><header class="ops-section-header"><span class="step-number">2</span><div><h2>Players in This Dynasty ${modelHelpButton('Quickstart Player Memory','Successful Quickstart and Randomizer runs share player memory for this dynasty on this computer. Renamed saves, manual saves, autosaves and copies keep the same memory. Preview does not mark players.')}</h2><p>Previously equipped players are skipped. Choose whether original EA players stay unchanged.</p></div></header><div class="ops-section-body configuration-stack">
-        <label class="toggle-card"><input type="checkbox" id="quickstart-protect-ea" checked><span>Protect Original EA Roster Players</span></label><div class="metric-grid"><div class="metric"><strong data-quickstart-count="newPlayers"></strong><small>New players</small></div><div class="metric"><strong data-quickstart-count="remembered"></strong><small>Already equipped</small></div><div class="metric"><strong data-quickstart-count="protectedPlayers"></strong><small>Original EA players protected</small></div></div>
-        ${equipmentMemoryMarkup('quickstart-clear',prepared.rememberedTotal??prepared.remembered)}
-        <div><strong>Included Corrections ${modelHelpButton('Included Corrections','Copies outfits from a mix of up to 30 donors per position, then applies helmet, visor, uniform and fit corrections. Additional Unlocked passes run when selected. Successful Randomizer runs share this dynasty’s player memory with Quickstart.')}</strong><p class="quickstart-included-summary">Randomized gear, helmet and visor fixes, uniform adjustments, and compatibility repairs.</p></div>
-      </div></section><div class="actions"><button class="button" id="preview">Preview New Players’ Equipment →</button></div>
-    </div>${standardPreviewWorkspace('Quickstart Equipment Preview','Review all equipment changes before applying.','apply')}`;
-    bindCommon();restoreToolSettings();bindModelHelp(content);updateQuickstartCounts(prepared);bindRun(tool.id);
-    const modWarning=content.querySelector('[data-equipment-collisions]');
-    const refreshMods=()=>{
-      const specter=document.getElementById('quickstart-specter'),pool=document.getElementById('quickstart-specter-pool');
-      pool.disabled=!specter.checked;if(pool.disabled)pool.checked=false;
-      showEquipmentCollisionWarning(modWarning,{
-      unlocked:document.getElementById('quickstart-unlocked').checked,raw:document.getElementById('quickstart-raw').checked,eljax:document.getElementById('quickstart-gameday').checked,ace:document.getElementById('quickstart-ace').checked,specter:specter.checked
-    });};
-    bindAceModDependency(document.getElementById('quickstart-ace'),document.getElementById('quickstart-unlocked'));
-    for(const [id] of QUICKSTART_MOD_CHOICES)document.getElementById(id).addEventListener('change',refreshMods);
-    refreshMods();
-    document.getElementById('quickstart-protect-ea').addEventListener('change',refreshQuickstartCounts);
-    document.getElementById('quickstart-clear').onclick=()=>clearDynastyEquipmentMemory(document.getElementById('quickstart-clear'),refreshQuickstartCounts);
-    const cached=state.genericPreviews.get(tool.id);
-    if(cached){renderResult(document.getElementById('run-output'),cached);document.getElementById('apply').disabled=!cached.planId||cached.details.canApply===false;showStandardPreviewStage(true);}
-  } catch(error){if(state.page===tool.id&&state.activeSave?.path===savePath)showError(readableError(error));}
+    const saved = state.toolSettings.get(tool.id) ?? {};
+    const prepared = await window.cfbToolkit.prepareTool({
+      toolId: tool.id, savePath,
+      options: { includeConfiguration: true, protectOriginalEaPlayers: saved['quickstart-protect-ea'] !== false }
+    });
+    if (!current()) return;
+    state.prepared.set(`${tool.id}|${savePath}`,prepared);
+    const scope = teamPicker('quickstart-included-teams', 'Recipient Teams', prepared.teams,
+      'Choose the schools whose players can receive equipment. All Teams includes the full active roster.');
+    const metrics = [
+      ['matchedPlayers', 'Players in scope'],
+      ['newPlayers', 'Eligible new players'],
+      ['remembered', 'Already equipped'],
+      ['protectedPlayers', 'Original EA players protected'],
+      ['donorPlayersProtected', 'Donors protected']
+    ].map(([key, label]) => `<div class="metric"><strong data-quickstart-count="${key}"></strong><small>${label}</small></div>`).join('');
+    content.innerHTML = toolHeader(tool) + `<div class="standard-config-workspace quickstart-workspace tool-ui">
+      <section class="ui-setup-flow" data-equipment-flow="quickstart">
+        <div class="ui-flow-pages">
+          ${ToolkitUI.section('Players to Refresh', `${scope}
+            ${originalEaProtectionMarkup('quickstart-protect-ea')}
+            <p class="muted" role="status" data-quickstart-count-status></p>`)}
+          ${ToolkitUI.section('Equipment Setup', '<div class="compact-grid quickstart-setup-grid">' + quickstartCustomizeMarkup(prepared) + installedSourceSummaryMarkup({ summary: false }) + '</div>')}
+          <details class="ui-config-review"><summary>Recipient Counts</summary><div class="metric-grid" data-quickstart-metrics>${metrics}</div></details>
+          <details class="ui-section ui-config-review"><summary>Player Memory</summary><div>
+            <p>Quickstart skips players remembered from earlier Quickstart and Randomizer runs in this dynasty.</p>
+            ${equipmentMemoryMarkup('quickstart-clear', prepared.rememberedTotal)}
+          </div></details>
+          <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
+        </div>
+        <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-quickstart-eligibility role="status"></span>
+          <button type="button" class="button" id="preview">Preview Outfits</button></footer>
+      </section>
+    </div>${standardPreviewWorkspace('Review Outfit Changes', 'Review proposed changes to each outfit before applying.', 'apply')}`;
+    const picker = content.querySelector('[data-team-picker="quickstart-included-teams"]');
+    condenseConfiguration(picker, {
+      title: 'Recipient Teams', action: 'Choose Teams',
+      description: 'Choose the schools whose players can receive equipment. All Teams includes the full active roster.',
+      summary: () => quickstartRecipientTeams().length ? selectedSummary('#quickstart-included-teams', 'All teams') : 'All teams'
+    });
+    mountFocusedQuickstartEditor(prepared);
+    bindCommon();
+    restoreToolSettings();
+    bindModelHelp(content);
+    updateQuickstartCounts(prepared);
+    bindRun(tool.id);
+    const scopeControls = ['#quickstart-included-teams', '#quickstart-protect-ea'];
+    for (const selector of scopeControls) content.querySelector(selector).addEventListener('change', refreshQuickstartCounts);
+    if (quickstartRecipientTeams().length) void refreshQuickstartCounts();
+    const clear = content.querySelector('#quickstart-clear');
+    clear.onclick = () => clearDynastyEquipmentMemory(clear, refreshQuickstartCounts);
+    const cached = state.genericPreviews.get(tool.id);
+    if (cached) {
+      renderResult(content.querySelector('#run-output'), cached);
+      content.querySelector('#apply').disabled = !cached.planId || cached.details.canApply === false;
+      showStandardPreviewStage(true);
+    }
+  } catch (error) {
+    if (current()) showError(readableError(error));
+  }
 }
 function quickstartResults(result) {
   return equipmentResults(result);
+}
+
+
+function openQuickstartOutfit(change) {
+  const dialog = createConfigurationDialog({
+    title: 'Review Outfit', eyebrow: 'Equipment Quickstart',
+    description: change.player + ' · ' + change.team + ' · ' + change.position,
+    immediate: true, saveLabel: 'Back to Review'
+  });
+  if (!dialog) return;
+  dialog.querySelector('.configuration-body').innerHTML = equipmentPlayerDetails(change, true);
+  dialog.querySelector('[data-config-dirty]').textContent = 'Review the current and proposed equipment.';
+  dialog.querySelector('[data-config-save]').onclick = () => dialog.closeEditor();
+  dialog.showModal();
 }

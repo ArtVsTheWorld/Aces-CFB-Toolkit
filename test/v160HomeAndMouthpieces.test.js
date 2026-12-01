@@ -110,8 +110,8 @@ test("Home shows only saved context and recorded history, with existing tool nav
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
   const main = fs.readFileSync(new URL("../src/main/main.js", import.meta.url), "utf8");
   assert.match(renderer, /Recommended Preseason Workflow/);
-  assert.match(renderer, /Quick Tools/);
-  assert.match(renderer, /Recent Activity/);
+  assert.doesNotMatch(renderer, /Quick Tools/);
+  assert.doesNotMatch(renderer, /Recent Activity/);
   assert.match(renderer, /homeHistory\(\)/);
   assert.match(renderer, /data-open-tool/);
   assert.match(renderer, /data-history-id/);

@@ -18,8 +18,9 @@ app.whenReady().then(async () => {
   const appVersion = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version.replace(/\.0$/, "");
   ipcMain.handle("app:bootstrap", () => ({ app: { version: appVersion, schemas: ["C27_486_6"] }, registry: registrySnapshot(), settings, activeSave: { path: fixture, name: "Configuration Test", exists: true,dynastyId:1001, schema: { supported: true, version: "C27_486_6" } } }));
   const reportActions=[];
-  ipcMain.handle("history:list", () => []); ipcMain.handle("reports:list", () => process.argv.includes('--v240-ui-only')?Array.from({length:45},(_,index)=>({name:'Report '+(index+1)+(index===0?' <safe>':''),tool:'Equipment Randomizer',path:'UI-ONLY-'+(index+1)+'.csv',createdAt:new Date().toISOString()})):[]); ipcMain.handle("logs:list", () => []);
+  ipcMain.handle("history:list", () => []); ipcMain.handle("reports:list", () => process.argv.includes('--v240-ui-only')?Array.from({length:45},(_,index)=>({name:'Report '+(index+1)+(index===0?' <safe>':''),tool:'Equipment Randomizer',path:'UI-ONLY-'+(index+1)+'.csv',createdAt:'2026-11-30T18:00:00.000Z',dynastyId:1001})):[]); ipcMain.handle("logs:list", () => []);
   ipcMain.handle('shell:open-path',(_event,file)=>{reportActions.push({action:'open',file});return true;});ipcMain.handle('shell:reveal-report',(_event,file)=>{reportActions.push({action:'reveal',file});return true;});
+  ipcMain.handle('reports:export',(_event,file)=>{reportActions.push({action:'export',file});return file;});
   const { ToolPresets } = await import(pathToFileURL(path.join(root, 'src/main/services/toolPresets.js')));
   const presets = new ToolPresets({ get: () => settings, update: values => (settings = { ...settings, ...values }) });
   ipcMain.handle('settings:save-preset', (_event, request) => presets.save(request));

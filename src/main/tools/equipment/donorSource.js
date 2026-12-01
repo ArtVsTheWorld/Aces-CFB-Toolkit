@@ -68,7 +68,7 @@ export function decodeRosterDonors(bytes) {
       if (!loadouts.length || loadouts.some(loadout => !loadout.loadoutElements.length || new Set(loadout.loadoutElements.map(element => element.slotType)).size !== loadout.loadoutElements.length)) throw new Error('Missing or duplicate on-field equipment slots');
       const row = players.records.length, visualRow = visuals.records.length;
       visuals.records.push({ isEmpty: false, RawData: JSON.stringify({ loadouts }) });
-      players.records.push({ isEmpty: false, FirstName: player.PFNA, LastName: player.PLNA, Position: position, SchoolYear: year, CharacterBodyType: body, TeamIndex: player.TGID, OverallRating: player.POVR ?? 0, JerseyNum: player.PJEN ?? 0, CharacterVisuals: reference(visuals.header.tableId, visualRow), RosterPlayerId: player.PGID });
+      players.records.push({ isEmpty: false, FirstName: player.PFNA, LastName: player.PLNA, Position: position, SchoolYear: year, CharacterBodyType: body, TeamIndex: player.TGID, OverallRating: player.POVR ?? 0, JerseyNum: player.PJEN ?? 0, CharacterVisuals: reference(visuals.header.tableId, visualRow), RosterPlayerId: player.PGID, PLYR_ASSETNAME: player.PEPS });
     } catch (error) { warnings.push({ playerId: player.PGID, player: `${player.PFNA ?? ''} ${player.PLNA ?? ''}`, reason: error.message }); }
   }
   const rosters = { header: { tableId: 32003 }, records: [] };

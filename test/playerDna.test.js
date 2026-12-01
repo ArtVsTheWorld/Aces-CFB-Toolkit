@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {animationStyles, bodyTypeOdds, buildLabel, chooseBodyType, rollAnimations} from '../src/main/tools/playerDna/styles.js';
+import {animationStyles, bodyTypeOdds, bodyTypeNeedsMeasurementReview, buildLabel, chooseBodyType, rollAnimations} from '../src/main/tools/playerDna/styles.js';
 import {validatePickedSaveName} from '../src/main/services/savePicker.js';
+import {byAnimationPriority} from '../src/main/tools/playerDna/gameplay.js';
+
+test('limited animation slots favor higher ratings and rotate between comparable teams', () => {
+  const players = [[90,1],[92,1],[94,1],[90,2],[84,3],[94,3],[93,3],[89,4]]
+    .map(([OverallRating,TeamIndex],row)=>({row,player:{OverallRating,TeamIndex}}));
+  assert.deepEqual(byAnimationPriority(players).map(player=>player.row),[2,5,3,1,6,0,7,4]);
+});
 
 test('physique odds follow adjacent smoothstep bands with no old weight gates', () => {
   const choose=(height,pounds,position)=>buildLabel(chooseBodyType(height,pounds-160,position,()=>0.5));
@@ -10,9 +17,9 @@ test('physique odds follow adjacent smoothstep bands with no old weight gates', 
   assert.equal(choose(70,240,'HB'),'Muscular');
   assert.equal(choose(77,240,'TE'),'Standard');
   assert.equal(choose(78,290,'RT'),'Muscular');
-  assert.equal(Math.round(100*odds(72,225,'FB','Muscular')),26);
-  assert.equal(Math.round(100*odds(77,250,'TE','Muscular')),26);
-  assert.equal(Math.round(100*odds(77,260,'TE','Muscular')),84);
+  assert.equal(Math.round(100*odds(72,225,'FB','Muscular')),78);
+  assert.equal(Math.round(100*odds(77,250,'TE','Muscular')),78);
+  assert.equal(Math.round(100*odds(77,260,'TE','Muscular')),100);
   assert.equal(Math.round(100*odds(74,190,'QB','Thin')),84);
   assert.equal(Math.round(100*odds(74,200,'QB','Standard')),84);
   assert.equal(choose(78,170,'WR'),'Lean');
@@ -25,6 +32,39 @@ test('physique odds follow adjacent smoothstep bands with no old weight gates', 
   for(const [height,weight] of [[null,80],[70,null],[0,80],[72,-1],[72,256],[72,80.5]]){
     assert.equal(chooseBodyType(height,weight),null);
   }
+});
+
+test('body-type odds depend only on measurements for every position and keep the interpolation endpoints',()=>{
+  const positions=['QB','HB','FB','WR','TE','LT','LG','C','RG','RT','LE','RE','DT','LOLB','MLB','ROLB','CB','FS','SS','K','P'];
+  for(const height of [60,70,73,77,90])for(let pounds=160;pounds<=415;pounds++){
+    const expected=bodyTypeOdds(height,pounds-160);
+    for(const position of positions)assert.deepEqual(bodyTypeOdds(height,pounds-160,position),expected);
+  }
+  for(const [mid,width,lowerType,upperType] of [
+    [172,16,'Freshman','Thin'],[190,20,'Thin','Standard'],[224,30,'Standard','Muscular'],[278,24,'Muscular','Heavy']
+  ]){
+    assert.deepEqual(bodyTypeOdds(73,mid-width/2-160),[{value:lowerType,weight:1}]);
+    assert.deepEqual(bodyTypeOdds(73,mid-160),[{value:lowerType,weight:.5},{value:upperType,weight:.5}]);
+    assert.deepEqual(bodyTypeOdds(73,mid+width/2-160),[{value:upperType,weight:1}]);
+    const weight=bodyTypeOdds(73,mid-width/2+1-160)[1].weight;
+    const t=1/width;
+    assert.equal(weight,t*t*(3-2*t));
+  }
+});
+
+test('measurement review holds only when every positive candidate is at least three builds slimmer',()=>{
+  const review=(current,pounds,height=73)=>bodyTypeNeedsMeasurementReview(current,height,pounds-160);
+  assert.equal(review('Heavy',180),true);
+  assert.equal(review('Heavy',190),false); // Thin and Standard both possible.
+  assert.equal(review('Muscular',164),true); // Only Lean has positive probability.
+  assert.equal(review('Muscular',165),false); // Thin's positive chance prevents a hold.
+  assert.equal(review('Standard',160),false);
+  assert.equal(review('Freshman',315),false);
+  assert.equal(chooseBodyType(73,315-160,'QB',()=>.5),'Heavy');
+  for(const [height,weight] of [[0,20],[73,-1],[73,256],[null,20]]){
+    assert.equal(bodyTypeNeedsMeasurementReview('Heavy',height,weight),false);
+  }
+  assert.equal(review('Unknown',180),false);
 });
 
 test('backs, receivers and defensive backs can roll Thin through the usual adjacent bands', () => {
@@ -77,7 +117,8 @@ test('sparse styles use position pools without clobbering existing and unknown s
   assert.ok(!Object.hasOwn(qb.animations, 'wr2PtStance'));
 });
 
-test('Player DNA accepts dynasty files only', () => {
+test('Player DNA accepts Dynasty and Road to Glory saves', () => {
   assert.equal(validatePickedSaveName('DYNASTY-TEST', 'player-dna'), 'DYNASTY-TEST');
-  for (const file of ['RTG-TEST','ROSTER-TEST']) assert.throws(() => validatePickedSaveName(file, 'player-dna'), /Player DNA/);
+  assert.equal(validatePickedSaveName('RTG-TEST', 'player-dna'), 'RTG-TEST');
+  assert.throws(() => validatePickedSaveName('ROSTER-TEST', 'player-dna'), /Player DNA/);
 });

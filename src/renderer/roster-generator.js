@@ -1,48 +1,119 @@
 /* Roster Generator shares the app's configuration, preview and preset controls. */
+let rosterPreparationGeneration = 0;
+
 async function rosterGeneratorPage(tool) {
-  if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}`; bindCommon(); return; }
-  const savePath = state.activeSave.path;
-  content.innerHTML = `${toolHeader(tool)}<section class="card">${toolLoading(`Reading rosters…`)}</section>`;
+  const generation = ++rosterPreparationGeneration;
+  const save = state.activeSave;
+  if (!save?.exists) {
+    content.innerHTML = `${toolHeader(tool)}${inputCard()}`;
+    bindCommon();
+    return;
+  }
+  const key = `${tool.id}|${save.path}`;
+  const fingerprint = save.fingerprint;
+  const current = () => generation === rosterPreparationGeneration && state.page === tool.id && state.activeSave === save;
+  content.innerHTML = `<section class="roster-setup"><header class="toolkit-task-heading"><h2>Create Fictional Rosters</h2><p>Choose teams, set their strength, then review the new players.</p></header>${toolLoading('Reading roster teams and positions…')}</section>`;
   try {
-    const key = `${tool.id}|${savePath}`;
     let prepared = state.prepared.get(key);
-    if (!prepared) { prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath }); state.prepared.set(key, prepared); }
-    if (state.page !== tool.id || state.activeSave?.path !== savePath) return;
+    if (!prepared) prepared = await window.cfbToolkit.prepareTool({ toolId: tool.id, savePath: save.path });
+    if (!current()) return;
+    if (save.fingerprint !== fingerprint) return rosterGeneratorPage(tool);
+    state.prepared.set(key, prepared);
+    const playNow = prepared.fileKind === 'roster';
     const options = items => items.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
-    content.innerHTML = `${toolHeader(tool)}<div class="standard-config-workspace roster-generator-workspace">
-      <section class="ops-section"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Build Your Roster</h2><p>Choose teams, a talent level and how to spread that talent.</p></div></header>
-      <div class="ops-section-body roster-generator-config-grid">
-        <div>${teamPicker('roster-teams', 'Teams to Regenerate', prepared.teams, 'Select one or more teams. Each team gets its own new roster.')}
-          <div class="notice"><strong>What changes? ${modelHelpButton('Roster Generator Changes', prepared.fileKind==='roster'?'Replaces the selected teams with fictional players. Uses the roster’s verified rating, appearance, class, development and equipment fields. Roster links stay intact; review depth charts in-game afterward.': 'New players start healthy, with fresh broadcast identities. Hometowns favor the local area and recruiting pipelines, with some players from farther away. Captains are reassigned. Depth charts can be reordered automatically using the new ratings. Long-snap and dealbreaker fixes run automatically. Numbers are assigned last using Standard Jersey Renumber, without team traditions or retired-number rules. Players also receive fictional backstories, saved in Toolkit reviews and reports.')}</strong><p>Names, faces, size, equipment, class years, ratings, development, abilities, skill caps and playing styles.</p><p>Each Preview creates a new roster. Apply writes the roster you reviewed and creates a backup first.</p></div>
+    const caliberOptions = prepared.presets.map(preset => `<option value="${escapeHtml(preset.id)}" ${preset.id === 'building-blocks' ? 'selected' : ''}>${escapeHtml(preset.name)} · ${preset.targetMode === 'existing' ? 'Current team average' : displayRating(preset.targetAverage) + ' average OVR'}</option>`).join('');
+    content.innerHTML = `<div class="standard-config-workspace roster-generator-workspace">
+        <div class="roster-setup">
+          <header class="toolkit-task-heading"><h2>Create Fictional Rosters</h2><p>Choose teams, set their strength, then review the new players.</p></header>
+          <div class="roster-setup-controls">
+          ${teamPicker('roster-teams', 'Teams to Regenerate', prepared.teams, 'Choose the teams whose players you want to replace.')}
+          <fieldset id="roster-options">
+            <legend class="roster-detail-owner">Shared Roster Settings</legend>
+            <input type="hidden" id="roster-team-settings" value="{}">
+            <input type="hidden" id="roster-team-bulk-settings" value="{}">
+            <div id="roster-build-config" class="roster-setup-fields">
+              <div><label for="roster-caliber">Roster Strength ${modelHelpButton('Roster Strength', 'Sets the average player overall. The team rating shown in the game uses a different calculation.')}</label><select id="roster-caliber">${caliberOptions}</select></div>
+              <div><label for="roster-age">Player Age Mix</label><select id="roster-age">${options(prepared.agePresets)}</select></div>
+            </div>
+            <div id="roster-more-config" hidden>
+              <p class="muted" data-roster-preset-description></p>
+              <p class="muted" data-roster-age-description></p>
+              <label for="roster-potential">Player Potential</label><select id="roster-potential">${options(prepared.potentialPresets)}</select><p class="muted" data-roster-potential-description></p>
+              <label class="toggle-card" ${playNow ? 'hidden' : ''}><input type="checkbox" id="roster-reorder-depth" ${playNow ? '' : 'checked'}><span>Reorder Depth Chart<small>Rank the new roster by position and specialist skills. Existing depth-chart locks are preserved.</small></span></label>
+            </div>
+            <div id="roster-scheme-config" hidden><label for="roster-offense">Offensive Scheme</label><select id="roster-offense">${options(prepared.offensiveSchemes)}</select><p class="muted" data-roster-offense-description></p><label for="roster-defense">Defensive Scheme</label><select id="roster-defense">${options(prepared.defensiveSchemes)}</select><p class="muted" data-roster-defense-description></p><label for="roster-makeup">Roster Makeup</label><select id="roster-makeup"><option value="preserve">Keep Existing Position Counts</option><option value="scheme">Build to Scheme Needs</option></select><p class="batch-description" data-roster-requirements-description></p><div class="notice" data-roster-scheme-evidence></div></div>
+            <div id="roster-strength-config" hidden>${rosterStrengthMarkup()}</div>
+            <div id="roster-appearance-config" hidden>${rosterAppearanceMixMarkup()}<label for="roster-skin-tone">Base Skin-Tone Mix</label><select id="roster-skin-tone">${options(prepared.tonePresets)}</select><p class="muted" data-roster-tone-description></p></div>
+            <section class="configuration-entry" id="roster-shared-settings"><div><strong>Shared Settings</strong><p data-roster-shared-summary></p></div><button type="button" class="button secondary" id="roster-customize">Edit Shared Settings</button></section>
+            <section class="configuration-entry" id="roster-team-overrides" hidden><div><strong>Team Settings</strong><p data-roster-override-summary></p></div><button type="button" class="button secondary" id="roster-configure-teams">Edit Team Settings</button></section>
+          </fieldset>
+          <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
+          </div>
+          <div class="notice warning roster-consequence"><p>${playNow ? 'This replaces the selected teams’ players, including original EA players. Reorder depth charts in-game afterward.' : 'This replaces the selected teams’ players, including original EA players, and resets their season and career stats.'} ${modelHelpButton('Roster Generator Changes', playNow ? 'Uses supported ratings, appearance, class, development and equipment fields. Roster links stay intact. Play Now roster files have no season restriction.' : 'New players start healthy, with fictional backstories and broadcast identities. Hometowns favor local areas and recruiting pipelines. The tool assigns captains and jersey numbers and fixes dealbreakers. Long Snap stays at zero while that adjustment is paused. Review the results and reports for full details.')}</p></div>
+          <footer class="roster-preview-actions actions"><span id="roster-team-required" role="status">Select at least one team to preview a roster.</span><button class="button" id="preview" disabled data-roster-team-gate="true">Preview Rosters</button></footer>
         </div>
-        <fieldset id="roster-options" disabled aria-describedby="roster-team-required"><legend class="roster-detail-owner">Roster Configuration</legend>
-          <input type="hidden" id="roster-team-settings" value="{}"><section class="configuration-entry" id="roster-team-overrides" hidden><div><strong>Team Settings</strong><p data-roster-override-summary>All teams use the shared settings above.</p></div><button type="button" class="button secondary" id="roster-configure-teams">Configure Teams</button></section><div id="roster-build-config"><label for="roster-caliber">Roster Caliber</label><select id="roster-caliber">${prepared.presets.map(preset => `<option value="${escapeHtml(preset.id)}" ${preset.id === 'building-blocks' ? 'selected' : ''}>${escapeHtml(preset.name)} · ${preset.targetMode==='existing'?'Current team average':displayRating(preset.targetAverage)+' average OVR'}</option>`).join('')}</select><p class="muted" data-roster-preset-description></p><label for="roster-age">Roster Age</label><select id="roster-age">${options(prepared.agePresets)}</select><p class="muted" data-roster-age-description></p><label for="roster-potential">Roster Potential</label><select id="roster-potential">${options(prepared.potentialPresets)}</select><p class="muted" data-roster-potential-description></p><label class="toggle-card"><input type="checkbox" id="roster-reorder-depth" checked><span>Reorder Depth Chart<small>Rank the new roster by position and specialist skills. Existing depth-chart locks are preserved.</small></span></label></div>
-          <div id="roster-scheme-config"><label for="roster-offense">Offensive Scheme</label><select id="roster-offense">${options(prepared.offensiveSchemes)}</select><p class="muted" data-roster-offense-description></p><label for="roster-defense">Defensive Scheme</label><select id="roster-defense">${options(prepared.defensiveSchemes)}</select><p class="muted" data-roster-defense-description></p><label for="roster-makeup">Roster Makeup</label><select id="roster-makeup"><option value="preserve">Keep Existing Position Counts</option><option value="scheme">Build to Scheme Needs</option></select><p class="batch-description" data-roster-requirements-description></p><div class="notice" data-roster-scheme-evidence></div></div>
-          <div id="roster-strength-config">${rosterStrengthMarkup()}</div>
-          <div id="roster-appearance-config">${rosterAppearanceMixMarkup()}<label for="roster-skin-tone">Base Skin-Tone Mix</label><select id="roster-skin-tone">${options(prepared.tonePresets)}</select><p class="muted" data-roster-tone-description></p></div>
-        </fieldset>
-      </div></section><p class="notice" id="roster-team-required" role="status">Select at least one team to configure or generate a roster.</p><div class="actions"><button class="button" id="preview">Generate Roster Preview →</button></div>
-      </div>${standardPreviewWorkspace('New Roster Review', 'Review your new players. Apply uses this exact roster without rerolling.', 'apply', 'Back Up & Regenerate Rosters')}`;
-    if(prepared.fileKind==='roster'){document.getElementById('roster-reorder-depth').closest('label').hidden=true;document.getElementById('roster-reorder-depth').checked=false;content.querySelector('.notice p').textContent='Names, faces, size, equipment, class years, ratings, archetypes, development traits and captains. Dynasty-only abilities, skill caps, finances and recruiting fields are not written to Play Now rosters.';content.querySelector('.roster-generator-workspace').insertAdjacentHTML('afterbegin','<div class="notice">Play Now roster file · No season restriction. Reorder the generated teams’ depth charts in-game.</div>');}
-    bindCommon(); const savedSettings=state.toolSettings.get(tool.id);if(savedSettings)rosterMigrateTalentValues(savedSettings);restoreToolSettings();
-    if(typeof addExplicitSelectionModes==='function')addExplicitSelectionModes(content);
-    condenseConfiguration(document.getElementById('roster-build-config'), {title:'Roster Caliber',titleHelp:"Ratings represent the average player OVR, not the game's team OVR rating.",description:'Set current talent, age and future potential separately.',summary:root=>`${configurationLabel(root,'roster-caliber')} · ${configurationLabel(root,'roster-age')} · ${configurationLabel(root,'roster-potential')}`});
-    condenseConfiguration(document.getElementById('roster-strength-config'), {title:'Position Strength',className:'roster-strength-dialog',description:'Choose a ready-made talent mix or give each position group your own share. Ready-made mixes adjust when the roster changes. Your custom percentages stay as entered and must add up to 100%.',defaults:{...rosterDepthDefaults(),'roster-talent-shares':'','roster-talent-mix':'balanced','roster-talent-counts':''},summary:root=>{const mode=configurationRead(root,'roster-talent-mix')?.value;return (mode==='custom'?'Custom shares · Fixed percentages':(RosterTalent.spendingPresets.find(p=>p.id===mode)?.name??'Balanced Roster')+' · Adapts to position counts')+' · '+configurationLabel(root,'roster-distribution')+(rosterDepthGroups.some(g=>configurationRead(root,rosterDepthId(g))?.value)?' · Position overrides':'');},validate:root=>{try{return RosterTalent.allocationError(rosterReadTalent(root),rosterTalentCounts());}catch{return 'Reset this talent mix or choose valid talent shares.';}}});
-    condenseConfiguration(document.getElementById('roster-scheme-config'), {title:'Offensive & Defensive Schemes',titleHelp:'Choose the kind of offense and defense this team plays. Players will tend to fit those schemes. Build to Scheme Needs can move roster spots between positions; the total player count stays the same.',description:'Use the team’s schemes or choose from the game’s native schemes.',summary:root=>`${configurationLabel(root,'roster-offense')} · ${configurationLabel(root,'roster-defense')} · ${configurationLabel(root,'roster-makeup')}`,validate:validateRosterSchemeDraft});
-    condenseConfiguration(document.getElementById('roster-appearance-config'), {title:'Appearance & Names',description:'Choose a face and name mix. Players outside that mix use the base skin-tone settings.',summary:root=>configurationRead(root,'roster-appearance-mix')?.value==='standard'?configurationLabel(root,'roster-skin-tone'):configurationLabel(root,'roster-appearance-mix')+' · '+configurationRead(root,'roster-appearance-percent').value+'%'});
-    document.getElementById('roster-configure-teams').addEventListener('click',openRosterTeamConfiguration);
-    syncRosterGeneratorDraft(content);
-    content.addEventListener('change',()=>{syncRosterGeneratorDraft(content);captureToolSettings();});
+      </div>${standardPreviewWorkspace('New Roster Review', 'Review the generated players. Apply writes this exact roster and creates a backup first.', 'apply', 'Back Up & Regenerate Rosters')}`;
+
+    const picker = content.querySelector('[data-team-picker="roster-teams"]');
+    condenseConfiguration(picker, {
+      title: 'Teams to Regenerate',
+      action: 'Choose Teams',
+      description: 'Search and check the teams to regenerate.',
+      summary: () => rosterTeamScopeSummary(prepared),
+    });
+
+    bindCommon();
+    const saved = state.toolSettings.get(tool.id);
+    if (saved) rosterMigrateTalentValues(saved, Array.isArray(saved['roster-teams']) ? saved['roster-teams'] : []);
+    restoreToolSettings();
+    if (playNow) document.getElementById('roster-reorder-depth').checked = false;
+    document.getElementById('roster-customize').addEventListener('click', openRosterSharedConfiguration);
+    document.getElementById('roster-configure-teams').addEventListener('click', openRosterTeamConfiguration);
+    content.querySelector('.roster-setup').addEventListener('change', () => {
+      if (playNow) document.getElementById('roster-reorder-depth').checked = false;
+      syncRosterGeneratorDraft(content);
+      captureToolSettings();
+      queueMicrotask(syncRosterGeneratorAccess);
+    });
     bindRun(tool.id);
-    const cached=state.genericPreviews.get(tool.id);
-    if(cached){renderResult(document.querySelector('#run-output'),cached);document.querySelector('#apply').disabled=!cached.planId||cached.details.canApply===false;showStandardPreviewStage(true);}
-    syncRosterGeneratorAccess();
-  } catch(error) { if(state.page===tool.id&&state.activeSave?.path===savePath)showError(readableError(error)); }
+    syncRosterGeneratorDraft(content);
+    const cached = state.genericPreviews.get(tool.id);
+    if (cached) {
+      renderResult(document.getElementById('run-output'), cached);
+      document.getElementById('apply').disabled = !cached.planId || cached.details.canApply === false;
+      showStandardPreviewStage(true);
+    }
+  } catch (error) {
+    if (!current()) return;
+    content.innerHTML = `<section class="roster-setup"><header class="toolkit-task-heading"><h2>Roster Settings Could Not Be Loaded</h2></header><p class="notice warning" role="alert">${escapeHtml(readableError(error).message)}</p><div class="actions"><button type="button" class="button" data-roster-retry>Try Again</button></div></section>`;
+    content.querySelector('[data-roster-retry]').addEventListener('click', () => rosterGeneratorPage(tool));
+    bindCommon();
+  }
+}
+
+function rosterTeamScopeSummary(prepared) {
+  const names = selected('#roster-teams');
+  if (!names.length) return 'Choose at least one team.';
+  const count = prepared.teams.filter(team => names.includes(team.name)).reduce((total, team) => total + team.rosterSize, 0);
+  const summary = names.slice(0, 3).join(', ') + (names.length > 3 ? ' +' + (names.length - 3) + ' more' : '');
+  return `${summary} · ${names.length} ${names.length === 1 ? 'team' : 'teams'} · ${count.toLocaleString()} roster spots`;
 }
 function rosterGeneratorOptions() {
   let talentShares;try{talentShares=rosterReadTalent(content);}catch{talentShares={invalid:true};}
   const base={...rosterExtraFromRoot(content),teams:selected('#roster-teams'),preset:document.getElementById('roster-caliber').value,talentShares,talentMix:document.getElementById('roster-talent-mix').value,rosterAge:document.getElementById('roster-age').value,rosterPotential:document.getElementById('roster-potential').value,offensiveScheme:document.getElementById('roster-offense').value,defensiveScheme:document.getElementById('roster-defense').value,skinTonePreset:document.getElementById('roster-skin-tone').value,reorderDepthChart:document.getElementById('roster-reorder-depth').checked,rosterMakeup:document.getElementById('roster-makeup').value};
-  const overrides=JSON.parse(document.getElementById('roster-team-settings').value||'{}'),inheritedExtras=Object.fromEntries(rosterExtraSettingIds.map(id=>[id,configurationValue(document.getElementById(id))]));return {...base,teamConfigurations:Object.fromEntries(base.teams.filter(name=>overrides[name]).map(name=>[name,rosterValuesToOptions({...inheritedExtras,...overrides[name]})]))};
+  const overrides = readRosterSettings('roster-team-settings');
+  const shared = rosterConfigurationValues(content);
+  const teams = new Map((rosterPrepared()?.teams ?? []).map(team => [team.name, team]));
+  const teamConfigurations = Object.fromEntries(base.teams.filter(name => Object.hasOwn(overrides, name)).map(name => {
+    const override = overrides[name];
+    const values = { ...shared, ...override };
+    // Bulk field edits inherit anything the user did not choose to change.
+    if (!Object.hasOwn(override, 'roster-talent-shares') || !Object.hasOwn(override, 'roster-talent-mix')) {
+      rosterRefreshTalentValues(values, rosterTeamPositionCounts(teams.get(name), values));
+    }
+    return [name, rosterValuesToOptions(values)];
+  }));
+  return { ...base, teamConfigurations };
 }
 function rosterTalentCounts(names,root=content) {
   const prepared=state.prepared.get(`roster-generator|${state.activeSave?.path}`),chosen=names??selected('#roster-teams'),teams=prepared?.teams.filter(team=>chosen.includes(team.name)),counts={};
@@ -55,34 +126,38 @@ function rosterRefreshTalentValues(values,counts){
   if(RosterTalent.spendingPresets.some(p=>p.id===mix)){values['roster-talent-shares']=JSON.stringify(RosterTalent.presetShares(counts,mix));values['roster-talent-counts']=JSON.stringify(RosterTalent.groups.map(g=>counts[g]??0));}
   return values;
 }
-function rosterMigrateTalentValues(values,names){
+function rosterMigrateTalentValues(values,names,isTeamOverride=false){
   delete values['roster-talent-locks'];
   rosterMigrateSchemes(values);
-  if(values['roster-team-settings']){try{const overrides=JSON.parse(values['roster-team-settings']);for(const [name,v]of Object.entries(overrides))rosterMigrateTalentValues(v,[name]);values['roster-team-settings']=JSON.stringify(overrides);}catch{values['roster-team-settings']='{}';}}
+  if(values['roster-team-settings']){try{const overrides=JSON.parse(values['roster-team-settings']);for(const [name,v]of Object.entries(overrides))rosterMigrateTalentValues(v,[name],true);values['roster-team-settings']=JSON.stringify(overrides);}catch{values['roster-team-settings']='{}';}}
   if(values['roster-caliber']==='future'){values['roster-caliber']='fcs';values['roster-age']??='youth';}
   if(values['roster-caliber']==='seniors'){values['roster-caliber']='building-blocks';values['roster-age']??='seniors';}
   const legacy=Object.keys(values).filter(key=>key.startsWith('roster-strength-'));
   if(legacy.length&&!values['roster-talent-shares']){const strength=Object.fromEntries(legacy.map(key=>[key.slice('roster-strength-'.length).replace('K-P','K/P'),Number(values[key])||0]));if(Object.values(strength).some(Boolean))values['roster-talent-shares']=JSON.stringify(RosterTalent.fromLegacy(rosterTalentCounts(names),strength));}
   legacy.forEach(key=>delete values[key]);
-  values['roster-talent-mix']??=values.batchSpending||(values['roster-talent-shares']?'custom':'balanced');delete values.batchSpending;
+  if (!isTeamOverride || values.batchSpending || Object.hasOwn(values, 'roster-talent-shares')) {
+    values['roster-talent-mix'] ??= values.batchSpending || (values['roster-talent-shares'] ? 'custom' : 'balanced');
+  }
+  delete values.batchSpending;
   return values;
 }
 function syncRosterGeneratorAccess() {
   const teams=document.getElementById('roster-teams');if(state.page!=='roster-generator'||!teams)return;
   const ready=teams.selectedOptions.length>0,options=document.getElementById('roster-options'),notice=document.getElementById('roster-team-required'),preview=document.getElementById('preview');
-  const overrides=document.getElementById('roster-team-overrides');if(overrides)overrides.hidden=teams.selectedOptions.length<2;
-  if(options)options.disabled=!ready;if(notice)notice.hidden=ready;
+  const overrides=document.getElementById('roster-team-overrides');if(overrides)overrides.hidden=!ready;
+  if (options) options.disabled = !ready;
+  const message = ready ? 'Preview builds a roster without writing the save.' : 'Select at least one team to preview a roster.';
+  if (notice && notice.textContent !== message) notice.textContent = message;
   if(preview){if(!ready){preview.disabled=true;preview.dataset.rosterTeamGate='true';}else if(preview.dataset.rosterTeamGate){delete preview.dataset.rosterTeamGate;preview.disabled=false;}}
   if(!ready){state.genericPreviews.delete('roster-generator');const apply=document.getElementById('apply');if(apply)apply.disabled=true;}
-  const presets=content.querySelector('.config-presets');if(presets)presets.hidden=!ready;
-  const reset=document.getElementById('reset-tool-defaults');if(reset)reset.disabled=!ready;
+
 }
 function rosterStrengthMarkup(){
   const sections=[['Offense',[['QB','Quarterback'],['HB','Halfback'],['FB','Fullback'],['WR','Wide Receiver'],['TE','Tight End'],['OL','Offensive Line']]],['Defense',[['EDGE','Edge Rusher'],['DT','Defensive Tackle'],['LB','Linebacker'],['CB','Cornerback'],['SS','Strong Safety'],['FS','Free Safety']]],['Specialists',[['K/P','Kicker / Punter']]]];
   const help=(label,text)=>modelHelpButton(label,text);
   return `<input type="hidden" id="roster-talent-mix" value="balanced"><input type="hidden" id="roster-talent-counts" value=""><input type="hidden" id="roster-talent-shares" value=""><div class="roster-spending-presets"><label>Starting Mix<select data-roster-spending-preset><option value="" disabled>Custom Mix</option>${RosterTalent.spendingPresets.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></label></div><div class="roster-strength-toolbar"><span>Move talent between groups without changing your roster’s average OVR. ${help('Talent Shares','Decide where the team puts its talent. A bigger share makes that position group stronger. A group with more players needs more of the budget. All shares must add up to 100%; lowering one leaves more for the others. Specialists always keep a minimum share.')}</span><div class="roster-strength-toolbar-actions"><button type="button" class="button secondary" data-roster-randomize>Randomize</button><button type="button" class="button secondary" data-roster-normalize>Normalize to 100%</button></div></div><p class="notice" data-roster-estimate-note hidden></p><p class="notice" data-roster-custom-counts-note hidden role="status">Position counts changed. Your custom percentages are unchanged; estimated OVRs now reflect the new number of players in each group.</p>
     ${rosterDistributionMarkup()}<section class="roster-talent-budget" data-roster-budget aria-label="Talent budget"><div><strong>Talent Budget</strong><span data-roster-talent-status role="status" aria-live="polite"></span></div><progress max="100" value="100" data-roster-budget-progress aria-label="Allocated talent budget"></progress><strong data-roster-talent-total>100% / 100%</strong></section>
-    <table class="roster-strength-table"><colgroup><col class="roster-position-column"><col class="roster-slider-column"><col class="roster-percent-column"><col class="roster-ovr-column"></colgroup><thead><tr><th scope="col">Position</th><th scope="col" colspan="2">Talent Share</th><th scope="col">Est. Avg OVR ${help('Estimated Average OVR','About how strong the average player in this group should be. Individual players will vary. This is not the team rating shown by the game. Finish a 100% talent mix for the final estimate.')}</th></tr></thead>${sections.map(([section,groups])=>`<tbody><tr class="roster-strength-section"><th scope="rowgroup" colspan="4">${section}</th></tr>${groups.map(([group,label])=>`<tr class="roster-strength-row"><th scope="row"><span class="roster-position-badge" data-unit="${section.toLowerCase()}">${group}</span><span class="roster-position-name">${label}</span></th><td><input type="range" min="0" max="100" step="1" value="0" data-roster-talent="${group}" aria-label="${group} share of talent budget"></td><td><div class="roster-share-stepper"><button type="button" data-roster-step="${group}" data-step="-1" aria-label="Decrease ${group} talent share">−</button><div><input type="number" min="0" max="100" step="1" value="0" data-roster-talent-number="${group}" aria-label="${group} talent share percentage"><span aria-hidden="true">%</span></div><button type="button" data-roster-step="${group}" data-step="1" aria-label="Increase ${group} talent share">+</button></div></td><td><strong data-roster-target="${group}">—</strong></td></tr>`).join('')}</tbody>`).join('')}</table>`;
+    <div class="preview-scroll roster-talent-table-scroll" tabindex="0" role="region" aria-label="Position talent shares"><table class="roster-strength-table"><colgroup><col class="roster-position-column"><col class="roster-slider-column"><col class="roster-percent-column"><col class="roster-ovr-column"></colgroup><thead><tr><th scope="col">Position</th><th scope="col" colspan="2">Talent Share</th><th scope="col">Est. Avg OVR ${help('Estimated Average OVR','About how strong the average player in this group should be. Individual players will vary. This is not the team rating shown by the game. Finish a 100% talent mix for the final estimate.')}</th></tr></thead>${sections.map(([section,groups])=>`<tbody><tr class="roster-strength-section"><th scope="rowgroup" colspan="4">${section}</th></tr>${groups.map(([group,label])=>`<tr class="roster-strength-row"><th scope="row"><span class="roster-position-badge" data-unit="${section.toLowerCase()}">${group}</span><span class="roster-position-name">${label}</span></th><td><input type="range" min="0" max="100" step="1" value="0" data-roster-talent="${group}" aria-label="${group} share of talent budget"></td><td><div class="roster-share-stepper"><button type="button" data-roster-step="${group}" data-step="-1" aria-label="Decrease ${group} talent share">−</button><div><input type="number" min="0" max="100" step="1" value="0" data-roster-talent-number="${group}" aria-label="${group} talent share percentage"><span aria-hidden="true">%</span></div><button type="button" data-roster-step="${group}" data-step="1" aria-label="Increase ${group} talent share">+</button></div></td><td><strong data-roster-target="${group}">—</strong></td></tr>`).join('')}</tbody>`).join('')}</table></div>`;
 }
 function rosterCaliberAverage(root,prepared){
   const caliber=configurationRead(root,'roster-caliber')??document.getElementById('roster-caliber'),preset=prepared?.presets.find(p=>p.id===caliber?.value);
@@ -136,7 +211,27 @@ function syncRosterGeneratorDraft(root) {
   for(const [id,descriptionKey,items] of [['roster-age','roster-age',prepared?.agePresets],['roster-potential','roster-potential',prepared?.potentialPresets],['roster-offense','roster-offense',prepared?.offensiveSchemes],['roster-defense','roster-defense',prepared?.defensiveSchemes]]){const control=configurationRead(root,id),description=root.querySelector(`[data-${descriptionKey}-description]`);if(control&&description)description.textContent=items?.find(item=>item.id===control.value)?.description??'';}
   syncRosterSchemeDraft(root);
   syncRosterTalent(root);
-  if(root===content){syncRosterGeneratorAccess();const node=document.querySelector('[data-roster-override-summary]');if(node){let overrides={};try{overrides=JSON.parse(document.getElementById('roster-team-settings').value);}catch{}const custom=selected('#roster-teams').filter(name=>overrides[name]);node.textContent=custom.length?`${custom.length} team-specific configurations · ${custom.slice(0,2).join(', ')}${custom.length>2?' +'+(custom.length-2)+' more':''}`:'All teams use the shared settings above.';}}
+  if (root === content) {
+    syncRosterGeneratorAccess();
+    const overrides = readRosterSettings('roster-team-settings');
+    const custom = selected('#roster-teams').filter(name => Object.hasOwn(overrides, name));
+    const overrideSummary = content.querySelector('[data-roster-override-summary]');
+    if (overrideSummary) overrideSummary.textContent = custom.length
+      ? custom.length + (custom.length === 1 ? ' team has' : ' teams have') + ' custom settings.'
+      : 'All selected teams use Shared Settings.';
+    const sharedSummary = content.querySelector('[data-roster-shared-summary]');
+    if (sharedSummary) {
+      const mix = document.getElementById('roster-talent-mix').value;
+      const talent = mix === 'custom' ? 'Custom talent mix' : RosterTalent.spendingPresets.find(preset => preset.id === mix)?.name;
+      const appearance = document.getElementById('roster-appearance-mix').value === 'standard'
+        ? configurationLabel(content, 'roster-skin-tone')
+        : configurationLabel(content, 'roster-appearance-mix') + ' · ' + document.getElementById('roster-appearance-percent').value + '%';
+      const offense = configurationLabel(content, 'roster-offense'), defense = configurationLabel(content, 'roster-defense');
+      const schemes = document.getElementById('roster-offense').value === 'auto' && document.getElementById('roster-defense').value === 'auto'
+        ? 'Keep team schemes' : [offense, defense].filter(Boolean).join(' / ');
+      sharedSummary.textContent = [talent, appearance, schemes].filter(Boolean).join(' · ');
+    }
+  }
 }
 function rosterPositionReview(row) {
   const original=row.before?.Position??row.originalPosition,current=row.fields?.Position??row.position;
@@ -153,7 +248,7 @@ function rosterGeneratorResults(result) {
   const fact = (label, value) => `<div><dt>${escapeHtml(label)}</dt><dd><strong>${escapeHtml(pretty(value))}</strong></dd></div>`;
   const cards = rows.map(row => {
     const before=row.before, after=row.fields;
-    return `<article class="roster-player-card"><header><img data-team-logo src="${forceLogoUrl(row.team)}" alt=""><div><strong>#${after.JerseyNum} ${escapeHtml(row.player)}${rosterPositionBadge(row)}</strong><span>${escapeHtml(row.team)} · ${escapeHtml(row.position)} · ${after.RedshirtStatus==='Previous'?'RS ':''}${escapeHtml(after.SchoolYear)}</span></div><div class="roster-overall">${escapeHtml(displayRating(after.OverallRating))}<small>Player OVR</small></div></header><p class="muted">Replaces #${before.JerseyNum} ${escapeHtml(row.oldPlayer)}${rosterPositionReview(row).previous?` · ${escapeHtml(rosterPositionReview(row).previous)}`:''}</p><dl>${fact('Archetype',after.PlayerType)}${fact('Development',after.TraitDevelopment)}${fact('Height / Weight',row.measurements?row.measurements.after.height+' · '+row.measurements.after.weight:'—')}${fact('Hometown',after.PLYR_HOME_TOWN+', '+pretty(after.PLYR_HOME_STATE))}${fact('Athletic Profile',row.provenance.athleticName??'Balanced')}${fact('Captain',after.PLYR_ISCAPTAIN?'Team Captain':'No')}${result.details.fileKind==='roster'?'':fact('NIL Cost',after.CurrentNILCompensation??0)}</dl>${row.brother?`<p class="roster-family">Brother of ${escapeHtml(row.brother)}</p>`:''}<div class="roster-key-ratings">${(row.highlights??[]).map(rating=>`<div><span>${escapeHtml(rating.label)}</span><strong>${escapeHtml(displayRating(rating.value))}</strong></div>`).join('')}</div>${row.backstory?`<section class="roster-backstory"><h3>${escapeHtml(row.backstory.title)}</h3><p>${escapeHtml(row.backstory.text)}</p></section>`:''}<details data-roster-details="fields" data-roster-row="${row.row}"><summary>All Ratings & Player Details<span class="roster-detail-owner"> for ${escapeHtml(row.player)}</span></summary><div data-roster-detail-body></div></details><details data-roster-details="equipment" data-roster-row="${row.row}"><summary>Equipment & Generation Details<span class="roster-detail-owner"> for ${escapeHtml(row.player)}</span></summary><div data-roster-detail-body></div></details></article>`;
+    return `<article class="roster-player-card"><header><img data-team-logo src="${forceLogoUrl(row.team)}" alt=""><div><strong>#${after.JerseyNum} ${escapeHtml(row.player)}${rosterPositionBadge(row)}</strong><span>${escapeHtml(row.team)} · ${escapeHtml(row.position)} · ${after.RedshirtStatus==='Previous'?'RS ':''}${escapeHtml(after.SchoolYear)}</span></div><div class="roster-overall">${escapeHtml(displayRating(after.OverallRating))}<small>Player OVR</small></div></header><p class="muted">Replaces #${before.JerseyNum} ${escapeHtml(row.oldPlayer)}${rosterPositionReview(row).previous?` · ${escapeHtml(rosterPositionReview(row).previous)}`:''}</p><dl>${fact('Archetype',after.PlayerType)}${fact('Development',after.TraitDevelopment)}${fact('Height / Weight',row.measurements?row.measurements.after.height+' · '+row.measurements.after.weight:'—')}${fact('Hometown',after.PLYR_HOME_TOWN+', '+pretty(after.PLYR_HOME_STATE))}${fact('Athletic Profile',row.provenance.athleticName??'Balanced')}${fact('Captain',after.PLYR_ISCAPTAIN?'Team Captain':'No')}${result.details.fileKind==='roster'?'':fact('NIL Cost',after.CurrentNILCompensation??0)}</dl>${row.brother?`<p class="roster-family">Brother of ${escapeHtml(row.brother)}</p>`:''}<div class="roster-key-ratings">${(row.highlights??[]).map(rating=>`<div><span>${escapeHtml(rating.label)}</span><strong>${escapeHtml(displayRating(rating.value))}</strong></div>`).join('')}</div>${row.backstory?`<section class="roster-backstory"><h3>${escapeHtml(row.backstory.title)}</h3><p>${escapeHtml(row.backstory.text)}</p></section>`:''}<details class="tactile-disclosure" data-roster-details="fields" data-roster-row="${row.row}"><summary>All Ratings & Player Details<span class="roster-detail-owner"> for ${escapeHtml(row.player)}</span></summary><div data-roster-detail-body></div></details><details class="tactile-disclosure" data-roster-details="equipment" data-roster-row="${row.row}"><summary>Equipment & Generation Details<span class="roster-detail-owner"> for ${escapeHtml(row.player)}</span></summary><div data-roster-detail-body></div></details></article>`;
   }).join('');
   const depth=rosterDepthReview(result);
   const table = `<div class="preview-scroll"><table><thead><tr><th>Team</th><th>Position</th><th>Original Player</th><th>Generated Player</th><th>Class</th><th>Archetype</th><th>Athleticism</th><th>Backstory</th><th>Development</th><th>Size</th><th>OVR</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.position)}</td><td>#${row.before.JerseyNum} ${escapeHtml(row.oldPlayer)}</td><td>#${row.fields.JerseyNum} ${escapeHtml(row.player)}${rosterPositionBadge(row)}</td><td>${row.fields.RedshirtStatus === 'Previous' ? 'RS ' : ''}${escapeHtml(row.classYear)}</td><td>${escapeHtml(pretty(row.fields.PlayerType))}</td><td>${escapeHtml(row.provenance.athleticName??'Balanced')}</td><td class="roster-backstory-cell">${row.backstory?`<strong>${escapeHtml(row.backstory.title)}</strong><p>${escapeHtml(row.backstory.text)}</p>`:'—'}</td><td>${escapeHtml(pretty(row.fields.TraitDevelopment))}</td><td>${escapeHtml(row.measurements?.after.height??'—')}<br>${escapeHtml(row.measurements?.after.weight??'—')}</td><td>${escapeHtml(displayRating(row.overall))}</td></tr>`).join('')}</tbody></table></div>`;

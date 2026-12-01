@@ -1,13 +1,5 @@
 /* The same setup frame, cards and actions used by the equipment tools. */
 .workspace:has(.ui-other-workspace){grid-template-columns:minmax(0,1fr)}
-.ui-pending-workspace>:not([data-ui-pending-message]){display:none!important}
-.ui-pending-message{padding:24px;border:1px solid var(--border);border-radius:var(--ui-radius);background:var(--surface)}
-.ui-pending-message h2{font-size:15px;margin:0 0 20px}
-.ui-inline-setting .tool-inline-body{display:flex;flex-direction:column;gap:12px;min-width:0;margin-top:auto}
-.ui-inline-setting .tool-control-field{max-width:none;width:100%}
-.ui-inline-field>label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
-.ui-inline-field>label .model-help-button{display:none}
-.tool-section-content>.ui-settings-grid+.ui-settings-grid{margin-top:16px}
 .help-search-controls.history-filter-controls{grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));align-items:end;gap:16px}
 .history-filter-controls>label{margin:0;min-width:0}
 .history-filter-controls input,.history-filter-controls select{display:block;width:100%;min-width:0;min-height:38px;margin-top:6px}
@@ -95,3 +87,94 @@
 .tool-memory-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid var(--line);border-radius:6px;background:var(--surface);margin-top:16px;min-width:0}.tool-memory-row>div{display:grid;gap:5px;min-width:0}.tool-memory-row span{color:var(--subtle-ink);font-size:12px}.tool-memory-row button{flex-shrink:0}.tool-quickstart-memory>.ui-choice{margin-bottom:16px}@media(max-width:680px){.tool-memory-row{align-items:flex-start;flex-direction:column}.tool-memory-row button{align-self:flex-end}}
 
 .history-dynasty-scope{margin:0 0 16px}.history-dynasty-scope button{min-height:38px;padding:8px 14px;font-size:12px}.history-dynasty-scope button:disabled{opacity:.45;cursor:not-allowed}
+
+/* Keep choices and their editors aligned with the equipment controls. */
+.tool-choice-list,
+.tool-disclosure-body {
+  display: grid;
+  gap: var(--ui-space-2);
+  min-width: 0;
+}
+.experimental-ui .ui-other-workspace .tool-tactile-choice {
+  margin: 0;
+  padding: var(--ui-space-2) 12px;
+  cursor: pointer;
+}
+.ui-other-workspace .tool-tactile-choice .ui-field-caption { justify-content: space-between; }
+.ui-other-workspace .tool-tactile-choice .ui-option-copy > .muted {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--reading-size, .82rem);
+}
+.experimental-ui .ui-other-workspace :is(.tool-section-content, .tool-disclosure-body) > .configuration-entry {
+  margin: 0;
+  border-inline-start: 1px solid var(--line);
+  border-radius: var(--ui-radius);
+}
+.experimental-ui .ui-other-workspace .tool-section-content > .configuration-entry + .configuration-entry {
+  margin-top: var(--ui-space-2);
+}
+.ui-other-workspace .tool-disclosure-body > .tool-control-field > p,
+.ui-other-workspace #force-profile-description {
+  margin-block: var(--ui-space-2);
+}
+[data-ui-tool-review] .tool-review-guidance {
+  margin: 0 0 var(--ui-space-3);
+  color: var(--muted);
+}
+[data-ui-tool-review] .tool-disclosure-body > .metric { margin: 0; }
+[data-ui-tool-review] .tool-section-content > .ui-config-review { margin-bottom: var(--ui-space-4); }
+
+@media (min-width: 761px) {
+  .ui-other-workspace .tool-boost-fields {
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+}
+
+/* Keep the model controls inside their panel even when labels and tabs wrap. */
+.tool-model-editor :is(.configuration-body, .configuration-page, .model-slider-section, .model-slider) {
+  min-inline-size: 0;
+}
+.tool-model-editor .model-slider-section {
+  margin-block: 0 var(--ui-space-2);
+  max-inline-size: 100%;
+}
+.tool-model-editor .model-slider > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ui-space-2);
+}
+.tool-model-editor .model-slider-caption {
+  align-items: start;
+  white-space: normal;
+}
+.tool-model-editor .model-slider-caption > label {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.tool-model-editor .model-slider-caption .model-help-button {
+  flex: none;
+}
+.tool-model-editor .model-slider > input[type="range"] {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.tool-model-editor .model-preset-toolbar,
+.tool-model-editor .model-slider-section .percentage-total {
+  flex-wrap: wrap;
+}
+.tool-model-editor :is(.model-preset-toolbar, .percentage-total) .button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.tool-model-editor details.model-slider-section > :is(.model-slider, .percentage-total) {
+  margin-inline: var(--ui-space-3);
+}

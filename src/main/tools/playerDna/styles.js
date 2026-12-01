@@ -2,7 +2,6 @@ import {weightPounds} from '../../../shared/playerMeasurements.js';
 
 // The save calls Lean "Freshman". This is the in-game visual order.
 const builds = ['Freshman','Thin','Standard','Muscular','Heavy'];
-const muscularPositions = new Set(['LE','RE','TE','FB','LOLB','MLB','ROLB']);
 export const buildLabel = value => value === 'Freshman' ? 'Lean' : value;
 export const knownBuild = value => builds.includes(value);
 
@@ -15,12 +14,12 @@ function weighted(choices, random) {
   return choices.at(-1)?.value;
 }
 
-export function bodyTypeOdds(height, storedWeight, position) {
+export function bodyTypeOdds(height, storedWeight) {
   if (!Number.isInteger(height) || height < 60 || height > 90 || !Number.isInteger(storedWeight)) return [];
   const pounds = weightPounds(storedWeight);
   if (pounds === null || storedWeight > 255) return [];
   const adjustedWeight = pounds + 5 * (73 - height);
-  const bands = [[172,16],[190,20],[muscularPositions.has(position) ? 234 : 237,24],[278,24]];
+  const bands = [[172,16],[190,20],[224,30],[278,24]];
   for (const [index, [midpoint, width]] of bands.entries()) {
     const lower = midpoint - width / 2;
     if (adjustedWeight <= lower) return [{value:builds[index],weight:1}];
@@ -34,7 +33,14 @@ export function bodyTypeOdds(height, storedWeight, position) {
 }
 
 export function chooseBodyType(height, storedWeight, position, random = Math.random) {
-  return weighted(bodyTypeOdds(height, storedWeight, position), random) ?? null;
+  return weighted(bodyTypeOdds(height, storedWeight), random) ?? null;
+}
+
+export function bodyTypeNeedsMeasurementReview(current, height, storedWeight) {
+  const index = builds.indexOf(current);
+  const candidates = bodyTypeOdds(height, storedWeight).filter(choice => choice.weight > 0);
+  return index >= 0 && candidates.length > 0
+    && candidates.every(choice => index - builds.indexOf(choice.value) >= 3);
 }
 
 const numbered = (prefix, first, last) => Array.from({length:last-first+1}, (_, index) => `${prefix} ${first+index}`);

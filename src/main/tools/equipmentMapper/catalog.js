@@ -1,5 +1,5 @@
 import MapperEditor from '../../../shared/mapperEditor.cjs';
-import {EQUIPMENT_ITEMS,RAW_314,equipmentSemantics,itemBrand,equipmentForSelectedMods,equipmentModContext,equipmentAssetIdentity} from '../equipment/catalog.js';
+import {EQUIPMENT_ITEMS,RAW_314,equipmentSemantics,itemBrand,equipmentForSelectedMods,equipmentModContext,equipmentAssetIdentity,equipmentMenuLabel} from '../equipment/catalog.js';
 import {REMOVAL_NAMED_ITEMS} from '../equipment/core/removalInventory.js';
 import {MOD_FACE_PAINT_ITEMS,VANILLA_FACE_PAINT_OPTIONS} from '../equipment/core/facepaint.js';
 import {UNLOCKED_TATTOO_POOL} from '../equipment/core/tattoos.js';
@@ -9,10 +9,11 @@ import {ACE_PANTS_STRINGS,isAceLegTattoo} from '../equipment/aceInventory.js';
 
 export function normalizeMapperMods(value){
  if(!value||value.confirmed!==true)throw Error('Choose the equipment mods you use before opening Equipment Mapper.');
- for(const key of ['unlocked','raw','eljax','gameday','specter'])if(value[key]!==undefined&&typeof value[key]!=='boolean')throw Error('Choose equipment mods using the checkboxes.');
+ for(const key of ['unlocked','raw','eljax','gameday','specter','aceQa'])if(value[key]!==undefined&&typeof value[key]!=='boolean')throw Error('Choose equipment mods using the checkboxes.');
  if(value.eljax!==undefined&&value.gameday!==undefined&&value.eljax!==value.gameday)throw Error('GameDay Gear selections do not agree.');
  const ace=EquipmentCollisions.validateAce(value.ace,value.unlocked);
- return {confirmed:true,unlocked:value.unlocked===true,raw:value.raw===true,eljax:(value.eljax??value.gameday)===true,...(ace?{ace}: {}),...(value.specter===true?{specter:true}:{})};
+ if(value.aceQa&&!ace)throw Error(`Enable Ace’s Equipment Additions before using the v${EquipmentCollisions.aceVersion} equipment catalog.`);
+ return {confirmed:true,unlocked:value.unlocked===true,raw:value.raw===true,eljax:(value.eljax??value.gameday)===true,...(ace?{ace}: {}),...(value.aceQa?{aceQa:true}:{}),...(value.specter===true?{specter:true}:{})};
 }
 const namedOrigin=item=>{
  const found=Object.entries(MOD_FACE_PAINT_ITEMS).find(([,items])=>items.includes(item.itemName));if(found)return found[0];
@@ -20,8 +21,34 @@ const namedOrigin=item=>{
  if(/raw/i.test(item.itemName))return 'raw';
  return 'unlocked';
 };
-export function mapperCatalog(mods){
- mods=normalizeMapperMods(mods);
+// Preview may annotate its local catalog. Keep the worker's source copy private.
+let lastCatalog;
+export function mapperCatalog(selection){
+ const mods=normalizeMapperMods(selection), key=JSON.stringify(mods);
+ if(lastCatalog?.key!==key)lastCatalog={key,library:buildCatalog(mods)};
+ return structuredClone(lastCatalog.library);
+}
+let retiredCatalog;
+export function mapperRetiredChoices(mods, library) {
+ const key = JSON.stringify(mods);
+ if (retiredCatalog?.key === key) return retiredCatalog.choices;
+ const current = new Map(MapperEditor.withCategories(library.items).map(item => [item.id, item]));
+ const choices = Object.fromEntries(['raw', 'eljax'].map(source => {
+  const previous = buildCatalog({...mods, [source]:true});
+  const before = MapperEditor.withCategories(previous.items);
+  const retiredIds = new Set(previous.items.filter(item => item.origin === source).map(item => item.id));
+  const unavailable = before.filter(item => retiredIds.has(item.id) || item.categorySelection && item.memberIds.some(id => retiredIds.has(id)));
+  const affected = unavailable.filter(item => {
+   const replacement = current.get(item.id);
+   if (!replacement || !item.categorySelection) return !replacement || replacement.origin !== item.origin;
+   return item.memberIds.some(id => retiredIds.has(id));
+  });
+  return [source, Object.fromEntries(affected.map(item => [item.id, item.name]))];
+ }));
+ retiredCatalog = {key, choices};
+ return choices;
+}
+function buildCatalog(mods){
  const context=equipmentModContext(mods);
  const catalog=new Map(EQUIPMENT_ITEMS.map(item=>[item.itemName,item]));
  for(const [itemName,slot,displayName]of [['Undershirt_None','InnerShirt','No Undershirt'],['BottomBase_None','InnerPants','No Leg Base Layer'],['NeckWear_None','NeckWear','No Neckwear'],['ArmTattoo_None','LeftArmTattoo','No Arm Tattoo'],['ArmTattoo_None','RightArmTattoo','No Arm Tattoo'],['LegTattoo_None','LeftLegTattoo','No Leg Tattoo'],['LegTattoo_None','RightLegTattoo','No Leg Tattoo']]){
@@ -35,12 +62,13 @@ export function mapperCatalog(mods){
  for(const original of catalog.values()){
   const known=equipmentForSelectedMods(original,context);
   if(known.origin==='unverified'||known.specterPending||!known.slots?.length)continue;
+  if(known.requiresAceQa&&!mods.aceQa)continue;
   const required=['unlocked','raw','eljax','ace','specter'].includes(known.origin)?known.origin:null;if(required&&!mods[required])continue;
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);
   const slots=cap?['GuardianCap']:[...new Set(known.slots)];
   const category=cap?'Guardian Caps':/^GuardianCap_RawLongDreadlocks/.test(known.itemName)?'Dreadlocks':/^GuardianCap_Raw.*SkullCap/.test(known.itemName)?'Skullcaps':oldCategory;
-  const name=known.itemName==='GuardianCap_None'?'No Guardian Cap':known.displayName??mapperItemName(known.itemName),colors=equipmentSemantics(known.itemName,context)?.colors??[],brand=mapperBrandLabel(itemBrand(known)||'Universal'),variants=[];
+  const name=known.itemName==='GuardianCap_None'?'No Guardian Cap':equipmentMenuLabel(known.itemName,known.displayName??mapperItemName(known.itemName),context,known.origin),colors=equipmentSemantics(known.itemName,context)?.colors??[],brand=mapperBrandLabel(itemBrand(known)||'Universal'),variants=[];
   const linkedLegs=isAceLegTattoo(known.itemName);
   for(const slot of slots){
    const id='catalog:'+slot+':'+known.itemName,element={slotType:slot,itemAssetName:known.itemName};
@@ -48,7 +76,7 @@ export function mapperCatalog(mods){
    if(!presentationOnly)variants.push(id);
    if(linkedLegs)element.itemInstanceTag=known.itemName;
    const dependent=known.itemName===ACE_PANTS_STRINGS?{WaistWearOverride:null}:{};
-   items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly?{legacy:true}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
+   items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||known.legacyAceNecklace?{legacy:true}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
   }
   // Keep persisted IDs resolvable, but never offer the old incorrect slot.
   // Saved cap rules now target the verified GuardianCap slot.
@@ -71,7 +99,7 @@ export function mapperCatalog(mods){
     item.legacy=true;
     item.legacyCategories??=[{category:oldCategory,slot:item.slot}];
    }
-  }else groups.push({id:mapperDigest(known.itemName),asset:known.itemName,assets:[known.itemName],name,category,brand,colors,slots:linkedLegs?slots.slice(0,1):slots,variantIds:variants,wearers:[],usage:0,copyable:true});
+  }else if(!known.legacyAceNecklace)groups.push({id:mapperDigest(known.itemName),asset:known.itemName,assets:[known.itemName],name,category,brand,colors,slots:linkedLegs?slots.slice(0,1):slots,variantIds:variants,wearers:[],usage:0,copyable:true});
  }
  const emptyNames={InnerShirt:'Undershirt',InnerPants:'Leg Base Layer',NeckWear:'Neckwear',Neckpad:'Neck Pad',
   FaceWear:'Face Covering',WaistWear:'Waist Gear',MouthWear:'Mouthpiece',GuardianCap:'Guardian Cap'};

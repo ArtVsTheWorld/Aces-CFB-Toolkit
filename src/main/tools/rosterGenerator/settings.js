@@ -77,16 +77,3 @@ export function observedFirstNames(catalog,appearance,mix="standard") {
   if(!nameIndexes.has(catalog)){const index=new Map();for(const item of catalog.appearances){const head=item.fields.GenericHeadAssetName;if(!index.has(head))index.set(head,new Set());if(item.firstToken)index.get(head).add(item.firstToken);}nameIndexes.set(catalog,index);}
   return [...(nameIndexes.get(catalog).get(appearance.fields.GenericHeadAssetName)??[])].sort();
 }
-const standardFirstIndexes=new WeakMap();
-export function standardFirstNamePool(catalog,appearance) {
-  if(!standardFirstIndexes.has(catalog))standardFirstIndexes.set(catalog,new Map());
-  const index=standardFirstIndexes.get(catalog),head=appearance.fields.GenericHeadAssetName;
-  if(!index.has(head)){
-    const observed=observedFirstNames(catalog,appearance);
-    const preferred=(observed.length?observed:catalog.names.first).filter(name=>name&&Buffer.byteLength(name,'utf8')<=17);
-    const keys=new Set(preferred.map(name=>name.toLowerCase()));
-    const additions=(catalog.names.standardAdditions?.first??[]).filter(name=>!keys.has(name.toLowerCase()));
-    index.set(head,{preferred,additions,names:[...preferred,...additions]});
-  }
-  return index.get(head);
-}

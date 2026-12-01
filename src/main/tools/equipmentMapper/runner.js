@@ -3,7 +3,7 @@ import {assertEquipmentUserProtection,equipmentUserProtectionAudit} from '../equ
 import path from 'node:path';
 import {createMapperReviewSource,applyMapperReviewChoices,normalizeMapperReviewChoices} from './conflictReview.js';
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
-import {mapperCatalog,normalizeMapperMods} from './catalog.js';
+import {mapperCatalog,mapperRetiredChoices,normalizeMapperMods} from './catalog.js';
 import {toolProgress} from '../../services/toolProgress.js';
 import {loadEquipmentTables,buildTeamNames,buildRosterPlayerRows,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,cacheEquipmentPlan,applyEquipmentPlan} from '../equipment/shared.js';
 import {parseRef,sf} from '../equipment/openSave.js';
@@ -13,7 +13,8 @@ import {displayPosition} from '../../../shared/localization.js';
 import {mapperItemPresentation} from './library.js';
 import {isVisualOverflowStorage} from '../equipment/visualStorage.js';
 import {createVisualDraft,finalizeVisualDraft} from '../equipment/visualDraft.js';
-import {mapperTargetSession} from './targets.js';
+import {protectedTattooVisualRows} from '../equipment/realTattooProtection.js';
+import {mapperTargetSession,currentMapperPreparation,rememberMapperPreparation} from './targets.js';
 import {removalCatalog} from '../equipment/core/removal.js';
 import {countMapperAllocationChanges} from './rules.js';
 
@@ -40,10 +41,18 @@ export function mapperSources(loaded){
   return sources;
 }
 export async function prepareEquipmentMapper({savePath,schemaPath,options={}}){
-  const mods=normalizeMapperMods(options.mods),fingerprint=saveFingerprint(savePath),loaded=await loadEquipmentTables(savePath,schemaPath,true,false,{players:PLAYER_PICKER_FIELDS}),players=mapperPlayers(loaded),sources=players,library=mapperCatalog(mods);
+  const mods=normalizeMapperMods(options.mods), fingerprint=saveFingerprint(savePath);
+  const key=JSON.stringify([path.resolve(savePath),fingerprint,path.resolve(schemaPath),saveFingerprint(schemaPath),mods]);
+  const current=currentMapperPreparation(key);
+  if(current)return current;
+  const loaded=await loadEquipmentTables(savePath,schemaPath,true,false,{players:PLAYER_PICKER_FIELDS}),players=mapperPlayers(loaded),library=mapperCatalog(mods);
   if(saveFingerprint(savePath)!==fingerprint)throw new Error('The save changed while reading equipment. Reload Equipment Mapper.');
   const describe=({rawData,branding,visualRow,teamIndex,...player})=>player;
-  return {...(loaded.userProtection.playerRows.size?{rtgProtection:equipmentUserProtectionAudit(loaded)}:{}),mods:library.mods,catalog:true,fingerprint,targetSessionId:mapperTargetSession(savePath,fingerprint,players,library),removableAssets:removalCatalog().map(item=>item.value),groups:library.groups,items:library.items.map(({element,context,locations,...item})=>({...item,implicitOccurrences:locations.filter(location=>location.implicitSlot).length,configuration:JSON.stringify({element,context})})),issues:library.issues,players:players.map(describe),libraryPlayers:sources.map(describe),teams:[...new Set(players.map(player=>player.team))].sort((a,b)=>a.localeCompare(b)),positions:[...new Set(players.map(player=>player.position))]};
+  const described=players.map(describe);
+  const removableAssets=removalCatalog({installedSources:mods}).map(item=>item.value);
+  const prepared = {...(loaded.userProtection.playerRows.size?{rtgProtection:equipmentUserProtectionAudit(loaded)}:{}),mods:library.mods,catalog:true,fingerprint,targetSessionId:mapperTargetSession(savePath,fingerprint,players,library),removableAssets,groups:library.groups,items:library.items.map(({element,context,locations,...item})=>({...item,implicitOccurrences:locations.filter(location=>location.implicitSlot).length,configuration:JSON.stringify({element,context})})),issues:library.issues,players:described,libraryPlayers:described,teams:[...new Set(players.map(player=>player.team))].sort((a,b)=>a.localeCompare(b)),positions:[...new Set(players.map(player=>player.position))]};
+  prepared.retiredCatalogChoices = mapperRetiredChoices(mods, library);
+  return rememberMapperPreparation(prepared.targetSessionId,key,prepared);
 }
 export async function runEquipmentMapper(context){
   if(context.mode==='apply'){
@@ -61,10 +70,12 @@ export async function runEquipmentMapper(context){
   if(parent&&parent.saveFingerprint!==fingerprint)throw Error('The save changed after Preview. Run Preview again before reviewing conflicts.');
   if(!parent&&context.options?.fingerprint!==fingerprint)throw new Error('The equipment library is out of date. Reload Equipment Mapper before Preview.');
   let reviewSource=parent?.mapperReviewSource??null;
-  const mods=normalizeMapperMods(reviewSource?.mods??context.options?.mods),rules=reviewSource?.rules??context.options?.rules,loaded=await loadEquipmentTables(context.savePath,context.schemaPath,true),players=parent?null:mapperPlayers(loaded),library=mapperCatalog(mods);
+  const mods=normalizeMapperMods(reviewSource?.mods??context.options?.mods),rules=reviewSource?.rules??context.options?.rules,loaded=await loadEquipmentTables(context.savePath,context.schemaPath,true),library=mapperCatalog(mods);
+  const protectedTattoos=protectedTattooVisualRows(loaded,context.options?.installedSources);
+  const players=parent?null:mapperPlayers(loaded).map(player=>({...player,tattoosProtected:protectedTattoos.has(player.visualRow)}));
   const reviewed=parent?applyMapperReviewChoices(reviewSource,context.options.reviewDecisions):null;
   const preview=reviewed?.preview??buildMapperPreview(players,library,rules);
-  const draft=createVisualDraft(loaded.visuals);loaded.visuals=draft.table;
+  const draft=createVisualDraft(loaded.visuals,protectedTattoos);loaded.visuals=draft.table;
   const proposed=preview.changes.map(player=>({table:'visuals',row:player.visualRow,field:'RawData',oldValue:player.rawData,newValue:player.newRawData}));
   // Exercise the same encoding/overflow guards as the other equipment tools
   // during Preview, before any disk write or backup is attempted.

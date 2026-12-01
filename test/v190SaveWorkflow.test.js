@@ -14,6 +14,7 @@ import { runForceWin, TABLE_UIDS } from "../src/main/tools/forceWin/runner.js";
 import { customModelPresets } from "../src/main/tools/forceWin/core/modelProfiles.js";
 import { openCfb27Save, readTables } from "../src/main/services/save.js";
 import { FORCE_WIN_SCHEMA } from "../src/main/tools/forceWin/core/schema.js";
+import { WEEK_ZERO_RESET_FIELDS } from "../src/main/tools/forceWin/core/weekZero.js";
 
 const fixtureRoot = path.resolve("../EXAMPLE SAVES VANILLA GAME");
 const schemaPath = path.resolve("resources/engine-data/C27_486_6.gz");
@@ -46,7 +47,7 @@ test("grouped OL helmets, optional facemask, visor frequencies and custom shirts
   assert.equal(hash(context.source),context.original);assert.equal(fs.statSync(context.savePath).size,fs.statSync(context.source).size);
 });
 
-test("custom matchup sliders and weekly cap survive cached Preview/Apply with only approved ForceWin changes", {timeout:120000}, async t=>{
+test("custom matchup sliders and weekly cap survive cached Preview/Apply with only approved schedule changes", {timeout:120000}, async t=>{
   const context=copy(t,"DYNASTY-LSUTESTSAVEWEEK0"),model=customModelPresets().balanced;
   model.values["homeField.home"]=2;model.maxForceWinsPerWeek=1;
   const options={modelProfile:"custom",customModel:model,involvement:"maximum",scope:"regular",seed:190,skippedTeamIds:[]};
@@ -58,8 +59,9 @@ test("custom matchup sliders and weekly cap survive cached Preview/Apply with on
   const records=tables.game.records.map(record=>record&&!record.isEmpty?Object.fromEntries(record.fieldsArray.map(f=>[f.name,record[f.name]])):null);
   const applied=await runForceWin({...context,mode:"apply",options:{planId:preview.planId}});
   assert.equal(hash(applied.backupPath),context.original);
-  const reopened=await openCfb27Save(context.savePath,schemaPath),after=await readTables(reopened.franchise,{game:TABLE_UIDS.seasonGame}),expected=new Map(plan.assignments.map(change=>[change.row,change.newValue]));
-  for(const [row,record]of records.entries())if(record)for(const [key,value]of Object.entries(record))assert.equal(after.game.records[row][key],key===field?expected.get(row)??value:value,"Only planned ForceWin fields");
+  const reopened=await openCfb27Save(context.savePath,schemaPath),after=await readTables(reopened.franchise,{game:TABLE_UIDS.seasonGame});
+  const expected=new Map(plan.assignments.map(change=>[change.row,{...(change.resetWeekZero?WEEK_ZERO_RESET_FIELDS:{}),[field]:change.newValue}]));
+  for(const [row,record]of records.entries())if(record)for(const [key,value]of Object.entries(record))assert.equal(after.game.records[row][key],expected.get(row)?.[key]??value,"Only planned game fields");
   const byWeek=new Map();for(const change of plan.assignments){const week=after.game.records[change.row][FORCE_WIN_SCHEMA.game.week];byWeek.set(week,(byWeek.get(week)??0)+1);}
   assert.ok([...byWeek.values()].every(count=>count<=1));
   assert.ok(fs.readFileSync(applied.reportPath,"utf8").includes("WeeklyLimitSuppressed"));

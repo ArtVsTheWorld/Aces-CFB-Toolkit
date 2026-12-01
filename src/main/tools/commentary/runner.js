@@ -45,7 +45,7 @@ async function analyze({ savePath, options, schemaPath, defaultMapPath }) {
   return { ...opened, catalog: { ...playerScopeCatalog(players.records, teamNames), teams: [...teamNames.values()].filter((value, index, all) => all.indexOf(value) === index).map(name => ({ value: name, label: name })) }, normalized, commentaryMapSize: commentaryMap.size, protection:originalEaProtectionAudit(players.records.filter((p,row)=>p&&!p.isEmpty&&Number(p.TeamIndex)!==255&&matchesPlayerScope(p,row,normalized.scope,teamNames,skinToneOf)),true), result, phoneticRows, analysisSignature };
 }
 
-const serialProposal = item => ({ row: item.row, team: item.teamName, player: `${item.firstName} ${item.lastName}`.trim(), currentId: item.oldId, proposedId: item.newId, matchedName: item.match.name, method: item.match.method, source: item.match.source, requiresDecision: item.match.method === "phonetic" });
+const serialProposal = item => ({ row: item.row, team: item.teamName, overall: item.record.OverallRating, player: `${item.firstName} ${item.lastName}`.trim(), currentId: item.oldId, proposedId: item.newId, matchedName: item.match.name, method: item.match.method, source: item.match.source, requiresDecision: item.match.method === "phonetic" });
 
 export async function prepareCommentary(context) {
   if (context.options?.scopeCatalogOnly) { const opened = await openCfb27Save(context.savePath, context.schemaPath), players = await readPlayerTable(opened.franchise, DEFAULT_PLAYER_TABLE_UID,[...PLAYER_PICKER_FIELDS,'PLYR_COMMENT']), teams = await readTeamTable(opened.franchise, DEFAULT_TEAM_TABLE_UID), names = buildTeamNames(teams.records); return { ...playerScopeCatalog(players.records, names), teams: [...new Set(names.values())].map(name => ({ value: name, label: name })) }; }

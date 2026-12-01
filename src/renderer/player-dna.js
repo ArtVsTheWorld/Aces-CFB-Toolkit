@@ -1,4 +1,5 @@
 let dnaEquipmentScope=null;
+let playerDnaPreparation = 0;
 
 async function offerEquipmentPlayerDna(result,savePath,page) {
   const scope=result.status==='completed'?result.dnaScope:null;
@@ -29,21 +30,20 @@ function playerDnaOptions() {
     animationStyles:document.getElementById('dna-animations').checked,
     replaceExisting:document.getElementById('dna-replace-styles').checked,
     protectOriginalEaPlayers:document.getElementById('dna-protect-ea').checked,
-    teams:selected('#dna-teams'),
-    playerRows:scope?.playerRows??selected('#dna-players'),
-    ...(scope?{equipmentFingerprint:scope.fingerprint}:{}),
-    positions:selected('#dna-positions'),
-    skinToneGroups:selected('#dna-skin-tone-groups')
+    ...extraScope('dna'),
+    ...(scope ? {playerRows:scope.playerRows,equipmentFingerprint:scope.fingerprint} : {})
   };
 }
 
 async function playerDnaPage(tool) {
+  const request = ++playerDnaPreparation;
   if (!state.activeSave?.exists) {
     content.innerHTML = toolHeader(tool) + inputCard();
     bindCommon();
     return;
   }
-  const savePath = state.activeSave.path;
+  const active = state.activeSave, savePath = active.path;
+  const current = () => request === playerDnaPreparation && state.page === tool.id && state.activeSave === active;
   const scope=dnaEquipmentScope?.savePath===savePath?dnaEquipmentScope:null;
   content.innerHTML = toolHeader(tool) + `<section class="card">${toolLoading('Reading active player rosters…')}</section>`;
   bindCommon();
@@ -52,44 +52,62 @@ async function playerDnaPage(tool) {
     let prepared = state.prepared.get(key);
     if (!prepared) {
       prepared = await window.cfbToolkit.prepareTool({toolId:tool.id, savePath});
+      if (!current()) return;
       state.prepared.set(key, prepared);
     }
-    if (state.page !== tool.id || state.activeSave?.path !== savePath) return;
-    const positions = [...prepared.positions].sort(positionCompare).map(value => ({value, label:localizedPosition(value)}));
+    if (!current()) return;
     const toggle = (id, label, help, checked = false) => `
-      <label class="toggle-card">
+      <div class="toggle-card ui-option-row tool-tactile-choice">
         <input type="checkbox" id="${id}" ${checked ? 'checked' : ''}>
-        <span>${label} ${modelHelpButton(label, help)}</span>
-      </label>`;
+        <div class="ui-field-caption"><label for="${id}">${label}</label>${modelHelpButton(label, help)}</div>
+      </div>`;
+    const scopeFields = extendedPlayerMarkup('dna', prepared, {teams:true, positions:true, individual:!scope});
+    const actions = toggle('dna-body','Body Types','Use height and weight to pick a build. The same measurements give every position the same chances. If the measurements suggest a much slimmer build, keep the current body type and flag the measurements for review.',true) +
+      toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot in the save.') +
+      `<div data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Animation Styles normally fills default styles. Select this to also change styles players already have.')}</div>`;
+    const protection = originalEaProtectionMarkup('dna-protect-ea') +
+      (prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : '');
     content.innerHTML = `${toolHeader(tool)}
-      <div class="standard-config-workspace player-dna-workspace">
-        <section class="ops-section">
-          <header class="ops-section-header"><div><h2>What to Change</h2><p>Choose either option or run both together.</p></div></header>
-          <div class="ops-section-body tool-config-stack">
-            ${toggle('dna-body','Body Types','Use height and weight to pick a build. For example, a shorter player can look stockier than a taller player at the same weight.',true)}
-            ${toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot in the save.')}
-            ${toggle('dna-replace-styles','Replace Existing Styles','By default, Animation Styles fills in styles set to Default. Turn this on to also reroll styles players already have.')}
+      <div class="standard-config-workspace player-dna-workspace tool-ui ui-other-workspace">
+        <section class="ui-setup-flow" data-other-tool-flow="player-dna">
+          <div class="ui-flow-pages">
+            ${ToolkitUI.section('What to Change', '<div class="tool-choice-list">' + actions + '</div>')}
+            ${ToolkitUI.section('Players to Update', (scope ? `<div class="notice configuration-entry"><div><strong>${scope.playerRows.length.toLocaleString()} players from ${scope.tool==='equipment-quickstart'?'Quickstart':'Randomizer'}</strong><p>Player filters can narrow this equipment scope.</p></div><button type="button" class="button secondary" id="dna-clear-equipment-scope">Clear Equipment Scope</button></div>` : '') + protection + scopeFields)}
+            <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
           </div>
+          <footer class="ui-flow-actions actions"><span class="ui-flow-status" role="status">Choose body types, animation styles, or both.</span>
+            <button type="button" class="button" id="preview">Preview Player Changes</button></footer>
         </section>
-        <section class="ops-section">
-          <header class="ops-section-header"><div><h2>Players to Change</h2><p>${scope?'Filters narrow the players from your equipment run.':'Choose teams, positions or specific players. Leaving the filters empty includes every active roster.'}</p></div></header>
-          <div class="ops-section-body tool-config-stack">
-            ${scope?`<div class="notice"><strong>${scope.playerRows.length.toLocaleString()} players from ${scope.tool==='equipment-quickstart'?'Quickstart':'Randomizer'}</strong><div><button type="button" class="button secondary" id="dna-clear-equipment-scope">Clear Equipment Scope</button></div></div>`:''}
-            ${toggle('dna-protect-ea','Protect Original EA Roster Players','Keep the original EA roster players as they are.',true)}
-            <div class="compact-grid player-dna-filters">
-              ${teamPicker('dna-teams','Teams',prepared.teams,'Empty means all teams.')}
-              ${multiSelect('dna-positions','Positions',positions)}
-              ${skinToneScopeMarkup('dna')}
-              ${scope?'':multiSelect('dna-players','Specific Players',prepared.players,'Empty means all players who match the other filters.')}
-            </div>
-          </div>
-        </section>
-        <div class="tool-command-bar actions"><button type="button" class="button" id="preview">Preview Changes →</button></div>
       </div>
       ${standardPreviewWorkspace('Player DNA Preview','Review new body types and animation styles by player.','apply')}`;
+    condenseConfiguration(content.querySelector('.extra-player-scope'), {
+      title: 'Player Filters', action: 'Choose Players',
+      description: 'A player must match every filter you choose. Leave a filter empty to include all of its choices.',
+      summary: () => [
+        selectSummary('dna-teams', 'All Teams'),
+        selectSummary('dna-positions', 'All Positions'),
+        selectSummary('dna-classes', 'All Class Years'),
+        selectSummary('dna-redshirt'),
+        skinToneScopeSummary(document, 'dna'),
+        scope ? 'Equipment Run Players' : selectSummary('dna-players', 'All Players')
+      ].filter(Boolean).join(' · ')
+    });
     bindCommon();
-    bindRun(tool.id);
     restoreToolSettings();
+    bindRun(tool.id);
+    const refresh = () => {
+      const animations = content.querySelector('#dna-animations').checked;
+      content.querySelector('[data-dna-existing]').hidden = !animations;
+      content.querySelector('#dna-replace-styles').disabled = !animations;
+      const preview = content.querySelector('#preview');
+      preview.disabled = !animations && !content.querySelector('#dna-body').checked;
+      content.querySelector('.player-dna-workspace .ui-flow-status').textContent = preview.disabled
+        ? 'Choose body types, animation styles, or both.'
+        : 'Review proposed changes before applying them.';
+    };
+    content.querySelector('#dna-animations').addEventListener('change', refresh);
+    content.querySelector('#dna-body').addEventListener('change', refresh);
+    refresh();
     document.getElementById('dna-clear-equipment-scope')?.addEventListener('click',()=>{
       dnaEquipmentScope=null;
       state.genericPreviews.delete(tool.id);
@@ -102,7 +120,7 @@ async function playerDnaPage(tool) {
       showStandardPreviewStage(true);
     }
   } catch (error) {
-    if (state.page === tool.id && state.activeSave?.path === savePath) showError(readableError(error));
+    if (current()) showError(readableError(error));
   }
 }
 

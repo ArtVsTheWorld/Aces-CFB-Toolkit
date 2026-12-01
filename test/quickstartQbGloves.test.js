@@ -67,12 +67,14 @@ test('EA protection, shared/foreign/mismatched references and unreadable visuals
     if(kind==='protected')assert.equal(applyQuickstartQbGloves({...options,protectOriginalEaPlayers:false}).length,1);
   }
 });
-test('QB glove cleanup is the final Quickstart equipment step before exact assignments and reporting',()=>{
+test('Quickstart finishes QB glove styling before recoloring and recording exact assignments',()=>{
   const source=fs.readFileSync(new URL('../src/main/tools/equipmentQuickstart/runner.js',import.meta.url),'utf8');
-  assert.ok(source.indexOf('  applyQuickstartQbGloves(')>source.indexOf('  applyQuickstartColorAccents('));
-  assert.ok(source.indexOf('  applyQuickstartQbGloves(')<source.indexOf('  const assignments='));
-  assert.ok(source.indexOf('  const qbGlovePopulation=capQuickstartQbGloves(')>source.indexOf('  applyQuickstartQbGloves('));
-  assert.ok(source.indexOf('  const qbGlovePopulation=capQuickstartQbGloves(')<source.indexOf('  const assignments='));
+  const gloves=source.indexOf('  applyQuickstartQbGloves(');
+  const population=source.indexOf('  const qbGlovePopulation=capQuickstartQbGloves(');
+  const recolor=source.indexOf('  Object.assign(fixes,finalizeAccessoryRecolor())');
+  const accents=source.indexOf('  applyQuickstartColorAccents(');
+  const assignments=source.indexOf('  const assignments=');
+  assert.ok(gloves>=0&&gloves<population&&population<recolor&&recolor<accents&&accents<assignments);
 });
 
 const cohort=(count=565)=>({players:Array.from({length:count},(_,row)=>player(row,row%2?'Left':'Right')),visuals:Array.from({length:count},()=>visual(asset,'GearHand_None')),changes:Array.from({length:count},(_,row)=>({target:{row},visualsRow:row})),visualsTableId:10,seed:701,activePlayerRows:new Set(Array.from({length:count},(_,row)=>row))});

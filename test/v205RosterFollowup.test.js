@@ -12,7 +12,7 @@ import {generateRosterPreview,allocateRosterNumbers,validateRosterPreview} from 
 import {createRosterStrata,quotaCounts} from '../src/main/tools/rosterGenerator/sampling.js';
 import {WRITE_FIELDS} from '../src/main/tools/rosterGenerator/contract.js';
 import {getTool} from '../src/shared/toolRegistry.js';
-import {standardFirstNamePool} from '../src/main/tools/rosterGenerator/settings.js';
+import {standardRosterNames} from '../src/main/tools/rosterGenerator/namePoolData.js';
 
 function targets(){const positions=['QB','QB','QB','QB','HB','HB','FB','WR','WR','WR','WR','TE','TE','LT','LT','LG','LG','C','RG','RG','RT','RT','LE','LE','RE','RE','DT','DT','DT','LOLB','LOLB','MLB','MLB','ROLB','ROLB','CB','CB','CB','FS','FS','SS','SS','K','P'];return positions.map((position,row)=>({row,position,visualRow:row,visualOwners:[row],rawData:'{"loadouts":[{"loadoutType":"PlayerOnField","loadoutElements":[]}]}',original:{...Object.fromEntries(WRITE_FIELDS.map(field=>[field,0])),FirstName:'Old',LastName:String(row),OverallRating:80}}));}
 test('height and encoded weight display as feet/inches and pounds without changing stored values',()=>{
@@ -30,7 +30,7 @@ test('class/development strata are order-independent, conservative and not selec
     const p=generateRosterPreview({team:{name:'Test Team',teamIndex:1,branding:'nike'},targets:input,model,seed:205,preset});
     assert.ok(p.summary.developmentCounts.Normal/p.players.length>.60,id);
     assert.ok(new Set(p.players.filter(player=>player.position==='QB').map(player=>player.fields.SchoolYear)).size>=3);
-    for(const player of p.players){assert.ok(player.fields.JerseyNum<=19||player.position!=='QB');assert.ok(standardFirstNamePool(model.catalog,model.catalog.appearances.find(appearance=>appearance.id===player.provenance.appearance)).names.includes(player.fields.FirstName));const source=base.byId.get(player.provenance.potential);assert.deepEqual(source.caps,Array.from({length:6},(_,i)=>player.fields[`SkillGroupCap${i+1}`]));assert.equal(player.fields.TraitDevelopment,source.development);}
+    for(const player of p.players){assert.ok(player.fields.JerseyNum<=19||player.position!=='QB');assert.ok(standardRosterNames(model.catalog,'first').includes(player.fields.FirstName));const source=base.byId.get(player.provenance.potential);assert.deepEqual(source.caps,Array.from({length:6},(_,i)=>player.fields[`SkillGroupCap${i+1}`]));assert.equal(player.fields.TraitDevelopment,source.development);}
     const tampered=structuredClone(p),qb=tampered.players.find(player=>player.position==='QB');qb.fields.JerseyNum=29;assert.throws(()=>validateRosterPreview(tampered,input,model));
   }
   assert.deepEqual(quotaCounts({Normal:71.756,College_Impact:21.466,College_Star:5.703,College_Elite:1.075},85),{Normal:61,College_Impact:18,College_Star:5,College_Elite:1});
