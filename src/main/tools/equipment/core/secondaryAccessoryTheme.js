@@ -13,6 +13,11 @@ const allowedAccents = {
 const worn = asset => typeof asset === 'string' && asset !== '' && !/(?:^|_)None$/i.test(asset) && asset !== 'Undershirt_Untucked';
 const slotOf = element => element.slotType ?? element.slot;
 const pickIndex = (size, random) => Math.floor(random() * size);
+function pickWeightedGroup(candidates, random) {
+  let roll = random() * candidates.reduce((total, candidate) => total + candidate.weight, 0);
+  const index = candidates.findIndex(candidate => (roll -= candidate.weight) < 0);
+  return candidates.splice(index === -1 ? candidates.length - 1 : index, 1)[0];
+}
 const sleeveFallbacks = [
   'GearArmSleeve_NikeProDriFitSleeve_White',
   'GearArmSleeve_Half_sleeveLongUnderarmor_normal_White',
@@ -159,7 +164,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
       for (const piece of pieces) {
         if (!worn(piece.original)) continue;
         const group = coupled.has(piece.element) ? 'undershirt' : groupOf(piece);
-        if (!settings.groups.includes(group)) continue;
+        if (!(settings.weights[group] > 0)) continue;
         if (!wornGroups.has(group)) wornGroups.set(group, []);
         wornGroups.get(group).push(piece);
       }
@@ -178,11 +183,13 @@ export function createAccessoryThemeRecolorer(options = {}) {
           else sleeveNotes.push({pieces:evidence(pieces.map(piece => ({...piece, asset:piece.element.itemAssetName}))),
             note:'The arm sleeves kept their main-theme result because the accent could not be matched on both sides.'});
         } else edits = plan(pieces, color);
-        if (edits?.some(edit => edit.asset !== edit.element.itemAssetName) && compatible(loadouts, edits)) candidates.push({ id, edits });
+        if (edits?.some(edit => edit.asset !== edit.element.itemAssetName) && compatible(loadouts, edits)) {
+          candidates.push({ id, edits, weight: settings.weights[id] });
+        }
       }
       const count = candidates.length ? 1 + pickIndex(Math.min(3, candidates.length), random) : 0;
       while (candidates.length && groups.size < count) {
-        const [{ id, edits }] = candidates.splice(pickIndex(candidates.length, random), 1);
+        const { id, edits } = pickWeightedGroup(candidates, random);
         if (!compatible(loadouts, edits)) continue;
         apply(edits);
         groups.set(id, evidence(edits));

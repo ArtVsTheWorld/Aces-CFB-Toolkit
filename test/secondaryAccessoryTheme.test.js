@@ -15,6 +15,7 @@ import { accessoryThemePreview, createAccessoryThemeRecolorer } from '../src/mai
 import { groupPatcherPreviewRows } from '../src/main/tools/equipment/preview.js';
 import { normalizeEquipmentOptions, runEquipmentPatcher } from '../src/main/tools/equipment/runner.js';
 import { quickstartSettings, runEquipmentQuickstart } from '../src/main/tools/equipmentQuickstart/runner.js';
+import SecondaryAccessoryTheme from '../src/shared/secondaryAccessoryTheme.cjs';
 
 const allGroups = ['undershirt', 'wrist', 'elbow', 'sleeves', 'legs', 'gloves'];
 const assets = {
@@ -41,18 +42,49 @@ const recolor = (settings, loadouts, main, random, tape = main) => {
 };
 const preview = (theme, loadouts) => accessoryThemePreview(theme, JSON.stringify({ loadouts }));
 
-test('Quickstart starts enabled at 10% and Patcher starts disabled with the same chance', () => {
+test('Quickstart starts enabled at 30% and Patcher starts disabled with the same chance', () => {
   const quickstart = settings => quickstartSettings({ unlocked: true, secondaryAccessoryTheme: settings }).patcher.secondaryAccessoryTheme;
   const patcher = settings => normalizeEquipmentOptions({ unlockedRecolorFix: true, secondaryAccessoryTheme: settings }, false).secondaryAccessoryTheme;
-  assert.deepEqual(quickstart(), { enabled: true, chance: 10, groups: allGroups });
-  assert.deepEqual(patcher(), { enabled: false, chance: 10, groups: allGroups });
+  const defaults = { gloves:3, undershirt:3, sleeves:2, elbow:2, wrist:1, legs:1 };
+  const allOff = Object.fromEntries(allGroups.map(id => [id, 0]));
+  assert.deepEqual(quickstart(), { enabled: true, chance: 30, weights: defaults });
+  assert.deepEqual(patcher(), { enabled: false, chance: 30, weights: defaults });
   for (const read of [quickstart, patcher]) {
-    assert.deepEqual(read({ enabled: false, chance: 0, groups: [] }), { enabled: false, chance: 0, groups: [] });
-    assert.deepEqual(read({ enabled: true, chance: 0, groups: ['legs'] }), { enabled: true, chance: 0, groups: ['legs'] });
-    assert.equal(read({ enabled: true }).chance, 10);
+    assert.deepEqual(read({ enabled: false, chance: 0, groups: [] }), { enabled: false, chance: 0, weights: allOff });
+    assert.deepEqual(read({ enabled: true, chance: 0, groups: ['legs'] }), { enabled: true, chance: 0, weights: { ...allOff, legs:1 } });
+    assert.deepEqual(read({ enabled: false, chance: 10, weights: { gloves:0, legs:4 } }),
+      { enabled: false, chance: 10, weights: { ...defaults, gloves:0, legs:4 } });
+    assert.deepEqual(read({ groups: ['legs'], weights: { gloves:5 } }).weights, { ...allOff, legs:1 });
     assert.throws(() => read({ chance: -1 }), /chance/);
     assert.throws(() => read({ groups: ['cleats'] }), /groups/);
+    for (const weights of [null, [], {gloves:-1}, {wrist:1.5}, {legs:'2'}, {tape:1}]) {
+      assert.throws(() => read({ weights }), /weights/);
+    }
   }
+});
+
+test('saved checkbox controls migrate independently and preserve newer weights, Off, and zero chance', () => {
+  const values = {
+    'quickstart-secondary-accessory-enabled':false,
+    'quickstart-secondary-accessory-chance':'0',
+    'quickstart-secondary-accessory-gloves':false,
+    'quickstart-secondary-accessory-undershirt':true,
+    'patcher-secondary-accessory-chance':'10',
+    'patcher-secondary-accessory-legs':true,
+    'patcher-secondary-accessory-weight-legs':'0',
+  };
+  SecondaryAccessoryTheme.migrateControlValues(values);
+  assert.deepEqual(values, {
+    'quickstart-secondary-accessory-enabled':false,
+    'quickstart-secondary-accessory-chance':'0',
+    'quickstart-secondary-accessory-weight-gloves':'0',
+    'quickstart-secondary-accessory-weight-undershirt':'3',
+    'patcher-secondary-accessory-chance':'10',
+    'patcher-secondary-accessory-weight-legs':'0',
+  });
+  const saved = structuredClone(values);
+  SecondaryAccessoryTheme.migrateControlValues(values);
+  assert.deepEqual(values,saved);
 });
 
 test('one accent roll per player honors 0%, the chance boundary, and 100%', () => {
@@ -112,6 +144,34 @@ test('all six compatible groups can be selected independently, but one player ge
     );
     assert.equal(get(loadouts[2], 'RightHandWear'), 'GearHand_None');
   }
+});
+
+test('a weight of three wins three times as many one-group draws as a weight of one', () => {
+  const picked = {gloves:0, legs:0};
+  const settings = {enabled:true,chance:100,groups:['gloves','legs'],weights:{gloves:3,legs:1}};
+  for (let draw = 0; draw < 400; draw++) {
+    const loadouts = [outfit({LeftHandWear:assets.gloves, InnerPants:assets.legs})];
+    const theme = recolor(settings,loadouts,'white',sequence(0,0,0,(draw+.5)/400));
+    picked[Object.keys(theme.groups)[0]]++;
+  }
+  assert.deepEqual(picked,{gloves:300,legs:100});
+  const loadouts = [outfit({LeftHandWear:assets.gloves, InnerPants:assets.legs})];
+  assert.deepEqual(Object.keys(recolor(settings,loadouts,'white',sequence(0,0,.99,0,0)).groups),['gloves','legs']);
+});
+
+test('zero weights leave out the group without affecting main undershirt and turtleneck matching', () => {
+  const gear = () => [outfit({OuterShirt:'Gear_JerseyStyle_RolledLow',InnerShirt:assets.shirt,NeckWear:assets.neck,
+    LeftHandWear:assets.gloves,InnerPants:assets.legs})];
+  const weights = Object.fromEntries(allGroups.map(id => [id, 0]));
+  const noAccent = gear();
+  assert.equal(recolor({enabled:true,chance:100,weights},noAccent,'black',sequence()).accentColor,null);
+  assert.equal(get(noAccent[0],'InnerShirt'),color(assets.shirt,'black'));
+  assert.equal(get(noAccent[0],'NeckWear'),color(assets.neck,'black'));
+  const onlyGloves = gear();
+  const result = recolor({enabled:true,chance:100,weights:{...weights,gloves:3}},onlyGloves,'black',sequence(0,0,0,0));
+  assert.deepEqual(Object.keys(result.groups),['gloves']);
+  assert.equal(get(onlyGloves[0],'InnerShirt'),color(assets.shirt,'black'));
+  assert.equal(get(onlyGloves[0],'NeckWear'),color(assets.neck,'black'));
 });
 
 test('glove accents recolor both gloves and preserve hand tape and empty slots', () => {
@@ -189,7 +249,7 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const sourceHash = hash(fixture);
   const scope = { includedTeams: ['LSU'], protectOriginalEaPlayers: false,
-    secondaryAccessoryTheme: { enabled: true, chance: 100 } };
+    secondaryAccessoryTheme: { enabled: true, chance: 100, weights: { gloves:5, legs:0, elbow:0 } } };
   const tools = [
     ['PATCHER', runEquipmentPatcher, { ...scope, usingUnlockedMod: true, unlockedRecolorFix: true, unlockedColorTheme: 'white' }],
     ['QUICKSTART', runEquipmentQuickstart, { ...scope, unlocked: true }],
@@ -209,6 +269,7 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
     const themes = plan.previewRows.filter(row => row.accessoryTheme?.accentColor);
     assert.ok(themes.length > 0, name + ' must show accents in Preview');
     assert.ok(themes.every(row => row.accessoryTheme.groups.length >= 1 && row.accessoryTheme.groups.length <= 3));
+    assert.ok(themes.every(row => row.accessoryTheme.groups.every(group => !['Leg base layer','Elbow accessories'].includes(group))));
     const reviewed = new Map(plan.assignments.map(change => [change.row, change.newValue]));
     assert.ok(reviewed.size > 0);
     const result = await run({ ...context, mode: 'apply', options: { planId: review.planId } });

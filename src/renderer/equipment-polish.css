@@ -144,3 +144,8 @@
 .quickstart-customize-dialog .quickstart-visor-copy > label { margin-block: 0; }
 .compact-donor-editor .donor-pool-choices > :is(.configuration-field,[data-config-original="equipment-top-donors"]) { margin-block: 0; align-self: start; }
 .compact-donor-editor .donor-pool-choices > :is(.configuration-field,[data-config-original="equipment-top-donors"]) label { margin-block: 0 6px; }
+.configuration-body [data-secondary-accessory-settings] .compact-grid > label.secondary-accessory-weight {
+  display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:8px;
+  min-width:0; margin:0; padding:6px 10px; border:1px solid var(--border); border-radius:5px;
+}
+.secondary-accessory-weight > .input { flex:none; width:5rem; min-width:0; }

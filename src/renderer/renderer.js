@@ -37,6 +37,7 @@ function restoreToolSettings() {
   if(typeof migrateEquipmentPoolSettings==='function')migrateEquipmentPoolSettings(values);
   if(typeof NoDrip!=='undefined')NoDrip.migrateSettings(values);
   if(typeof migrateMouthpieceLimitSettings==='function')migrateMouthpieceLimitSettings(values);
+  if (typeof SecondaryAccessoryTheme !== 'undefined') SecondaryAccessoryTheme.migrateControlValues(values);
   if (typeof migrateRedshirtFilterSettings === 'function') migrateRedshirtFilterSettings(values);
   migrateEquipmentSessionSettings(values);
   for (const [id, color] of Object.entries(values)) if (/^tape-team-color-\d+$/.test(id) && ["white","black","primary","secondary"].includes(color)) {

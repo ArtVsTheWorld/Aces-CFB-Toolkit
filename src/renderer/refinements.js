@@ -314,6 +314,7 @@ function addConfigurationDepartures() {
 }
 function presetCompatibility(configuration) {
   configuration={...configuration,values:migrateOriginalEaProtectionSettings({...configuration.values})};
+  if (typeof SecondaryAccessoryTheme !== 'undefined') SecondaryAccessoryTheme.migrateControlValues(configuration.values);
   if(typeof NoDrip!=='undefined')NoDrip.migrateSettings(configuration.values);
   if(state.page==='roster-generator'){configuration={...configuration,values:{...configuration.values}};delete configuration.values['roster-seed'];if(typeof rosterMigrateTalentValues==='function')rosterMigrateTalentValues(configuration.values,configuration.teamSelections?.['roster-teams']);}
   const messages = [], values = {}, sourceMessages = [];
