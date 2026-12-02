@@ -71,7 +71,8 @@ function reviewValue(value, source) {
 
 function reviewComparison(edits, [before,after] = ['Current','Proposed']) {
   return `<table class="focused-comparison"><thead><tr><th scope="col">Change</th><th scope="col">${before}</th><th scope="col">${after}</th></tr></thead><tbody>${edits.map(item =>
-    `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${reviewValue(item.before, item.beforeSource)}</td><td>${reviewValue(item.after, item.afterSource)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
+    item.section ? `<tr class="focused-comparison-section"><th colspan="3">${escapeHtml(item.section)}</th></tr>` :
+      `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${reviewValue(item.before, item.beforeSource)}</td><td>${reviewValue(item.after, item.afterSource)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function reviewEquipmentReason(row, result) {
@@ -124,11 +125,12 @@ function focusedMapperReview(result, readOnly) {
 
 function focusedMapperBody(row, conflict, mapper) {
   const { group, variant } = conflict;
-  const changes = variant?.changes ?? [];
+  const requested = reviewEquipmentEdits(row);
+  const additional = (variant?.changes ?? []).map(change => ({label:mapperSlotLabel(change.slot),...change}));
+  const edits = [{section:'Requested Change'},...requested,{section:'Additional Outfit Changes'},...additional];
   return `<p class="focused-review-reason focused-conflict"><strong>Equipment conflict.</strong> ${escapeHtml(group.reason)}</p>
-    <h4>Requested Change</h4>${row.changes?.length ? reviewComparison(reviewEquipmentEdits(row)) : '<p>See the requested mapping in Run Details.</p>'}
-    <h4>Additional Outfit Changes</h4>
-    ${variant?.available ? reviewComparison(changes.map(change => ({label:mapperSlotLabel(change.slot),...change}))) :
+    ${reviewComparison(edits)}
+    ${variant?.available ? '' :
       `<p class="focused-review-reason focused-conflict">No verified fix. ${escapeHtml(variant?.reason ?? group.reason)}</p>`}
     ${mapper.enabled ? `<div class="focused-mapper-actions" role="group" aria-label="Conflict choice for this player">
       ${mapperReviewChoices.map(([action,label]) => `<button class="button secondary" data-fr-conflict-choice="${action}" type="button"
@@ -225,7 +227,8 @@ function mountFocusedReview(output, result, archive) {
     changes: details.changes ?? [], totalMatches: details.totalMatches ?? details.totalPreviewRows ?? details.changes?.length ?? 0,
     totalPreviewRows: details.totalPreviewRows, previewPage: details.previewPage
   };
-  const hasAttention = result.mode !== 'preview' || status.tone !== 'neutral' || details.canApply === false;
+  const hasAttention = !(view.mapper?.pending && view.mapper.enabled) &&
+    (result.mode !== 'preview' || status.tone !== 'neutral' || details.canApply === false);
   const saveName = escapeHtml(reviewSaveName(archive?.entry.inputPath ?? result.savePath));
   const heading = escapeHtml(focusedReviewHeadings[result.resultKind]);
   const date = archive ? escapeHtml(formatDate(archive.entry.timestamp)) : '';
@@ -239,10 +242,11 @@ function mountFocusedReview(output, result, archive) {
           ${fixes.length ? `<div class="focused-review-modes" role="group" aria-label="Browse fixes"><button type="button" class="button secondary" data-fr-mode="player" aria-pressed="false">By Player</button><button type="button" class="button secondary" data-fr-mode="fix" aria-pressed="true">By Fix</button></div>
           <label class="focused-review-fix">Fix <select data-fr-fix>${focusedReviewOptions(fixes.map(fix => [fix.type, equipmentCorrectionTitle(fix.type)]), fixes[0].type)}</select></label>` : ''}
           ${view.schedule?.weeks.length ? `<label class="focused-review-fix">Week<select data-fr-facet="week">${focusedReviewOptions([['','All weeks'],...view.schedule.weeks.map(week => [String(week),'Week '+week])],view.filters.week)}</select></label>` : ''}
+          ${result.resultKind === 'roster-generator' && facets.team?.length ? `<label class="focused-review-fix">Team<select data-fr-facet="team">${focusedReviewOptions([['','All teams'],...facets.team.map(team=>[team,team])])}</select></label>` : ''}
           <div class="focused-review-search"><input class="input" type="search" aria-label="Search review" placeholder="${equipment ? 'Search players or equipment' : view.schedule ? 'Search matchups' : 'Search players or teams'}" data-fr-search>
           <details class="focused-review-filters"><summary>Filters</summary><div>
             ${view.schedule ? focusedScheduleFilters(view.schedule) : ''}
-            ${(view.schedule ? [] : view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length)
+            ${(view.schedule ? [] : view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length && !(key==='team' && result.resultKind==='roster-generator'))
               .map(([key,label]) => `<label>${label}<select data-fr-facet="${key}">${focusedReviewOptions([['','Any'],...facets[key].map(value => [value,value])])}</select></label>`).join('')}
             ${view.real ? `<label>Change type<select data-fr-facet="action">${focusedReviewOptions([['','Any'],...Object.entries(realPlayerActionLabels)])}</select></label>` : ''}
             ${view.schedule ? '' : `<label>Sort<select data-fr-sort>${focusedReviewOptions([['',view.real ? 'Preview order' : 'Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall'],...(view.real ? [['name','Name']] : [])])}</select></label>`}

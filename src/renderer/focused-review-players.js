@@ -7,7 +7,8 @@ function playerComparison(row, result) {
     const rating = change => edit(change.field === 'PlayerType' ? 'Archetype' : reviewFieldLabel(change.field),
       realPlayerProfileValue(change.field, change.before), realPlayerProfileValue(change.field, change.after));
     const edits = action === 'replace' ? [
-      edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.previousOverall),displayRating(row.overall)),
+      edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.outgoingOverall),displayRating(row.overall)),
+      ...(row.outgoingArchetype != null || row.archetype != null ? [edit('Archetype',fieldValue('PlayerType',row.outgoingArchetype),fieldValue('PlayerType',row.archetype))] : []),
       ...(row.appearance ? [edit('Appearance',null,row.appearance)] : [])
     ] : action === 'ratings' ? (row.ratingChanges ?? []).map(rating) :
       action === 'protect' ? [edit('EA player protection','Off','On')] : [];

@@ -325,6 +325,9 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
     if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
     item.appearance = appearance.description;
     item.replaces = playerName(slot.player);
+    item.outgoingOverall = donorOverall(slot.player);
+    item.outgoingArchetype = sf(slot.player, 'PlayerType');
+    item.archetype = fields.PlayerType;
     item.slot = String(slot.row);
     item.available = true;
     item.action = 'replace';
