@@ -8,10 +8,11 @@ function realPlayersPage(tool) {
   }
   content.innerHTML = toolHeader(tool) + `<div class="standard-config-workspace tool-ui ui-other-workspace"><section class="ui-setup-flow" data-other-tool-flow="real-players">
     <div class="ui-flow-pages">
-      ${ToolkitUI.section('Crew Donor File', `<section class="configuration-entry">
-        <div><strong data-real-players-filename role="status">No donor file selected</strong>
-          <p>Download Crew’s Roster Update Mod and select the DYNASTY- file from the download.</p></div>
-        <button type="button" class="button secondary" data-real-players-choose>Choose Donor File</button>
+      ${ToolkitUI.section('Roster Source', `<section class="configuration-entry">
+        <div><strong data-real-players-filename role="status">Crew’s Roster Update · Built in</strong>
+          <p>Use the included 2026 roster or choose another Crew dynasty file.</p></div>
+        <div class="actions"><button type="button" class="button secondary" data-real-players-choose>Choose Donor File</button>
+          <button type="button" class="button secondary" data-real-players-built-in hidden>Use Built-in Roster</button></div>
       </section>
       <input type="hidden" id="real-players-donor" data-ephemeral-setting>
       <label class="toggle-card original-ea-protection">
@@ -19,31 +20,36 @@ function realPlayersPage(tool) {
         <span><strong id="real-players-ratings-label">Import Ratings for Existing Real Players</strong><small id="real-players-ratings-description">Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
         <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
       </label>
-      <p class="real-players-replacement-note muted">Replacements use a verified EA fictional player on the same team and at the same position.</p>`)}
+      <p class="real-players-replacement-note muted">Replacements use a verified EA fictional player on the same team and at the same position. Imported players have zero NIL cost.</p>`)}
       <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
     </div>
-    <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-real-players-setup-status>Choose the Crew donor file to start.</span><button type="button" class="button" id="preview" disabled>Preview Imports</button></footer>
+    <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-real-players-setup-status>Review eligible changes before applying them.</span><button type="button" class="button" id="preview">Preview Imports</button></footer>
   </section></div>${standardPreviewWorkspace('Review Player Changes', 'Review replacements, rating updates and protection updates.', 'apply', 'Back Up & Apply')}`;
   bindCommon();
   bindRun(tool.id);
   const field = content.querySelector('#real-players-donor');
   const choose = content.querySelector('[data-real-players-choose]');
+  const builtIn = content.querySelector('[data-real-players-built-in]');
   content.querySelector('#real-players-existing-ratings').addEventListener('change', () => {
     state.genericPreviews.delete(tool.id);
     content.querySelector('#apply').disabled = true;
   });
   const activePath = state.activeSave.path;
+  const setSource = file => {
+    field.value = file;
+    content.querySelector('[data-real-players-filename]').textContent = file ? file.split(/[\\/]/).at(-1) : 'Crew’s Roster Update · Built in';
+    builtIn.hidden = !file;
+    state.genericPreviews.delete(tool.id);
+    content.querySelector('#preview').disabled = false;
+    content.querySelector('#apply').disabled = true;
+    showStandardPreviewStage(false);
+  };
+  builtIn.addEventListener('click', () => { setSource(''); choose.focus(); });
   choose.addEventListener('click', async () => {
     try {
       const file = await window.cfbToolkit.chooseSave('real-players');
       if (!file || !field.isConnected || state.activeSave?.path !== activePath) return;
-      field.value = file;
-      content.querySelector('[data-real-players-filename]').textContent = file.split(/[\\/]/).at(-1);
-      content.querySelector('[data-real-players-setup-status]').textContent = 'Review eligible changes before applying them.';
-      state.genericPreviews.delete(tool.id);
-      content.querySelector('#preview').disabled = false;
-      content.querySelector('#apply').disabled = true;
-      showStandardPreviewStage(false);
+      setSource(file);
     } catch (error) {
       if (field.isConnected) toast(readableError(error).message);
     }

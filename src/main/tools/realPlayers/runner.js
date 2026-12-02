@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { createBackup, validateSavePath } from '../../services/files.js';
 import { importedRealPlayerAsset, isImportedRealPlayer, officialEaRosterEntry, originalEaIdentity, isVerifiedEaFiller } from '../../services/originalEaPlayers.js';
 import { readTables, PLAYER_TABLE_UID } from '../../services/save.js';
@@ -16,6 +18,9 @@ import { playerSkinToneReader } from '../playerSkinTone.js';
 import { APPEARANCE_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS, STYLE_FIELDS } from '../rosterGenerator/contract.js';
 import { STOCK_GENERIC_HEADS, stockGenericPortraitId } from '../rosterGenerator/appearanceHeads.js';
 import { builtInPortraitFields, loadUniquePortraits } from '../rosterGenerator/appearancePortraits.js';
+import { HEALTHY_FIELDS, ROSTER_HOME_FIELDS } from '../rosterGenerator/playerState.js';
+import { NIL_FIELDS } from '../rosterGenerator/nilBudget.js';
+import { NULL_CITY_REFERENCE, observedHomeReference, portableObservedCityReference } from '../rosterGenerator/homeCities.js';
 import { PRESENTATION_RANGE, presentationAssetName, rosterPresentations } from '../rosterGenerator/presentation.js';
 import { snapshotProtectedPlayers, verifyProtectedPlayers } from '../rosterGenerator/safety.js';
 import { readGenerationPlayerStrings, releaseGenerationSource } from '../rosterGenerator/sourceFields.js';
@@ -34,12 +39,19 @@ const nameMatchesAsset = (player, asset) => {
   const last = normalized(String(sf(player, 'LastName')).replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv)$/i, ''));
   return [nameInAssetOrder(player), last + normalized(sf(player, 'FirstName'))].includes(nameFromAsset(asset));
 };
-const profileFields = [...new Set(['OverallRating', 'PlayerType', 'TraitDevelopment', ...RATING_FIELDS, ...CAP_FIELDS,
+export const REAL_PLAYERS_PROFILE_FIELDS = [...new Set(['OverallRating', 'PlayerType', 'TraitDevelopment', ...RATING_FIELDS, ...CAP_FIELDS,
   ...PHYSICAL_FIELDS, ...MENTAL_FIELDS, ...MENTAL_RANK_FIELDS])];
 const sourceFields = ['FirstName', 'LastName', 'SchoolYear', 'RedshirtStatus', 'PLYR_HANDEDNESS',
-  'PLYR_CONSECYEARSWITHTEAM', ...profileFields, ...STYLE_FIELDS,
+  'PLYR_CONSECYEARSWITHTEAM', ...REAL_PLAYERS_PROFILE_FIELDS, ...STYLE_FIELDS,
+  'Personality', 'RecruitingDealbreaker', 'IdealRecruitingPitch', 'ProspectStarRating',
+  ...ROSTER_HOME_FIELDS.filter(field => field !== 'NearestCity'),
   ...APPEARANCE_FIELDS.filter(field => ['Height','Weight','CharacterBodyType'].includes(field))];
 const uniquePortraits = loadUniquePortraits();
+const bundledDonorName = 'Crew’s Roster Update';
+const bundledDonorPath = fileURLToPath(new URL('../../data/crew-real-players.json.gz', import.meta.url));
+const donorFields = [...new Set([...sourceFields, 'Position', 'TeamIndex', 'PresentationId', 'PLYR_ASSETNAME',
+  'GenericHeadAssetName', 'PLYR_GENERICHEAD', 'PLYR_COMMENT'])];
+const legacyHeadTone = code => Number(/^([1-8])_[A-Z0-9_]+$/.exec(String(code ?? ''))?.[1]);
 
 function checkedDynastyPath(file) {
   return validateSavePath(validatePickedSaveName(file, toolId));
@@ -156,11 +168,11 @@ function existingPlayerProposal(entry, match, identity, scan) {
   const fbsIdentity = verifyFbsRosterPlayer(scan.fbs, team.key, sf(donor, 'FirstName'), sf(donor, 'LastName'), position);
   if (!fbsIdentity.verified) return null;
 
-  const before = read(player, profileFields), after = read(donor, profileFields);
+  const before = read(player, REAL_PLAYERS_PROFILE_FIELDS), after = read(donor, REAL_PLAYERS_PROFILE_FIELDS);
   const ratingsValid = scan.importExistingRatings && entry.overall !== null &&
-    profileFields.every(key => before[key] !== undefined && after[key] !== undefined && typeof before[key] === typeof after[key]) &&
+    REAL_PLAYERS_PROFILE_FIELDS.every(key => before[key] !== undefined && after[key] !== undefined && typeof before[key] === typeof after[key]) &&
     RATING_FIELDS.every(key => Number.isInteger(after[key]) && after[key] >= 0 && after[key] <= 99);
-  const ratingChanges = ratingsValid ? profileFields.filter(key => !isDeepStrictEqual(before[key], after[key]))
+  const ratingChanges = ratingsValid ? REAL_PLAYERS_PROFILE_FIELDS.filter(key => !isDeepStrictEqual(before[key], after[key]))
     .map(field => ({ field, before: before[field], after: after[field] })) : [];
   if (!ratingChanges.length && !legacy) return null;
   const fields = Object.fromEntries(ratingChanges.map(change => [change.field, change.after]));
@@ -213,8 +225,50 @@ function destinationSlots(loaded, index) {
   }
 }
 
-function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
-  const target = rosterIndex(loaded), source = rosterIndex(donor);
+// Store only the roster facts needed to validate and import players. The
+// distributable reference never contains Crew's save, budgets, franchise users,
+// equipment, schedules, statistics, or donor-local roster pointers.
+export async function projectRealPlayersDonor(file, schemaPath) {
+  const donorPath = checkedDynastyPath(file);
+  const sourceSha256 = saveFingerprint(donorPath);
+  const loaded = await loadEquipmentTables(donorPath, schemaPath, true, false);
+  if (loaded.userProtection.playerRows.size) throw Error('Select a Crew dynasty save. Road to Glory saves cannot be donors.');
+  const { teams, memberships } = rosterIndex(loaded);
+  const skinToneOf = playerSkinToneReader(loaded.visuals);
+  const fbs = loadFbsRoster();
+  const projectedTeams = await Promise.all(teams.filter(team => fbs.teams.has(team.key)).map(async team => ({
+    ...team,
+    players: await Promise.all(team.players.map(async ({row, player}) => {
+      const fields = read(player, donorFields);
+      const home = { town: fields.PLYR_HOME_TOWN, state: fields.PLYR_HOME_STATE };
+      const identity = donorIdentity(player);
+      // A native city row reference is valid only inside its source dynasty.
+      const nearestCity = await portableObservedCityReference(loaded.franchise, sf(player, 'NearestCity')) ??
+        observedHomeReference(home) ?? NULL_CITY_REFERENCE;
+      return { row, player: fields, identity, skinTone: skinToneOf(player), nearestCity, memberships: memberships.get(row) };
+    }))
+  })));
+  if (saveFingerprint(donorPath) !== sourceSha256) throw Error('The donor file changed while building its roster reference.');
+  return {
+    version: 1, sourceSha256,
+    playerCount: projectedTeams.reduce((total, team) => total + team.players.length, 0), teams: projectedTeams
+  };
+}
+
+function donorIndex(snapshot, bundled = false) {
+  const {teams, playerCount, version, sourceSha256} = snapshot;
+  const valid = version === 1 && /^[a-f0-9]{64}$/.test(sourceSha256) && Array.isArray(teams) && teams.length > 0 &&
+    playerCount === teams.reduce((n, team) => n + (team.players?.length ?? 0), 0) &&
+    teams.every(team => typeof team.key === 'string' && Number.isInteger(team.teamIndex) &&
+      Array.isArray(team.players) && team.players.every(entry => Number.isInteger(entry.row) && entry.player &&
+        Number.isInteger(entry.memberships) && entry.memberships > 0 && /^[01]{32}$/.test(entry.nearestCity)));
+  if (!valid) throw Error(bundled ? 'The bundled Crew roster is incomplete. Reinstall the Toolkit or select a donor file.' : 'The donor roster could not be verified.');
+  return {teams, byKey: uniqueMap(teams, team => team.key),
+    memberships: new Map(teams.flatMap(team => team.players.map(entry => [entry.row, entry.memberships])))};
+}
+
+function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) {
+  const target = rosterIndex(loaded);
   const targets = target.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
   const sources = source.teams.flatMap(team => team.players.map(entry => ({ ...entry, team, overall: donorOverall(entry.player) })));
   const targetNames = uniqueMap(targets, entry => nameKey(entry.player));
@@ -222,7 +276,8 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
   const targetAssets = uniqueMap(targets, entry => sf(entry.player, 'PLYR_ASSETNAME'));
   const targetPresentations = uniqueMap(targets, entry => sf(entry.player, 'PresentationId') || null);
   const donorNames = uniqueMap(sources, entry => nameKey(entry.player));
-  const skinTone = playerSkinToneReader(donor.visuals);
+  const legacyHeads = new Map(sources.filter(({ player, skinTone }) => legacyHeadTone(player.PLYR_GENERICHEAD) === skinTone)
+    .map(({ player, skinTone }) => [skinTone, player.PLYR_GENERICHEAD]));
   const presentationValues = new Set(loaded.players.records.filter(record => record && !record.isEmpty).map(record => sf(record, 'PresentationId')));
   destinationSlots(loaded, target);
   const proposals = [], rows = [];
@@ -230,9 +285,9 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
   const existingScan = { preseason, fbs, importExistingRatings, target, source, donorNames };
   let alreadyPresent = 0;
   for (const entry of sources.sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.row - b.row)) {
-    const { row, player, team, overall } = entry;
+    const { row, player, team, overall, identity } = entry;
     if (isVerifiedEaFiller(player)) continue;
-    const name = nameKey(player), identity = donorIdentity(player);
+    const name = nameKey(player);
     const asset = sf(player, 'PLYR_ASSETNAME'), presentation = sf(player, 'PresentationId');
     if (identity?.official && targetAssets.has(asset)) {
       alreadyPresent++;
@@ -298,11 +353,11 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
     }
     // The highest-rated eligible donors get distinct slots. Lower-rated donors can be selected as alternatives.
     const slot = slots[useCount % slots.length];
-    const tone = skinTone(player), appearance = chooseAppearance(player, identity ?? {}, tone, row);
+    const tone = entry.skinTone, appearance = chooseAppearance(player, identity ?? {}, tone, row);
     const fields = read(player, sourceFields);
-    fields.FirstName = fields.FirstName.trim();
-    fields.LastName = fields.LastName.trim();
-    if (!appearance || overall === null ||
+    fields.FirstName = typeof fields.FirstName === 'string' ? fields.FirstName.trim() : '';
+    fields.LastName = typeof fields.LastName === 'string' ? fields.LastName.trim() : '';
+    if (!fields.FirstName || !fields.LastName || !appearance || overall === null ||
         Object.values(fields).some(value => value === undefined) ||
         RATING_FIELDS.some(field => !Number.isInteger(fields[field]) || fields[field] < 0 || fields[field] > 99)) {
       item.status = 'Attributes unavailable';
@@ -310,11 +365,16 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
       continue;
     }
     usedAtPosition.set(roomKey, useCount + 1);
+    const donorHead = sf(player, 'PLYR_GENERICHEAD');
+    const legacyHead = legacyHeadTone(donorHead) === tone ? donorHead : legacyHeads.get(tone);
+    if (legacyHead) fields.PLYR_GENERICHEAD = legacyHead;
     const originalPresentation = sf(slot.player, 'PresentationId');
     const permanent = rosterPresentations([{ row: slot.row, original: { PresentationId: originalPresentation } }], row, presentationValues).get(slot.row);
     presentationValues.add(permanent);
     Object.assign(fields, {
-      IsNIL: true, Position: pos, GenericHeadAssetName: appearance.head,
+      ...HEALTHY_FIELDS, ExperiencePoints: 0, SkillPoints: 0, PLYR_ISCAPTAIN: false, CaptainsPatch: 'None',
+      ...Object.fromEntries(NIL_FIELDS.map(field => [field, 0])),
+      IsNIL: false, Position: pos, GenericHeadAssetName: appearance.head, NearestCity: entry.nearestCity,
       ...builtInPortraitFields(appearance.portrait), PresentationId: permanent,
       PLYR_ASSETNAME: importedRealPlayerAsset(fields.FirstName, fields.LastName, permanent),
       PLYR_COMMENT: identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
@@ -324,6 +384,7 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
     delete updatedLook.jerseyName;
     if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
     item.appearance = appearance.description;
+    item.nilCost = 0;
     item.replaces = playerName(slot.player);
     item.outgoingOverall = donorOverall(slot.player);
     item.outgoingArchetype = sf(slot.player, 'PlayerType');
@@ -346,26 +407,33 @@ function buildCandidates(loaded, donor, preseason, fbs, importExistingRatings) {
 function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
     headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance',
-      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection'],
+      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost'],
     rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
       row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '', row.action ?? '',
-      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '']) };
+      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '']) };
 }
 
 async function preview(context) {
-  const activePath = checkedDynastyPath(context.savePath), donorPath = checkedDynastyPath(context.options?.donorSave);
-  if (fs.realpathSync.native(activePath).toLowerCase() === fs.realpathSync.native(donorPath).toLowerCase()) {
+  const activePath = checkedDynastyPath(context.savePath);
+  const bundled = !context.options?.donorSave;
+  const donorPath = bundled ? bundledDonorPath : checkedDynastyPath(context.options.donorSave);
+  if (bundled && !fs.existsSync(donorPath)) throw Error('The bundled Crew roster is missing. Reinstall the Toolkit or select a donor file.');
+  if (!bundled && fs.realpathSync.native(activePath).toLowerCase() === fs.realpathSync.native(donorPath).toLowerCase()) {
     throw Error('Choose a separate Crew donor dynasty. The Active Save is the import destination.');
   }
   const activeFingerprint = saveFingerprint(activePath), donorFingerprint = saveFingerprint(donorPath);
   const loaded = await loadEquipmentTables(activePath, context.schemaPath);
   const preseason = assertYearZero(loaded);
-  const donor = await loadEquipmentTables(donorPath, context.schemaPath, true, false);
-  if (donor.userProtection.playerRows.size) throw Error('Select the Crew DYNASTY- save file, not a Road to Glory save.');
+  let snapshot;
+  if (bundled) {
+    try { snapshot = JSON.parse(gunzipSync(fs.readFileSync(donorPath))); }
+    catch { throw Error('The bundled Crew roster could not be read. Reinstall the Toolkit or select a donor file.'); }
+  } else snapshot = await projectRealPlayersDonor(donorPath, context.schemaPath);
+  const source = donorIndex(snapshot, bundled);
   toolProgress(47, 'Comparing player identities and finding safe roster slots…');
   const fbs = loadFbsRoster();
   const importExistingRatings = context.options?.importExistingRatings === true;
-  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, donor, preseason, fbs, importExistingRatings);
+  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, source, preseason, fbs, importExistingRatings);
   const ratingUpdates = proposals.filter(({ item }) => item.action === 'ratings').length;
   if (saveFingerprint(activePath) !== activeFingerprint || saveFingerprint(donorPath) !== donorFingerprint) {
     throw Error('The Active Save or donor file changed during Preview. Run Preview again.');
@@ -376,7 +444,8 @@ async function preview(context) {
     summary: [{ label: 'Ready for review', value: proposals.length }, { label: 'Already on active rosters', value: alreadyPresent },
       { label: 'Unavailable or ambiguous', value: rows.length - proposals.length },
       ...(importExistingRatings ? [{ label: 'Existing ratings updates', value: ratingUpdates }] : [])],
-    details: { canApply: Boolean(proposals.length), donorName: path.basename(donorPath), fbsReference: fbs.metadata, importExistingRatings,
+    details: { canApply: Boolean(proposals.length), donorName: bundled ? bundledDonorName : path.basename(donorPath), donorBundled: bundled,
+      donorSourceSha256: snapshot.sourceSha256, fbsReference: fbs.metadata, importExistingRatings,
       totalPreviewRows: rows.length, changes: rows } };
   return { ...result, planId: storePlan({ toolId, savePath: activePath, saveFingerprint: activeFingerprint, donorPath, donorFingerprint, result, proposals }) };
 }

@@ -9,7 +9,8 @@ function playerComparison(row, result) {
     const edits = action === 'replace' ? [
       edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.outgoingOverall),displayRating(row.overall)),
       ...(row.outgoingArchetype != null || row.archetype != null ? [edit('Archetype',fieldValue('PlayerType',row.outgoingArchetype),fieldValue('PlayerType',row.archetype))] : []),
-      ...(row.appearance ? [edit('Appearance',null,row.appearance)] : [])
+      ...(row.appearance ? [edit('Appearance',null,row.appearance)] : []),
+      ...(row.nilCost === 0 ? [edit('NIL cost',null,'$0')] : [])
     ] : action === 'ratings' ? (row.ratingChanges ?? []).map(rating) :
       action === 'protect' ? [edit('EA player protection','Off','On')] : [];
     return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>${edits.length ?
