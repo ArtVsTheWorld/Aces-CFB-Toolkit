@@ -9,7 +9,7 @@ const RANDOMIZER_OPTIONS = Object.freeze([
 ]);
 
 function randomizerWorkspaceMarkup({ scope, donor, rules }) {
-  const body = ToolkitUI.section('Recipients', '<p class="ui-intro">Choose whose outfits can change.</p><div data-randomizer-scope></div>') +
+  const body = ToolkitUI.section('Recipients', '<div data-randomizer-scope></div>') +
     ToolkitUI.section('Donors', '<p class="ui-intro">Choose whose equipment to copy and how to mix it.</p><div data-randomizer-donor></div>') +
     `<details class="ui-section ui-config-review"><summary>Equipment Pools & Style</summary><div>
       <div class="ui-option-group" data-randomizer-options></div>

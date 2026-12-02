@@ -167,7 +167,7 @@ const ToolkitWorkspace = (() => {
 
   function updateContext(save) {
     if (!activeTool) return;
-    const installed = equipment.includes(activeTool.id) && typeof installedEquipmentSourceNames === 'function'
+    const installed = activeTool.id !== 'equipment-reset' && equipment.includes(activeTool.id) && typeof installedEquipmentSourceNames === 'function'
       ? installedEquipmentSourceNames()
       : [];
     context.textContent = installed.length ? `Using ${installed.join(' + ')}` : save?.name ?? '';

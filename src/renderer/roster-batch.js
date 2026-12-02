@@ -526,6 +526,7 @@ function openRosterTeamConfiguration() {
       writeRosterSettings('roster-team-settings', savedTeams);
       editor.open(name);
       dirtyStatus.textContent = 'Team settings saved. You can keep editing.';
+      saveButton.focus({ preventScroll: true });
       return;
     }
     const error = validate();

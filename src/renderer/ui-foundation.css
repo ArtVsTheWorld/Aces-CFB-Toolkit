@@ -276,7 +276,8 @@
 @media(max-width:680px){
  .ui-flow-steps{margin-bottom:16px}.ui-flow-steps button{padding:10px;gap:8px}.ui-flow-steps strong{font-size:12px}
  .ui-presets-bar{gap:8px}.tool-ui .ui-presets-bar .config-presets summary span{display:none}
- .ui-flow-actions{padding:12px;gap:8px;flex-wrap:wrap}.ui-flow-status{flex-basis:calc(100% - 85px)}.ui-flow-primary{margin-left:auto}
+ .ui-flow-actions{padding:12px;gap:8px;flex-wrap:wrap}.ui-flow-status{flex-basis:calc(100% - 85px)}
+ .ui-flow-actions > :is(.ui-flow-primary,.button:not(.secondary)){margin-inline-start:auto}
  .tool-ui .ui-setting-body>.configuration-entry{flex-wrap:wrap}.tool-ui .ui-setting-body>.configuration-entry>div{flex:1 1 100%}
  .configuration-dialog>.configuration-footer { align-items:stretch; }
  .configuration-dialog>.configuration-footer>div:first-child { flex-basis:auto; }
@@ -792,6 +793,13 @@
   flex-shrink: 1;
 }
 .experimental-ui .configuration-dialog .configuration-header>[data-config-cancel] { color:var(--focused-info); }
+.experimental-ui .configuration-dialog .configuration-header > [data-config-cancel]:not([data-config-header-back]) {
+  flex: 0 0 auto;
+  inline-size: var(--focused-control);
+  padding-inline: 0;
+  font-size: 1.4rem;
+  line-height: 1;
+}
 .configuration-dialog .configuration-header > [data-config-header-back] {
   flex: none;
   min-inline-size: var(--focused-control);
@@ -811,6 +819,7 @@
   outline: 2px solid var(--action);
   outline-offset: 3px;
 }
+#focused-workspace :is(h1,h2)[tabindex="-1"]:focus { outline: none; }
 .focused-workspace-open #toast {
   z-index:42;
   inset:var(--focused-edge) auto auto 50%;

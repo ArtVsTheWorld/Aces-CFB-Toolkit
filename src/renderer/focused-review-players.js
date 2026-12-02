@@ -39,7 +39,7 @@ function playerComparison(row, result) {
       edit(change.label ?? reviewFieldLabel(change.rating),displayRating(change.oldRating),displayRating(change.newRating))))}`;
   }
   if (kind === 'commentary-id') {
-    return `<p class="focused-review-reason">${escapeHtml([row.decision,row.method,row.matchedName].filter(Boolean).join(' · '))}</p>${reviewComparison([edit('Commentary ID',row.currentId,row.proposedId)])}`;
+    return `<p class="focused-review-reason">${escapeHtml([row.decision,commentaryMatchLabel(row.method,row.source),row.matchedName].filter(Boolean).join(' · '))}</p>${reviewComparison([edit('Commentary ID',row.currentId,row.proposedId)])}`;
   }
   if (kind === 'nil-toggle') {
     return reviewComparison([edit('NIL status',row.currentValue ? 'On' : 'Off',row.proposedValue ? 'On' : 'Off')]);

@@ -6,22 +6,23 @@ function realPlayersPage(tool) {
     bindCommon();
     return;
   }
-  content.innerHTML = toolHeader(tool) + `<div class="standard-config-workspace tool-ui"><section class="ui-setup-flow" data-other-tool-flow="real-players">
+  content.innerHTML = toolHeader(tool) + `<div class="standard-config-workspace tool-ui ui-other-workspace"><section class="ui-setup-flow" data-other-tool-flow="real-players">
     <div class="ui-flow-pages">
       ${ToolkitUI.section('Crew Donor File', `<section class="configuration-entry">
-        <div><strong data-real-players-filename>No donor file selected</strong>
+        <div><strong data-real-players-filename role="status">No donor file selected</strong>
           <p>Download Crew’s Roster Update Mod and select the DYNASTY- file from the download.</p></div>
         <button type="button" class="button secondary" data-real-players-choose>Choose Donor File</button>
       </section>
       <input type="hidden" id="real-players-donor" data-ephemeral-setting>
       <label class="toggle-card original-ea-protection">
-        <input type="checkbox" role="switch" id="real-players-existing-ratings" data-ephemeral-setting>
-        <span><strong>Import Ratings for Existing Real Players</strong><small>Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
+        <input type="checkbox" role="switch" id="real-players-existing-ratings" aria-labelledby="real-players-ratings-label" aria-describedby="real-players-ratings-description" data-ephemeral-setting>
+        <span><strong id="real-players-ratings-label">Import Ratings for Existing Real Players</strong><small id="real-players-ratings-description">Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
         <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
       </label>
-      <p class="notice warning">Replacements use a verified EA fictional player on the same team and at the same position.</p>`)}
+      <p class="real-players-replacement-note muted">Replacements use a verified EA fictional player on the same team and at the same position.</p>`)}
+      <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
     </div>
-    <footer class="ui-flow-actions actions"><button type="button" class="button" id="preview" disabled>Preview Imports</button></footer>
+    <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-real-players-setup-status>Choose the Crew donor file to start.</span><button type="button" class="button" id="preview" disabled>Preview Imports</button></footer>
   </section></div>${standardPreviewWorkspace('Review Player Changes', 'Review replacements, rating updates and protection updates.', 'apply', 'Back Up & Apply')}`;
   bindCommon();
   bindRun(tool.id);
@@ -38,6 +39,7 @@ function realPlayersPage(tool) {
       if (!file || !field.isConnected || state.activeSave?.path !== activePath) return;
       field.value = file;
       content.querySelector('[data-real-players-filename]').textContent = file.split(/[\\/]/).at(-1);
+      content.querySelector('[data-real-players-setup-status]').textContent = 'Review eligible changes before applying them.';
       state.genericPreviews.delete(tool.id);
       content.querySelector('#preview').disabled = false;
       content.querySelector('#apply').disabled = true;

@@ -174,9 +174,8 @@ function mountNilSettings(workspace){
     input.dataset.ephemeralSetting='';
     const row=ToolkitUI.choice(input,{
       title:allowed?'Allow In-Game Editing':'Restrict In-Game Editing',
-      help:allowed?'Writes IsNIL = False for matching players.':'Writes IsNIL = True for matching players.'
+      requirement:allowed?'NIL flag off':'NIL flag on'
     });
-    row.querySelector('.ui-option-copy').insertAdjacentHTML('beforeend','<span class="muted">'+(allowed?'Clear the NIL flag.':'Set the NIL flag.')+'</span>');
     row.classList.add('tool-tactile-choice');
     label.replaceWith(row);
   }
@@ -185,7 +184,7 @@ function mountNilSettings(workspace){
   const scopeButton=scope.querySelector('button');
   scopeButton.textContent='Choose Players';
   scopeButton.setAttribute('aria-label','Configure Player Filters');
-  addToolSection(root,0,'Players & Teams','Choose teams, positions, class years, redshirt status, skin tone or specific players.',scope);
+  addToolSection(root,0,'Players & Teams','',scope);
   finishOperationalFlow(root,{
     status:()=>['nil-teams','nil-players','nil-positions','nil-classes'].every(id=>!document.getElementById(id).selectedOptions.length)&&document.getElementById('nil-redshirts').value==='all'&&!skinToneScopeSummary(document,'nil')?'Empty filters include the entire active roster.':'Only matching players are included.'
   });
@@ -211,7 +210,7 @@ function mountCommentarySettings(workspace){
   const scope=document.getElementById('commentary-classes').closest('.extra-player-scope');restoreCondensedToolControl(scope);
   scope.append(document.getElementById('freshmen-only').closest('.toggle-card'));
   const root=createOtherToolFlow(workspace,{kind:'commentary-id',previewId:'analyze-commentary',previewLabel:'Analyze Matches'});
-  condenseConfiguration(scope,{title:'Player Filters',description:'A player must match every filter you choose. Leave a filter empty to include all of its choices. Original EA roster players stay unchanged.',summary:()=>affectedScopeSummary()});
+  condenseConfiguration(scope,{title:'Player Filters',description:'Players must match every filter you set. Leave a filter empty to include all of its choices.',summary:()=>affectedScopeSummary()});
   const filters = labelToolEditor(toolEditorFor(scope), 'Choose Players', 'Configure Player Filters');
   addToolSection(root, 0, 'Players & Teams', 'Original EA roster players stay protected.', filters);
   const choices = otherToolNode('div', 'tool-choice-list');
@@ -243,16 +242,21 @@ function mountForceSettings(workspace){
   const user=toolFlowChoice('force-user-only','User Schedule Only',document.getElementById('force-user-only-help').textContent);
   const skipped=toolEditorFor(document.getElementById('force-skipped').closest('[data-team-picker]'));
   const action=toolFlowField('force-action','Propose new assignments or clear existing force wins.');
-  const actionSection = addToolSection(root, 0, 'Schedule Action', '', action);
-  if(season){const note=otherToolNode('span','muted');note.textContent=season;actionSection.previousElementSibling.append(note);}
+  clear.classList.add('tool-control-field');
+  const actionSection = addToolSection(root, 0, 'Schedule Action', '', operationalFields(action, clear));
+  if (season) {
+    const note = otherToolNode('p', 'muted tool-season-context');
+    note.textContent = season;
+    actionSection.prepend(note);
+  }
   const scope=toolFlowField('force-scope','Choose the remaining regular season, the next playable week or one eligible week.');
   scope.append(week);
   const profile=toolFlowField('force-profile','Choose how the toolkit compares teams.');
   profile.append(document.getElementById('force-profile-description'));
   const custom=document.getElementById('custom-model-entry');
-  profile.append(custom);
   const evaluateSection = addToolSection(root, 0, 'Schedule & Matchups', '', operationalFields(scope, profile));
-  evaluateSection.append(labelToolEditor(skipped, 'Choose Teams', 'Configure Teams to Skip'));
+  evaluateSection.classList.add('tool-force-fields');
+  evaluateSection.append(custom, labelToolEditor(skipped, 'Choose Teams', 'Configure Teams to Skip'));
   const involvement = toolFlowField('force-involvement', 'Choose how often the tool steps in.');
   involvement.append(document.getElementById('force-involvement-description'));
   const fcs = toolFlowChoice('force-fcs', 'Force Every Eligible FCS Matchup', 'Assign the favorite in eligible FCS matchups. The same team and game protections apply.');
@@ -262,7 +266,6 @@ function mountForceSettings(workspace){
     choices.append(choice);
   }
   evaluateSection.append(toolDisclosure('More Matchup Options', involvement, choices));
-  const clearSection=addToolSection(root,0,'Which Assignments to Clear','',clear);
   document.getElementById('force-clear-team').setAttribute('aria-label','Team whose assignments will be cleared');
   root.querySelector('.ui-flow-run-status').append(document.getElementById('force-review-status'));
   document.getElementById('force-review-workspace').hidden=true;
@@ -271,7 +274,7 @@ function mountForceSettings(workspace){
     refresh:()=>{
       const clearing=document.getElementById('force-action').value==='clear';
       evaluateSection.parentElement.hidden=clearing;
-      clearSection.parentElement.hidden=!clearing;
+      clear.hidden=!clearing;
       custom.hidden=document.getElementById('force-profile').value!=='custom';
     }
   });
@@ -300,43 +303,58 @@ function mountCommentaryDecisionReview(){
   const panel=workspace.querySelector(':scope>section'),review=state.commentaryReview;
   workspace.dataset.uiToolReview='';workspace.classList.add('tool-ui','ui-other-workspace');
   const frame=otherToolNode('section','ui-setup-flow'),scroll=otherToolNode('div','ui-flow-pages');
-  const heading=toolFlowSection('Review Spoken Names');
+  const comparison = otherToolNode('section', 'tool-section-content commentary-decision-comparison');
   const toolbar=panel.querySelector('.review-toolbar'),filter=document.getElementById('review-filter'),filters=otherToolNode('div','tool-review-filter-row');
   filter.type='search';filter.placeholder='Search players, teams or spoken names';filter.setAttribute('aria-label','Search commentary matches');
-  const search=otherToolNode('label','tool-review-search','Search');search.append(filter);filters.append(search);toolbar.classList.add('tool-review-toolbar');
-  const selects=[...toolbar.querySelectorAll('select')];selects.forEach((select,index)=>{const label=otherToolNode('label','',index===0?'Team':'Match Type');label.append(select);filters.append(label);});
+  const search=otherToolNode('label','tool-review-search','Search');search.append(filter);toolbar.classList.add('tool-review-toolbar');
+  const sort = toolbar.querySelector('[data-preview-sort]');
+  const selects = [...toolbar.querySelectorAll('select:not([data-preview-sort])')];
+  for (const [index, select] of selects.entries()) {
+    const name = index === 0 ? 'Team' : 'Match Type';
+    const label = otherToolNode('label', '', name);
+    select.setAttribute('aria-label', name);
+    label.append(select);
+    filters.append(label);
+  }
+  if (sort) filters.append(sort.closest('label'));
   const unresolvedOnly = document.getElementById('commentary-unresolved-only');
   filters.append(unresolvedOnly.closest('label'));
   const reset = otherToolNode('button','button secondary','Reset Filters');
   reset.type = 'button';
   reset.dataset.resetCommentaryFilters = '';
-  const syncReset = () => reset.disabled = !filter.value && !unresolvedOnly.checked && !selects.some(select => select.value);
+  const filterDetails = toolDisclosure('Filters', filters);
+  const syncReset = () => {
+    const active = [unresolvedOnly.checked ? 'Needs a decision' : '', ...selects.map(select => select.value && select.selectedOptions[0]?.textContent), sort?.value ? sort.selectedOptions[0].textContent : ''].filter(Boolean);
+    reset.disabled = !filter.value && !active.length;
+    filterDetails.querySelector('summary').textContent = active.length ? `Filters · ${active.join(' · ')}` : 'Filters';
+  };
   filter.addEventListener('input', syncReset);
   unresolvedOnly.addEventListener('change', syncReset);
   selects.forEach(select => select.addEventListener('change', syncReset));
+  sort?.addEventListener('change', syncReset);
   reset.onclick = () => {
     review.filter = '';
     review.teamFilter = '';
     review.methodFilter = '';
+    review.sort = '';
     review.unresolvedOnly = false;
     filter.value = '';
     unresolvedOnly.checked = false;
     selects.forEach(select => select.value = '');
+    if (sort) sort.value = '';
     resetCommentaryReviewPage();
     syncReset();
   };
   filters.append(reset);
   syncReset();
-  const bulk=otherToolNode('div','tool-review-decision-actions');bulk.append(...toolbar.childNodes);toolbar.append(filters,bulk);
-  for(const [id,label]of [['accept-all','Accept All Suggestions'],['reject-all','Reject All Suggestions'],['reset-review','Reset Decisions']])document.getElementById(id).textContent=label;
+  const bulk=otherToolNode('div','tool-review-decision-actions');bulk.append(...toolbar.childNodes);toolbar.append(search,filterDetails);
+  for(const [id,label]of [['accept-all','Accept All Suggestions'],['reject-all','Reject All Suggestions'],['reset-review','Reset Decisions']])bulk.querySelector('#'+id).textContent=label;
   const metrics=panel.querySelector('.metric-grid');metrics.classList.add('tool-review-metrics');
   metrics.children[2].querySelector('small').textContent='Suggestions to review';
   const guidance = otherToolNode('p', 'tool-review-guidance', 'Accept or reject each suggestion. Exact matches are handled automatically.');
-  const details = toolDisclosure('Match Details', metrics.lastElementChild);
-  const notice=panel.querySelector('.notice');notice.classList.add('tool-review-attention');
-  notice.remove();
-  heading.lastElementChild.append(guidance,metrics,details,toolbar,panel.querySelector('.equipment-result-switch'),document.getElementById('review-table'));
-  scroll.append(heading);
+  const details = toolDisclosure('Match Details', guidance, metrics);
+  comparison.append(toolbar,panel.querySelector('.equipment-result-switch'),document.getElementById('review-table'),toolDisclosure('Bulk Decisions', bulk),details);
+  scroll.append(comparison);
   frame.append(scroll);
   const actions = panel.querySelector('.actions');
   actions.className = 'ui-flow-actions actions';
@@ -361,7 +379,9 @@ function paginateMatchupModel(dialog){
 function syncCommentaryReviewPresentation(){
   const root=content.querySelector('[data-ui-tool-review]'),review=state.commentaryReview;if(!root||!review)return;
   const total=review.analysis.proposals.length,count=filteredCommentaryProposals().length;
-  root.querySelector('.equipment-result-switch>strong').textContent=`${count===total?count:count+' of '+total} suggestions`;
+  const visible = count.toLocaleString();
+  const totalLabel = total.toLocaleString();
+  root.querySelector('.equipment-result-switch>strong').textContent = `${count === total ? visible : `${visible} of ${totalLabel}`} proposed matches`;
   const pending = pendingCommentaryDecisions(review);
   const status = root.querySelector('[data-commentary-review-status]');
   status.textContent = pending ? `${pending} ${pending === 1 ? 'suggestion needs' : 'suggestions need'} a decision` : 'All suggestions reviewed';

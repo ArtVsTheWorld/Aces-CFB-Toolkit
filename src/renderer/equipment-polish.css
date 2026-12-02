@@ -135,9 +135,10 @@
 .experimental-ui :is(.quickstart-mod-row,[data-randomizer-options] .ui-option-row):has(input:disabled) input { opacity: .45; cursor: not-allowed; }
 .equipment-recipient-controls { display: contents; }
 .equipment-recipient-controls > :is(.configuration-entry,.original-ea-protection) { margin: 0; }
-.quickstart-customize-dialog .quickstart-item-list > summary { background: var(--action); color: var(--action-ink); }
-.quickstart-customize-dialog .quickstart-item-list > summary:hover { filter: brightness(1.08); background: var(--action); }
-.quickstart-customize-dialog .quickstart-item-list > summary span,.quickstart-customize-dialog .quickstart-item-list > summary::after { color: inherit; }
+.quickstart-workspace .original-ea-protection { margin: var(--ui-space-2) 0 0; }
+.quickstart-customize-dialog .quickstart-item-list[open] > summary { border-bottom: 1px solid var(--line); }
+.quickstart-customize-dialog .quickstart-mod-row > label { min-width: 0; overflow-wrap: anywhere; }
+.quickstart-customize-dialog .quickstart-mod-row > label > input { flex: none; }
 .quickstart-customize-dialog .quickstart-visor-copy > button { align-self: end; margin: 0; }
 .quickstart-customize-dialog .quickstart-visor-copy select,
 .quickstart-customize-dialog .quickstart-visor-copy > button { height: var(--focused-control); min-height: var(--focused-control); margin-block: 0; }

@@ -839,13 +839,21 @@ async function analyzeCommentary() {
 }
 
 function reviewDecision(row) { const value = state.commentaryReview.decisions[row]; return value === true ? "accept" : value === false ? "reject" : "unresolved"; }
+function needsCommentaryDecision(item, review) {
+  return item.requiresDecision && typeof review.decisions[item.row] !== "boolean";
+}
 function pendingCommentaryDecisions(review = state.commentaryReview) {
-  const rows = review.analysis.proposals.filter(item => item.requiresDecision && typeof review.decisions[item.row] !== "boolean").length;
+  return review.analysis.proposals.filter(item => needsCommentaryDecision(item, review)).length;
+}
+function commentaryMatchLabel(method, source) {
+  const name = source === 'first' ? 'first name' : source === 'last' ? 'last name' : 'name';
+  return {exact:`Exact ${name}`, phonetic:`Similar-sounding ${name}`, suffix:'Suffix variant',
+    hyphen:'Part of a hyphenated name', none:'No match'}[method] ?? method;
 }
 function filteredCommentaryProposals() {
   const review = state.commentaryReview, query = review.filter.trim().toLowerCase();
-  return review.analysis.proposals.filter(item =>
-    (!review.unresolvedOnly || reviewDecision(item.row) === "unresolved") &&
+  const rows = review.analysis.proposals.filter(item =>
+    (!review.unresolvedOnly || needsCommentaryDecision(item, review)) &&
     (!review.teamFilter || item.team === review.teamFilter) &&
     (!review.methodFilter || item.method === review.methodFilter) &&
     (!query || `${item.player} ${item.team} ${item.matchedName ?? ""} ${item.method} ${item.currentId} ${item.proposedId}`.toLowerCase().includes(query)));
@@ -863,7 +871,7 @@ function bindCommentaryReviewFilters() {
     const select = document.createElement("select");
     select.className = "input";
     select.setAttribute("aria-label", label);
-    select.innerHTML = `<option value="">${label}</option>${values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("")}`;
+    select.innerHTML = `<option value="">${label}</option>${values.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(field === 'method' ? commentaryMatchLabel(value) : value)}</option>`).join("")}`;
     select.value = review[key] ?? "";
     select.addEventListener("change", () => { review[key] = select.value; resetCommentaryReviewPage(); });
     toolbar.insertBefore(select, toolbar.querySelector("#accept-all"));
@@ -886,8 +894,8 @@ function commentaryReviewTable() {
     details: { previewPage: { index: review.pageIndex, pages: pageCount, start: start + 1, end: start + rows.length, total: filtered.length } }
   });
   if (!rows.length) return `<div class="empty">No proposed matches meet this filter.</div>`;
-  if (view === "table") return `${pager}<div class="preview-scroll commentary-review-table"><table class="generic-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed match</th><th>Match type</th><th>Decision</th></tr></thead><tbody>${rows.map(item => `<tr><td>${escapeHtml(item.team)}</td><td>${escapeHtml(item.player)}</td><td>${escapeHtml(item.currentId)}</td><td>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</td><td>${escapeHtml(`${item.source} ${item.method}`)}</td><td>${commentaryDecisionControl(item)}</td></tr>`).join("")}</tbody></table></div>`;
-  return `${pager}<div class="commentary-review-grid">${rows.map(item => `<article class="commentary-review-card"><img data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div class="commentary-player"><strong>${escapeHtml(item.player)}</strong><span>${escapeHtml(item.team)}</span></div><div class="commentary-match"><div><small>CURRENT COMMENTARY ID</small><strong>${escapeHtml(item.currentId)}</strong></div><span class="match-arrow">→</span><div><small>PROPOSED MATCH</small><strong>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</strong></div></div><div class="commentary-reason"><small>MATCH TYPE</small><span>${escapeHtml(`${item.source} ${item.method}`)}</span></div><div class="commentary-decision">${commentaryDecisionControl(item)}</div></article>`).join("")}</div>`;
+  if (view === "table") return `${pager}<div class="preview-scroll commentary-review-table"><table class="generic-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed match</th><th>Match type</th><th>Decision</th></tr></thead><tbody>${rows.map(item => `<tr><td>${escapeHtml(item.team)}</td><td>${escapeHtml(item.player)}</td><td>${escapeHtml(item.currentId)}</td><td>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</td><td>${escapeHtml(commentaryMatchLabel(item.method,item.source))}</td><td>${commentaryDecisionControl(item)}</td></tr>`).join("")}</tbody></table></div>`;
+  return `${pager}<div class="commentary-review-grid">${rows.map(item => `<article class="commentary-review-card"><img data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div class="commentary-player"><strong>${escapeHtml(item.player)}</strong><span>${escapeHtml(item.team)}</span></div><div class="commentary-match"><div><small>CURRENT COMMENTARY ID</small><strong>${escapeHtml(item.currentId)}</strong></div><span class="match-arrow">→</span><div><small>PROPOSED MATCH</small><strong>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</strong></div></div><div class="commentary-reason"><small>MATCH TYPE</small><span>${escapeHtml(commentaryMatchLabel(item.method,item.source))}</span></div><div class="commentary-decision">${commentaryDecisionControl(item)}</div></article>`).join("")}</div>`;
 }
 function refreshCommentaryReviewRows() {
   const root = content.querySelector("#review-table");
@@ -1654,7 +1662,7 @@ function historyPage() {
     </div>
     <div id="history-reports-status" class="history-reports-status" role="status"></div>
     <section class="history-list" id="history-list" aria-label="Runs and reports"></section>
-    <div class="actions library-pagination">
+    <div class="actions library-pagination history-pagination" hidden>
       <button type="button" class="button secondary" id="history-prev">Previous</button>
       <span id="history-count" role="status"></span>
       <button type="button" class="button secondary" id="history-next">Next</button>
@@ -1668,6 +1676,7 @@ function historyPage() {
   const scopeAll = content.querySelector('#history-all-dynasties');
   const prev = content.querySelector('#history-prev');
   const next = content.querySelector('#history-next');
+  const pagination = prev.parentElement;
   const pageSize = 20;
   search.value = historyFilters.query;
   mode.value = historyFilters.mode;
@@ -1727,9 +1736,14 @@ function historyPage() {
       button.classList.toggle('active', selected);
       button.setAttribute('aria-pressed', String(selected));
     }
+    const focusedPage = pagination.contains(document.activeElement) ? document.activeElement : null;
+    pagination.hidden = rows.length <= pageSize;
     content.querySelector('#history-count').textContent = `${rows.length ? page * pageSize + 1 : 0}–${Math.min(rows.length, (page + 1) * pageSize)} of ${rows.length}`;
     prev.disabled = page === 0;
     next.disabled = (page + 1) * pageSize >= rows.length;
+    if (focusedPage && (pagination.hidden || focusedPage.disabled)) {
+      (pagination.hidden ? search : focusedPage === prev ? next : prev).focus({preventScroll:true});
+    }
   }
 
   function updateEntries(reports) {

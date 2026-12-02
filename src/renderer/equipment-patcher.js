@@ -72,6 +72,7 @@ function openPatcherFixPicker(cards) {
     saveLabel: 'Use Selected Fixes'
   });
   if (!dialog) return;
+  dialog.classList.add('patcher-fix-picker');
   const installed = installedEquipmentSources();
   const inputs = new Map();
   const body = dialog.querySelector('.configuration-body');

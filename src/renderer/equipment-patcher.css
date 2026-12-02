@@ -27,6 +27,18 @@
 .patcher-flow [data-patcher-settings] .ui-option-row > .button { grid-column: 3; margin: 0; }
 .patcher-flow [data-patcher-settings] .ui-option-row > .model-help-button { grid-column: 4; justify-self: end; margin: 0; }
 
+#focused-workspace:has(.patcher-fix-picker[open]) { width: min(840px,calc(100vw - 2 * var(--focused-edge))); }
+.patcher-fix-picker .ui-option-group {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.patcher-fix-picker .ui-option-group + .ui-option-group { margin-block-start: var(--ui-space-4); }
+.patcher-fix-picker .ui-option-group h3 { margin: 0 0 var(--ui-space-1); }
+
 [data-option-picker$="equipment-remove-items"] .team-picker-toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,220px) auto auto; align-items:end; }
 [data-option-picker$="equipment-remove-items"] .team-picker-toolbar > label { margin:0; min-width:0; }
 [data-option-picker$="equipment-remove-items"] .team-picker-toolbar > input { min-width:0; }

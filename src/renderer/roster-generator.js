@@ -25,8 +25,8 @@ async function rosterGeneratorPage(tool) {
     content.innerHTML = `<div class="standard-config-workspace roster-generator-workspace">
         <div class="roster-setup">
           <header class="toolkit-task-heading"><h2>Create Fictional Rosters</h2><p>Choose teams, set their strength, then review the new players.</p></header>
-          ${prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : ''}
           <div class="roster-setup-controls">
+          ${prepared.protectedRtgPlayers ? '<p class="notice roster-protected-note" role="note">Your Road to Glory player is protected.</p>' : ''}
           ${teamPicker('roster-teams', 'Teams to Regenerate', prepared.teams, 'Choose the teams whose players you want to replace.')}
           <fieldset id="roster-options">
             <legend class="roster-detail-owner">Shared Roster Settings</legend>

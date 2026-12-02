@@ -73,15 +73,6 @@
   border-color: transparent;
   color: var(--focused-info);
 }
-.quickstart-workspace label:has(> #quickstart-protect-ea) {
-  align-items: center;
-  min-height: var(--focused-control);
-  max-width: none;
-  margin: var(--ui-space-2) 0 0 !important;
-  padding: var(--ui-space-2) var(--ui-space-4);
-  background: transparent;
-  border-color: transparent;
-}
 .quickstart-workspace #quickstart-protect-ea { margin: 0; }
 @media (max-width: 900px) {
   .quickstart-setup-grid { grid-template-columns: minmax(0,1fr); }
@@ -189,4 +180,3 @@
 
 /* Keep the setup actions and saved-settings controls aligned with recipient scope. */
 #focused-workspace .quickstart-setup-grid > .configuration-entry p { display: none; }
-#focused-workspace .quickstart-workspace .original-ea-protection { padding-inline-start: 0; margin-inline-start: 0; }

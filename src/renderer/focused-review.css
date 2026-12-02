@@ -21,7 +21,13 @@
 .focused-review-chips:not([hidden]) { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-top: 8px; overflow-wrap: anywhere; }
 .focused-review-tally { margin: 7px 0 0; color: var(--muted); font-size: .8rem; }
 .focused-review-modes { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.focused-review-modes [aria-pressed="true"] { border-color: var(--action); }
+.focused-review .focused-review-modes .button[aria-pressed="true"],
+.focused-review .focused-mapper-actions .button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--action-soft);
+  color: var(--ink);
+  box-shadow: inset 0 -2px var(--action);
+}
 .focused-review-fix:not([hidden]) { margin-bottom: 8px; }
 .focused-review-records { flex: 1; overflow: auto; scrollbar-gutter: stable; min-height: 0; }
 .focused-review-record { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
@@ -56,7 +62,6 @@
 .focused-review-inspect h4 { margin: 12px 0 4px; font-size: .83rem; text-transform: uppercase; }
 .focused-review .focused-conflict { color: var(--danger); border-color: var(--danger); }
 .focused-mapper-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
-.focused-mapper-actions button[aria-pressed="true"] { border-color: var(--action); }
 .focused-review-bulk { margin-top: 6px; }
 .focused-review-bulk > summary { cursor: pointer; font-size: .8rem; font-weight: 650; text-transform: uppercase; }
 .focused-review-bulk > div { margin-top: 5px; display: grid; gap: 6px; }

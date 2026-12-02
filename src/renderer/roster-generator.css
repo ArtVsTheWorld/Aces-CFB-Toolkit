@@ -44,7 +44,11 @@
 @media(max-width:600px){.roster-key-ratings{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .roster-scheme-teams{display:grid;gap:10px}.roster-scheme-teams>div{display:grid;gap:3px}.roster-scheme-teams small{color:var(--muted)}
 
-.roster-depth-settings{padding-block:16px;border-block:1px solid var(--line);margin-block:16px}.roster-depth-settings>details{margin-top:12px}.roster-depth-settings summary{cursor:pointer;font-weight:600}.roster-depth-settings .probability-grid{margin-top:12px}.roster-depth-review{margin-block:16px}.roster-depth-review>summary{cursor:pointer;font-weight:600}
+.roster-depth-settings { padding-block: var(--ui-space-4); border-block: 1px solid var(--line); margin-block: var(--ui-space-4); }
+.roster-depth-settings > details { margin-block-start: var(--ui-space-3); }
+.roster-depth-settings .probability-grid { margin: 0; padding: 0 var(--ui-space-3) var(--ui-space-3); }
+.roster-depth-review { margin-block: var(--ui-space-4); }
+.roster-depth-review > :not(summary) { margin-inline: var(--ui-space-3); }
 
 /* Focused roster setup and the shared drafts. */
 #focused-workspace .roster-setup {
@@ -72,8 +76,8 @@
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
+.roster-setup-controls > .roster-protected-note { margin: 0; }
 
 .roster-setup :is(#roster-options, .roster-setup-fields) {
   display: grid;

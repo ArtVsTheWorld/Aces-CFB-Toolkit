@@ -155,29 +155,30 @@ function focusedReviewScope(output, result, page, view) {
   const summaryCount = result.summary?.find(entry => /^(?:players (?:changed|updated|regenerated|to replace)|nil flags (?:to change|changed)|changes proposed)$/i.test(entry.label))?.value;
   const count = Number(result.details?.changedPlayers ?? result.details?.impact?.changing ?? summaryCount ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
   const blocking = result.details?.canApply === false || view.blocked;
-  bar.querySelector('[data-fr-update-conflicts]')?.remove();
+  const conflictAction = bar.querySelector('[data-fr-update-conflicts]');
   if (view.mapper?.enabled && (view.mapper.pending || view.mapperDirty)) {
     const conflicts = view.mapper.entries.length;
     const unresolved = view.mapper.unresolved();
-    const update = document.createElement('button');
+    const update = conflictAction ?? document.createElement('button');
     update.type = 'button';
     update.className = 'button';
     update.dataset.frUpdateConflicts = '';
     update.textContent = view.mapperDirty ? 'Update Preview' : `Review ${reviewNumber(conflicts)} Conflict${conflicts === 1 ? '' : 's'}`;
     update.disabled = view.mapperDirty && unresolved > 0;
-    update.addEventListener('click', () => {
+    update.onclick = () => {
       if (!view.mapperDirty) {
         view.openFirstConflict();
       } else {
         update.disabled = true;
         output.dispatchEvent(new CustomEvent('focused-mapper-update', {detail:view.mapper.decisions}));
       }
-    });
+    };
     title.textContent = `${reviewNumber(conflicts)} player${conflicts === 1 ? '' : 's'} with an equipment conflict`;
     note.textContent = unresolved ? `${reviewNumber(unresolved)} without a verified fix. Choose Skip Player or Keep Conflict.` : 'Update the preview to see the changes these choices would make.';
     button.hidden = true;
-    bar.append(update);
+    if (!conflictAction) bar.append(update);
   } else if (result.mode === 'preview') {
+    conflictAction?.remove();
     button.hidden = false;
     button.textContent = count ? `Apply to ${reviewNumber(count)} Player${count === 1 ? '' : 's'}` : 'Apply';
     title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(count)} will change`;
@@ -200,6 +201,7 @@ function focusedReviewScope(output, result, page, view) {
     bar.hidden = false;
     if (blocking || count === 0 && !view.real?.enabled && !view.schedule?.enabled) button.disabled = true;
   } else {
+    conflictAction?.remove();
     bar.hidden = true;
   }
 }
@@ -282,6 +284,7 @@ function mountFocusedReview(output, result, archive) {
   }
   const root = output.querySelector('.focused-review');
   const records = root.querySelector('[data-fr-records]');
+  const pages = root.querySelector('[data-fr-pages]');
   const inspect = root.querySelector('[data-fr-inspect]');
   const runDetails = root.querySelector('[data-fr-run-template]').content.firstElementChild.cloneNode(true);
   const settingsNode = workspace?.resultSettingsNode;
@@ -314,6 +317,7 @@ function mountFocusedReview(output, result, archive) {
   }
 
   function drawPage(page) {
+    const focusedPage = pages.contains(document.activeElement) ? document.activeElement.dataset.frPage : null;
     currentPage = page;
     view.page = page.previewPage?.index ?? 0;
     const rows = page.changes;
@@ -323,10 +327,14 @@ function mountFocusedReview(output, result, archive) {
       `<input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}">` : ''}
       <button type="button" data-fr-row="${i}" aria-pressed="${item === row}"><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ? '<small class="focused-conflict">Equipment conflict</small>' :
       view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : ''}</button></div>`).join('');
-    const pages = root.querySelector('[data-fr-pages]');
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
     pages.innerHTML = pages.hidden ? '' : `<button class="button secondary" type="button" data-fr-page="-1"${view.page === 0 ? ' disabled' : ''}>Previous</button><span>${reviewNumber(info.start)}–${reviewNumber(info.end)} of ${reviewNumber(info.total)}</span><button class="button secondary" type="button" data-fr-page="1"${view.page + 1 >= info.pages ? ' disabled' : ''}>Next</button>`;
+    if (focusedPage) {
+      const nextFocus = pages.querySelector(`[data-fr-page="${focusedPage}"]:enabled`) ??
+        pages.querySelector('[data-fr-page]:enabled') ?? root.querySelector('[data-fr-search]');
+      nextFocus.focus({preventScroll:true});
+    }
     const fix = fixes.find(item => item.type === view.filters.fix);
     root.querySelector('[data-fr-tally]').textContent = `${reviewNumber(page.totalMatches)} matching ${view.schedule ? 'games' : 'players'}${fix ? ` · ${reviewNumber(fix.players)} affected by this fix` : ''}`;
     const chips = root.querySelector('[data-fr-chips]');

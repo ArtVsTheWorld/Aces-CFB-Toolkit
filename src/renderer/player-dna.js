@@ -64,14 +64,14 @@ async function playerDnaPage(tool) {
     const scopeFields = extendedPlayerMarkup('dna', prepared, {teams:true, positions:true, individual:!scope});
     const actions = toggle('dna-body','Body Types','Use height and weight to pick a build. The same measurements give every position the same chances. If the measurements suggest a much slimmer build, keep the current body type and flag the measurements for review.',true) +
       toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot in the save.') +
-      `<div data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Animation Styles normally fills default styles. Select this to also change styles players already have.')}</div>`;
+      `<div class="dna-animation-options" data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Animation Styles normally fills default styles. Select this to also change styles players already have.')}</div>`;
     const protection = originalEaProtectionMarkup('dna-protect-ea') +
       (prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : '');
     content.innerHTML = `${toolHeader(tool)}
       <div class="standard-config-workspace player-dna-workspace tool-ui ui-other-workspace">
         <section class="ui-setup-flow" data-other-tool-flow="player-dna">
           <div class="ui-flow-pages">
-            ${ToolkitUI.section('What to Change', '<div class="tool-choice-list">' + actions + '</div>')}
+            ${ToolkitUI.section('Player Changes', '<div class="tool-choice-list">' + actions + '</div>')}
             ${ToolkitUI.section('Players to Update', (scope ? `<div class="notice configuration-entry"><div><strong>${scope.playerRows.length.toLocaleString()} players from ${scope.tool==='equipment-quickstart'?'Quickstart':'Randomizer'}</strong><p>Player filters can narrow this equipment scope.</p></div><button type="button" class="button secondary" id="dna-clear-equipment-scope">Clear Equipment Scope</button></div>` : '') + protection + scopeFields)}
             <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
           </div>

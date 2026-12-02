@@ -11,7 +11,7 @@ function verifyJerseyPlayerLocks(settings, prepared) {
   return { rows: verified, unavailable: rows.length - verified.length, players };
 }
 
-/* One isolated draft, three pages. Switching pages never commits settings. */
+/* One isolated draft. Switching tabs never saves settings. */
 function openJerseyCustomization(prepared, input) {
   const original = JSON.parse(input.value), draft = structuredClone(original);
   const teams = prepared.teams.map(team => team.name ?? team.label ?? team.value);
@@ -25,8 +25,7 @@ function openJerseyCustomization(prepared, input) {
   const pages = [['locks','Player Locks'],['retired','Retired Numbers'],['traditions','Team Traditions'],['promotions','Promotion Chances']];
   const prefix = `jersey-editor-${configurationSequence}-`;
   const jersey = '<svg class="jersey-number-art" viewBox="0 0 64 64" aria-hidden="true"><path d="M21 5 10 10 2 25l12 7 4-8v34h28V24l4 8 12-7-8-15-11-5-7 7h-8Z"/><path class="jersey-neckline" d="m21 5 7 7h8l7-7"/></svg>';
-  const pageChoices = pages.map(([id,label]) => `<option value="${id}">${label}</option>`).join('');
-  dialog.querySelector('.configuration-body').innerHTML = `<label class="jersey-page-choice">Settings Page<select class="input" data-jersey-page-select>${pageChoices}</select></label><div class="jersey-editor-layout"><nav class="jersey-editor-nav" role="tablist" aria-label="Jersey Settings Pages" aria-orientation="vertical">${pages.map(([id,label],index)=>`<button class="button secondary jersey-page-tab" type="button" role="tab" id="${prefix}tab-${id}" aria-controls="${prefix}page-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" data-jersey-page-tab="${id}"><span>${label}</span></button>`).join('')}</nav><div class="jersey-editor-pages">
+  dialog.querySelector('.configuration-body').innerHTML = `<div class="jersey-editor-layout"><nav class="jersey-editor-nav configuration-page-tabs" role="tablist" aria-label="Jersey Settings Pages">${pages.map(([id,label],index)=>`<button class="button secondary jersey-page-tab" type="button" role="tab" id="${prefix}tab-${id}" aria-controls="${prefix}page-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" data-jersey-page-tab="${id}"><span>${label}</span></button>`).join('')}</nav><div class="jersey-editor-pages">
     <section role="tabpanel" aria-labelledby="${prefix}tab-locks" id="${prefix}page-locks" data-jersey-page="locks"><h3>Player Locks</h3><p>Checked players keep their current jersey number. Selections stay checked when you switch position groups or settings pages.</p>${multiSelect('jersey-lock-players','Locked Players',prepared.players,'Locks apply only to these players in this save.',draft.lockedRows)}</section>
     <section role="tabpanel" aria-labelledby="${prefix}tab-retired" id="${prefix}page-retired" data-jersey-page="retired" hidden><h3>Retired Numbers</h3><p>Highlighted jerseys are retired and unavailable for new assignments when Protect Retired Numbers is enabled. Click a jersey to retire or allow that number.</p><label>Team<select class="input" data-retired-team>${teams.map(team=>`<option>${escapeHtml(team)}</option>`).join('')}</select></label><div class="retired-list-toolbar"><strong data-retired-status role="status"></strong><button class="button secondary compact" type="button" data-retired-default>Use Toolkit Defaults</button></div><div data-retired-grid class="retired-jersey-grid" role="group" aria-label="Retired Jersey Numbers">${Array.from({length:100},(_,number)=>`<label class="jersey-number-choice"><input class="jersey-number-input" type="checkbox" value="${number}" data-retired-number aria-label="Retire number ${number}">${jersey}<span class="jersey-number-value" aria-hidden="true">${number}</span></label>`).join('')}</div></section>
     <section role="tabpanel" aria-labelledby="${prefix}tab-traditions" id="${prefix}page-traditions" data-jersey-page="traditions" hidden><h3>Custom Team Traditions</h3><p>Give a special number to the best eligible player. Choose which positions, player styles and class years can earn it. Locked or protected players keep their numbers.</p><div data-tradition-rows></div><button class="button secondary" type="button" data-tradition-add>Add Tradition</button></section>
@@ -79,23 +78,18 @@ function openJerseyCustomization(prepared, input) {
     dialog.querySelector('[data-config-dirty]').textContent = changed ? 'Unsaved settings · Save all pages together, or Cancel to discard.' : 'Settings stay unchanged until you save. Cancel discards this draft.';
   };
   let currentPage = 'locks';
-  dialog.querySelector('.jersey-page-choice').hidden=true;
-  dialog.querySelector('.jersey-editor-nav').classList.add('configuration-page-tabs');
-  dialog.querySelector('.jersey-editor-nav').setAttribute('aria-orientation','horizontal');
   const showPage = page => {
     currentPage = page;
     for (const panel of dialog.querySelectorAll('[data-jersey-page]')) panel.hidden = panel.dataset.jerseyPage !== page;
     for (const button of dialog.querySelectorAll('[data-jersey-page-tab]')) { const active = button.dataset.jerseyPageTab===page; button.setAttribute('aria-selected',String(active)); button.tabIndex=active?0:-1; }
-    dialog.querySelector('[data-jersey-page-select]').value = page;
     dialog.querySelector('.configuration-body').scrollTop = 0;
     dialog.dispatchEvent(new Event('toolkit-hide-help'));
   };
   for (const button of dialog.querySelectorAll('[data-jersey-page-tab]')) button.onclick = () => showPage(button.dataset.jerseyPageTab);
-  dialog.querySelector('[data-jersey-page-select]').onchange = event => showPage(event.target.value);
   dialog.querySelector('.jersey-editor-nav').onkeydown = event => {
-    if (!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
     event.preventDefault(); const index=pages.findIndex(([id])=>id===currentPage);
-    const next=event.key==='Home'?0:event.key==='End'?pages.length-1:(index+(['ArrowDown','ArrowRight'].includes(event.key)?1:-1)+pages.length)%pages.length;
+    const next=event.key==='Home'?0:event.key==='End'?pages.length-1:(index+(event.key==='ArrowRight'?1:-1)+pages.length)%pages.length;
     showPage(pages[next][0]); dialog.querySelector(`[data-jersey-page-tab="${pages[next][0]}"]`).focus();
   };
   teamSelect.onchange = renderRetired;

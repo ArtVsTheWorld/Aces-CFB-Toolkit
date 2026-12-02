@@ -187,7 +187,7 @@ function addPresetControls() {
     <span class="preset-toolbar-title">Config Presets ${modelHelpButton('Config Presets', 'Save and reuse this tool’s settings. Load checks compatibility and clears the old preview. Presets are stored on this computer.')}</span>
     <select id="preset-choice" aria-label="Saved preset" data-preset-control></select>
     <button class="button secondary" id="preset-load" data-preset-control type="button" disabled>Load</button>
-    <button class="button" id="preset-save" data-preset-control type="button">Save Preset</button>
+    <button class="button secondary" id="preset-save" data-preset-control type="button">Save Preset</button>
     <button class="button secondary" type="button" aria-label="More preset actions" popovertarget="preset-overflow">⋯</button>
   </div><div class="preset-overflow" id="preset-overflow" popover><button class="button secondary" id="preset-delete" data-preset-control type="button" disabled>Delete Preset</button></div>`;
   actions.before(panel);

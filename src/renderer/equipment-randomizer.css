@@ -32,6 +32,8 @@
 .compact-donor-editor .donor-chips label[hidden],.compact-donor-editor .configuration-description[hidden] {display:none}
 .compact-donor-editor .donor-position-editor,.compact-donor-editor .donor-mixing-settings {margin:0}
 .compact-donor-editor .donor-source-status {padding-block:3px;margin-block:4px}
+.compact-donor-editor .donor-source-choice {min-width:0;overflow-wrap:anywhere}
+#focused-workspace:has(.compact-donor-editor[open]) {width:min(840px,calc(100vw - 2 * var(--focused-edge)))}
 .compact-donor-editor .donor-pool-choices>div:has(select[multiple]) {grid-column:1/-1}
 @media(max-width:580px){.compact-donor-editor .donor-position-fields,.compact-donor-editor .donor-source-options,.compact-donor-editor .donor-pool-choices{grid-template-columns:1fr}}
 .randomizer-source-actions{display:flex;justify-content:flex-end;margin-bottom:8px}
