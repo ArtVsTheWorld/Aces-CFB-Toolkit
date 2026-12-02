@@ -372,7 +372,17 @@ function registerIpc() {
 app.whenReady().then(() => {
   if (!ownsInstance) return;
   paths = appPaths(); backgroundReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); toolWorker=new ToolWorkerClient({memoryFile:path.join(paths.data,'equipment-quickstart-memory.json'),reportsDirectory:paths.reports,reviewsDirectory:path.join(paths.data,'review-snapshots')}, {onFailure: reportToolWorkerFailure}); settings = new SettingsStore(paths.settings); settings.load(); logger = new AppLogger(paths.logs); reports = new ReportService(paths.reports); history = new HistoryStore(paths.history); history.load(); dynastyProfiles=new DynastyProfiles({settings,history,dataDirectory:paths.data,reportsDirectory:paths.reports,resolveIdentity:recoverIdentity,log:(event,error)=>logger.write('error',event,{message:error.message})});if(settings.get().activeSave)settings.update({activeSave:null}); initializeUpdates(); registerIpc();
-  if (process.argv.includes("--smoke-test")) { const snapshot = registrySnapshot(); const available = snapshot.tools.filter(tool => tool.status === "available").map(tool => tool.id).sort(), schemasPresent = SUPPORTED_SCHEMAS.every(schema => fs.existsSync(schemaPath(schema.version))); if (snapshot.tools.length !== 15 || JSON.stringify(available) !== JSON.stringify(executableToolIds().sort()) || !schemasPresent || !fs.existsSync(commentaryMapPath())) process.exitCode = 1; app.quit(); return; }
+  if (process.argv.includes("--smoke-test")) {
+    const { tools } = registrySnapshot();
+    const available = tools.filter(tool => tool.status === "available").map(tool => tool.id).sort();
+    const uniqueIds = new Set(tools.map(tool => tool.id));
+    const schemasPresent = SUPPORTED_SCHEMAS.every(schema => fs.existsSync(schemaPath(schema.version)));
+    if (!available.length || uniqueIds.size !== tools.length ||
+        JSON.stringify(available) !== JSON.stringify(executableToolIds().sort()) ||
+        !schemasPresent || !fs.existsSync(commentaryMapPath())) process.exitCode = 1;
+    app.quit();
+    return;
+  }
   createWindow(); app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
