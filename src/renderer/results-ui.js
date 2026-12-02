@@ -138,7 +138,9 @@ function runDetailsMarkup(result){
     ${overview?.byTeam?.length?`<details class="run-detail-section"><summary>Players Changed by Team</summary><dl class="run-statistics">${overview.byTeam.map(item=>`<div><dt>${escapeHtml(item.team)}</dt><dd>${item.players.toLocaleString()}</dd></div>`).join('')}</dl></details>`:''}
     <div data-result-settings></div><div data-run-diagnostics>${EQUIPMENT_RESULT_KINDS.includes(result.resultKind)?equipmentSkippedNotice(result)+equipmentSafeguardNotice(result):''}</div>
     ${issues.notes.length?`<details class="run-detail-section"><summary>Run Notes</summary><ul>${issues.notes.map(note=>`<li>${escapeHtml(note)}</li>`).join('')}</ul></details>`:''}
-    ${result.reportPath||result.backupPath?`<section class="run-detail-section run-files"><h3>Files & Reports</h3>${result.reportPath?`<div class="actions">${state.page === 'saved-review' ? historyReportActions(result.reportPath) : `<button type="button" class="button secondary" data-open="${escapeHtml(result.reportPath)}">Open ${/\.csv$/i.test(result.reportPath)?'CSV ':''}Report</button>${/\.csv$/i.test(result.reportPath)?`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Show Report Folder</button>`:''}`}</div><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}${result.backupPath?`<dl><dt>Backup file</dt><dd>${escapeHtml(result.backupPath)}</dd></dl>`:''}</section>`:''}`;
+    ${result.reportPath||result.backupPath?`<section class="run-detail-section run-files"><h3>Files &amp; Reports</h3>
+      ${result.reportPath?`<div class="actions">${historyReportActions(result.reportPath,{discord:true})}${/\.csv$/i.test(result.reportPath)?'':`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Open Report Location</button>`}</div><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}
+      ${result.backupPath?`<dl><dt>Backup file</dt><dd>${escapeHtml(result.backupPath)}</dd></dl>`:''}</section>`:''}`;
 }
 function runResultsMarkup(result){
   const status=runStatus(result),equipment=EQUIPMENT_RESULT_KINDS.includes(result.resultKind);
@@ -187,11 +189,18 @@ function markRunFailure(output,error,mode){
     output.querySelector('.focused-review-status').hidden=false;
     if(/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message))addReviewRebuildAction(output);
   }
+  else if(output.closest('.has-focused-review') && /cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message)) {
+    output.insertAdjacentHTML('afterbegin','<div class="focused-review-status" role="status"><strong>Preview needs refresh.</strong></div>');
+    addReviewRebuildAction(output);
+  }
   const workspace=output.closest('.ui-results-workspace');if(workspace&&!status)workspace.querySelector('.dedicated-preview-header h2').textContent=mode==='apply'?'Apply Needs Attention':'Preview Needs Attention';
 }
 function invalidateUnavailablePreview(output,result,error){
   if(!/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message))return;
-  for(const cache of [state.equipmentPreviews,state.genericPreviews])if(cache.get(result.resultKind)?.planId===result.planId)cache.delete(result.resultKind);
+  for(const cache of [state.equipmentPreviews,state.genericPreviews,state.forceWinPreviews,state.dealbreakerPreviews,state.jerseyPreviews]) {
+    if(!cache)continue;
+    for(const [key,preview] of cache)if(preview.planId===result.planId)cache.delete(key);
+  }
   if(result.mode!=='preview')return; // Searching an old result cannot undo a completed write.
   result.details.canApply=false;
   const button=output.closest('.ui-results-workspace')?.querySelector('.preview-apply-bar button');if(button)button.disabled=true;

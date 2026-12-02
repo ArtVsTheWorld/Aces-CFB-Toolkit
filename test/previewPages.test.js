@@ -45,3 +45,30 @@ test('Overall sorts the filtered result before paging, keeping unavailable ratin
   assert.deepEqual(searchPlanRows(id, '', 3, filters, 0, 'overall-asc').changes.map(({row}) => row), [4, 6, 7]);
   assert.deepEqual(snapshotPlanRows(id), changes);
 });
+
+test('fix filtering searches the whole reviewed plan without shrinking the write scope', () => {
+  const changes = Array.from({length:121}, (_,row) => ({
+    row, team:'LSU', player:'Player '+row, changes:[{type:row===120 ? 'sleeves' : 'visor'}]
+  }));
+  const result = {resultKind:'equipment-patcher',details:{changes}};
+  const planId = storePlan({result,previewRows:changes});
+  const match = searchPlanRows(planId,'',100,{fix:'sleeves'});
+  assert.deepEqual(match.changes.map(row=>row.row),[120]);
+  assert.equal(match.totalMatches,1);
+  assert.equal(match.totalPreviewRows,121);
+  assert.deepEqual(snapshotPlanRows(planId),changes);
+});
+
+test('grouped boosts keep all ratings together beyond a raw row page boundary', () => {
+  const changes = Array.from({length:103}, (_,offset) => ({
+    row:offset < 101 ? 4 : 5, player:offset < 101 ? 'First' : 'Second', team:'LSU',
+    rating:offset===100 ? 'Awareness' : 'Speed'
+  }));
+  const result = {resultKind:'team-boost',details:{changes}};
+  const planId = storePlan({result,previewRows:changes});
+  const match = searchPlanRows(planId,'awareness',100,{},0,'',true);
+  assert.equal(match.totalPreviewRows,2);
+  assert.equal(match.totalMatches,1);
+  assert.equal(match.changes[0].changes.length,101);
+  assert.equal(searchPlanRows(planId,'',100).totalPreviewRows,103);
+});

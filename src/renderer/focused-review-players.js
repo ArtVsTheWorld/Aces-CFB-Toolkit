@@ -1,5 +1,6 @@
-function playerComparison(row, result, inspect) {
+function playerComparison(row, result) {
   const edit = (label, before, after) => ({label,before,after});
+  const fieldValue = (key,value) => value == null || value === '' ? null : realPlayerProfileValue(key,value);
   const kind = result.resultKind;
   if (kind === 'real-players') {
     const action = row.action ?? (row.replaces ? 'replace' : '');
@@ -22,9 +23,13 @@ function playerComparison(row, result, inspect) {
     const fields = [['Position','Position'],['JerseyNum','Jersey'],['SchoolYear','Class'],['PlayerType','Archetype'],
       ['TraitDevelopment','Development'],['OverallRating','Overall'],['PLYR_HOME_TOWN','Hometown']];
     const edits = [edit('Player',row.oldPlayer,row.player), ...fields.map(([key,label]) =>
-      edit(label,realPlayerProfileValue(key,before[key]),realPlayerProfileValue(key,after[key])))];
+      edit(label,fieldValue(key,before[key]),fieldValue(key,after[key])))];
     return `${reviewComparison(edits,['Outgoing','Generated'])}
-      <details class="focused-review-extra"><summary>Player &amp; Generation Details</summary><div>${rosterGeneratorResults({...result,details:{...result.details,changes:[row]}})}</div></details>`;
+      <details class="focused-review-extra"><summary>Player &amp; Generation Details</summary><div>
+      <details class="tactile-disclosure" data-roster-details="fields" data-roster-row="${escapeHtml(row.row)}"><summary>Ratings &amp; Player Details</summary><div data-roster-detail-body></div></details>
+      <details class="tactile-disclosure" data-roster-details="equipment" data-roster-row="${escapeHtml(row.row)}"><summary>Equipment &amp; Generation Details</summary><div data-roster-detail-body></div></details>
+      ${row.backstory ? `<p><strong>${escapeHtml(row.backstory.title)}</strong><br>${escapeHtml(row.backstory.text)}</p>` : ''}
+      ${row.brother ? `<p>Brother of ${escapeHtml(row.brother)}</p>` : ''}</div></details>`;
   }
   if (kind === 'team-boost') {
     const changes = row.changes ?? [row];

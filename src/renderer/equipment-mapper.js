@@ -278,7 +278,11 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
       if(state.page!==tool.id||state.activeSave?.path!==save||state.genericPreviews.get(tool.id)!==preview)throw Error('This preview changed. Close this window and run Preview again.');
       state.genericPreviews.set(tool.id,result);renderResult(document.getElementById('run-output'),result);document.getElementById('mapper-apply').disabled=!result.details.canApply;await refreshHistory().catch(()=>{});
     };
-    const review=preview=>openMapperConflictReview(preview,decisions=>updateReview(preview,decisions));
+    const review=preview=>{
+      const draft=document.getElementById('run-output')?.focusedMapperDraft;
+      const conflictReview={...preview.details.conflictReview,...(draft?{decisions:draft}:{})};
+      return openMapperConflictReview({...preview,details:{...preview.details,conflictReview}},decisions=>updateReview(preview,decisions));
+    };
     document.getElementById('run-output').addEventListener('focused-mapper-update',async event=>{
       const output=event.currentTarget,preview=state.genericPreviews.get(tool.id);
       try{await updateReview(preview,event.detail);}catch(error){

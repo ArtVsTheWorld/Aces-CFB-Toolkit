@@ -1,7 +1,7 @@
 const focusedReviewKinds = new Set([
   'equipment-quickstart', 'freshman-equipment', 'equipment-reset', 'equipment-patcher', 'equipment-mapper',
   'real-players', 'player-dna', 'roster-generator', 'commentary-id', 'team-boost', 'nil-toggle',
-  'dealbreaker-fixer', 'jersey-renumber', 'jersey-no-duplicates'
+  'dealbreaker-fixer', 'jersey-renumber', 'jersey-no-duplicates', 'automatic-force-win'
 ]);
 const focusedEquipmentKinds = new Set(['equipment-quickstart', 'freshman-equipment', 'equipment-reset', 'equipment-patcher', 'equipment-mapper']);
 
@@ -19,7 +19,8 @@ const focusedReviewHeadings = {
   'nil-toggle': 'NIL status changes',
   'dealbreaker-fixer': 'Dealbreaker changes',
   'jersey-renumber': 'Jersey number changes',
-  'jersey-no-duplicates': 'Jersey number changes'
+  'jersey-no-duplicates': 'Jersey number changes',
+  'automatic-force-win': 'Schedule changes'
 };
 
 function reviewNumber(value) {
@@ -35,16 +36,19 @@ function reviewRowKey(row) {
 }
 
 function reviewPlayerLabel(row) {
+  if (row.awayTeam && row.homeTeam) return row.awayTeam + ' at ' + row.homeTeam;
   return row.player ?? row.name ?? row.matchup ?? 'Unnamed record';
 }
 
 function reviewPlayerMeta(row) {
+  if (row.week != null) return 'Week ' + row.week + ' · ' + forceDecisionTitle(row);
   return [row.team, row.position && localizedPosition(row.position), row.classYear].filter(Boolean).join(' · ');
 }
 
-function reviewEquipmentEdits(row) {
+function reviewEquipmentEdits(row, fix) {
   const edits = [];
   for (const change of row.changes ?? []) {
+    if (fix && change.type !== fix) continue;
     const label = equipmentCorrectionTitle(change.type ?? change.slot ?? 'Equipment');
     const side = label.match(/^(left|right)\s+(.+)$/i);
     const key = JSON.stringify([side?.[2], change.currentValue, change.proposedValue, change.currentSource, change.proposedSource, change.colorNote]);
@@ -82,10 +86,19 @@ function reviewEquipmentReason(row, result) {
   return 'These equipment slots changed under the selected setup.';
 }
 
-function reviewEquipmentBody(row, result) {
+function reviewEquipmentTheme(theme) {
+  if (!theme) return '';
+  const validColors = ['white','black'];
+  const swatches = [theme.mainColor,theme.accentColor].filter(color=>validColors.includes(color))
+    .map(color=>`<span aria-hidden="true" class="focused-review-swatch" data-color="${color}"></span>`).join('');
+  return `<p class="focused-review-theme">${swatches}<strong>Accessory theme</strong> · ${escapeHtml(SecondaryAccessoryTheme.describe(theme))}</p>
+    ${theme.note ? `<p class="focused-review-reason">${escapeHtml(theme.note)}</p>` : ''}`;
+}
+
+function reviewEquipmentBody(row, result, fix) {
   return `<p class="focused-review-reason">${escapeHtml(reviewEquipmentReason(row, result))}</p>
-    ${equipmentAccessoryThemeMarkup(row.accessoryTheme)}
-    ${reviewComparison(reviewEquipmentEdits(row))}
+    ${reviewEquipmentTheme(row.accessoryTheme)}
+    ${reviewComparison(reviewEquipmentEdits(row, fix),result.mode==='apply'?['Previous','Written']:undefined)}
     <details class="focused-review-extra"><summary>Full Outfit &amp; Sources</summary><div>${equipmentPlayerDetails(row, ['equipment-quickstart', 'freshman-equipment'].includes(result.resultKind))}
     ${result.resultKind === 'equipment-quickstart' ? '<button type="button" class="button secondary" data-fr-outfit>View Outfit</button>' : ''}</div></details>`;
 }
@@ -127,13 +140,19 @@ function focusedMapperBody(row, conflict, mapper) {
 function focusedReviewScope(output, result, page, view) {
   const workspace = output.closest('.ui-results-workspace');
   const bar = workspace?.querySelector('.preview-apply-bar');
+  if (result.mode === 'apply') {
+    const message = output.querySelector('[data-run-message]');
+    const count = runPrimaryMetrics(result)[0];
+    if (message) message.textContent = [count && `${reviewNumber(count.value)} ${count.label.toLowerCase()}`,
+      result.backupPath && 'Backup created'].filter(Boolean).join(' · ') || message.textContent;
+  }
   if (!bar) return;
   const button = bar.querySelector('button');
   const title = bar.querySelector('strong');
   const note = bar.querySelector('span');
-  const summaryCount = result.summary?.find(entry => /^players (?:changed|updated|regenerated)$/i.test(entry.label))?.value;
-  const count = Number(result.details?.changedPlayers ?? summaryCount ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
-  const blocking = result.details?.canApply === false || runIssues(result).blocked.length > 0;
+  const summaryCount = result.summary?.find(entry => /^(?:players (?:changed|updated|regenerated|to replace)|nil flags (?:to change|changed)|changes proposed)$/i.test(entry.label))?.value;
+  const count = Number(result.details?.changedPlayers ?? result.details?.impact?.changing ?? summaryCount ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
+  const blocking = result.details?.canApply === false || view.blocked;
   bar.querySelector('[data-fr-update-conflicts]')?.remove();
   if (view.mapper?.enabled && (view.mapper.pending || view.mapperDirty)) {
     const conflicts = view.mapper.entries.length;
@@ -170,8 +189,14 @@ function focusedReviewScope(output, result, page, view) {
       note.textContent = [...breakdown,'A backup will be created.'].join(' · ');
       button.disabled = !view.real.chosen.size;
     }
+    if (view.schedule?.enabled) {
+      const games = view.schedule.games.filter(game => game.affected && !view.schedule.omitted.has(game.row)).length;
+      title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(games)} will change`;
+      button.textContent = `Apply to ${reviewNumber(games)} Game${games === 1 ? '' : 's'}`;
+      button.disabled = !games;
+    }
     bar.hidden = false;
-    if (blocking) button.disabled = true;
+    if (blocking || count === 0 && !view.real?.enabled && !view.schedule?.enabled) button.disabled = true;
   } else {
     bar.hidden = true;
   }
@@ -185,10 +210,13 @@ function mountFocusedReview(output, result, archive) {
   const live = Boolean(result.planId) && !readOnly && ToolkitPreviewPages.supports(result.resultKind);
   const view = { page: details.previewPage?.index ?? 0, query: '', filters: {}, sort: '', selected: '', request: 0 };
   view.mapper = result.resultKind === 'equipment-mapper' && result.mode === 'preview' ? focusedMapperReview(result, readOnly) : null;
+  output.focusedMapperDraft = view.mapper?.decisions;
   const conflictRows = new Map(view.mapper?.entries.map(entry => [String(entry.player.row), entry]));
   const allRows = archive?.rows ?? details.changes ?? [];
   view.real = result.resultKind === 'real-players' ? focusedRealPlayerState(result,allRows,!readOnly && result.mode==='preview' && Boolean(result.planId)) : null;
-  const index = live || view.real ? null : ToolkitPreviewPages.createIndex(allRows,{groupByPlayer:result.resultKind === 'team-boost'});
+  view.schedule = result.resultKind === 'automatic-force-win' ? focusedScheduleState(result,allRows,!readOnly && result.mode==='preview' && Boolean(result.planId)) : null;
+  if (view.schedule?.weeks.length) view.filters.week = String(view.schedule.games.find(game=>game.affected)?.week ?? view.schedule.weeks[0]);
+  const index = live || view.real || view.schedule ? null : ToolkitPreviewPages.createIndex(allRows,{groupByPlayer:result.resultKind === 'team-boost'});
   const fixes = result.resultKind === 'equipment-patcher' ? details.equipmentOverview?.byType ?? [] : [];
   const facets = archive?.facets ?? details.previewFacets ?? Object.fromEntries(ToolkitPreviewPages.FIELDS.map(field =>
     [field,[...new Set(allRows.map(row => row[field]).filter(Boolean))].sort()]));
@@ -201,6 +229,7 @@ function mountFocusedReview(output, result, archive) {
   const saveName = escapeHtml(reviewSaveName(archive?.entry.inputPath ?? result.savePath));
   const heading = escapeHtml(focusedReviewHeadings[result.resultKind]);
   const date = archive ? escapeHtml(formatDate(archive.entry.timestamp)) : '';
+  view.blocked = runIssues(result).blocked.length > 0;
   output.innerHTML = `<section class="focused-review" data-fr-view="list" data-run-result>
     ${readOnly ? `<header class="focused-archive-header"><div><p class="focused-review-state">${result.mode === 'apply' ? 'Applied' : 'Saved Preview'}</p><h1>${heading}</h1><p>${saveName} · ${date}</p></div><button class="button secondary" id="back-to-history">History</button></header>` : ''}
     ${hasAttention ? `<div class="focused-review-status" role="status"><strong data-run-status>${escapeHtml(status.title)}</strong> <span data-run-message>${escapeHtml(status.message)}</span></div>` : '<div class="focused-review-status" role="status" hidden><strong data-run-status></strong> <span data-run-message></span></div>'}
@@ -209,12 +238,14 @@ function mountFocusedReview(output, result, archive) {
         <div class="focused-review-tools">
           ${fixes.length ? `<div class="focused-review-modes" role="group" aria-label="Browse fixes"><button type="button" class="button secondary" data-fr-mode="player" aria-pressed="false">By Player</button><button type="button" class="button secondary" data-fr-mode="fix" aria-pressed="true">By Fix</button></div>
           <label class="focused-review-fix">Fix <select data-fr-fix>${focusedReviewOptions(fixes.map(fix => [fix.type, equipmentCorrectionTitle(fix.type)]), fixes[0].type)}</select></label>` : ''}
-          <div class="focused-review-search"><input class="input" type="search" aria-label="Search review" placeholder="${equipment ? 'Search players or equipment' : 'Search players or teams'}" data-fr-search>
+          ${view.schedule?.weeks.length ? `<label class="focused-review-fix">Week<select data-fr-facet="week">${focusedReviewOptions([['','All weeks'],...view.schedule.weeks.map(week => [String(week),'Week '+week])],view.filters.week)}</select></label>` : ''}
+          <div class="focused-review-search"><input class="input" type="search" aria-label="Search review" placeholder="${equipment ? 'Search players or equipment' : view.schedule ? 'Search matchups' : 'Search players or teams'}" data-fr-search>
           <details class="focused-review-filters"><summary>Filters</summary><div>
-            ${(view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length)
+            ${view.schedule ? focusedScheduleFilters(view.schedule) : ''}
+            ${(view.schedule ? [] : view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length)
               .map(([key,label]) => `<label>${label}<select data-fr-facet="${key}">${focusedReviewOptions([['','Any'],...facets[key].map(value => [value,value])])}</select></label>`).join('')}
             ${view.real ? `<label>Change type<select data-fr-facet="action">${focusedReviewOptions([['','Any'],...Object.entries(realPlayerActionLabels)])}</select></label>` : ''}
-            <label>Sort<select data-fr-sort>${focusedReviewOptions([['',view.real ? 'Preview order' : 'Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall'],...(view.real ? [['name','Name']] : [])])}</select></label>
+            ${view.schedule ? '' : `<label>Sort<select data-fr-sort>${focusedReviewOptions([['',view.real ? 'Preview order' : 'Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall'],...(view.real ? [['name','Name']] : [])])}</select></label>`}
           </div></details></div>
           <div class="focused-review-chips" data-fr-chips hidden></div>
           <p class="focused-review-tally" data-fr-tally aria-live="polite"></p>
@@ -255,6 +286,7 @@ function mountFocusedReview(output, result, archive) {
   runDetails.querySelectorAll('[data-open]').forEach(button => button.addEventListener('click',
     () => window.cfbToolkit.openPath(button.dataset.open).catch(error => showError(readableError(error), output))));
   bindModelHelp(runDetails);
+  if (result.resultKind === 'roster-generator') runDetails.querySelector('.run-details-body').insertAdjacentHTML('beforeend',rosterDepthReview(result));
   let currentPage = initial, timer;
   let inspectedRow;
 
@@ -266,7 +298,8 @@ function mountFocusedReview(output, result, archive) {
       const conflict = conflictRows.get(reviewRowKey(row));
       inspect.innerHTML = `<button type="button" class="button secondary focused-review-back" data-fr-back>Back to List</button>
         <h3 tabindex="-1">${escapeHtml(reviewPlayerLabel(row))}</h3><p class="focused-review-meta">${escapeHtml(reviewPlayerMeta(row))}</p>
-        ${conflict ? focusedMapperBody(row, conflict, view.mapper) : equipment ? reviewEquipmentBody(row, result) : playerComparison(row, result)}`;
+      ${conflict ? focusedMapperBody(row, conflict, view.mapper) : equipment ? reviewEquipmentBody(row, result, view.filters.fix) :
+          view.schedule ? focusedScheduleBody(row,view.schedule,result.mode==='apply') : playerComparison(row, result)}`;
       if (result.resultKind === 'roster-generator') {
         const selected = {...result,details:{...details,changes:[row]}};
         bindRosterGeneratorDetails(inspect,selected);
@@ -290,9 +323,13 @@ function mountFocusedReview(output, result, archive) {
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
     pages.innerHTML = pages.hidden ? '' : `<button class="button secondary" type="button" data-fr-page="-1"${view.page === 0 ? ' disabled' : ''}>Previous</button><span>${reviewNumber(info.start)}–${reviewNumber(info.end)} of ${reviewNumber(info.total)}</span><button class="button secondary" type="button" data-fr-page="1"${view.page + 1 >= info.pages ? ' disabled' : ''}>Next</button>`;
-    root.querySelector('[data-fr-tally]').textContent = `${reviewNumber(page.totalMatches)} matching players`;
+    const fix = fixes.find(item => item.type === view.filters.fix);
+    root.querySelector('[data-fr-tally]').textContent = `${reviewNumber(page.totalMatches)} matching ${view.schedule ? 'games' : 'players'}${fix ? ` · ${reviewNumber(fix.players)} affected by this fix` : ''}`;
     const chips = root.querySelector('[data-fr-chips]');
-    const active = [view.query && `Search: ${view.query}`, ...Object.entries(view.filters).filter(([key]) => key !== 'fix').map(([, value]) => value), view.sort && (view.sort === 'overall-desc' ? 'Highest overall' : 'Lowest overall')].filter(Boolean);
+    const selectedFacets = [...root.querySelectorAll('[data-fr-facet]:not([data-fr-facet="week"])')]
+      .filter(field => field.value).map(field => field.selectedOptions[0]?.textContent);
+    const sortLabel = view.sort ? root.querySelector('[data-fr-sort]').selectedOptions[0]?.textContent : '';
+    const active = [view.query && `Search: ${view.query}`, ...selectedFacets,sortLabel].filter(Boolean);
     chips.hidden = !active.length;
     chips.innerHTML = active.length ? `<span>${escapeHtml(active.join(' · '))}</span><button type="button" class="button secondary" data-fr-clear>Clear</button>` : '';
     drawDetail(row);
@@ -326,7 +363,7 @@ function mountFocusedReview(output, result, archive) {
     root.setAttribute('aria-busy', 'true');
     try {
       const options = { query: view.query, filters: {...view.filters}, sort: view.sort, page };
-      const next = view.real ? realPage(page) : live
+      const next = view.schedule ? focusedSchedulePage(view.schedule,view,page) : view.real ? realPage(page) : live
         ? await window.cfbToolkit.searchPreview({ planId: result.planId, ...options, groupByPlayer:result.resultKind === 'team-boost' })
         : ToolkitPreviewPages.page(index, options);
       if (!root.isConnected || version !== view.request) return;
@@ -351,7 +388,11 @@ function mountFocusedReview(output, result, archive) {
   function refresh(page = 0, delay = 0) {
     clearTimeout(timer);
     const version = ++view.request;
-    timer = setTimeout(() => requestPage(page, version), delay);
+    if (!live) {
+      requestPage(page, version);
+    } else {
+      timer = setTimeout(() => requestPage(page, version), delay);
+    }
   }
 
   root.addEventListener('input', event => {
@@ -361,6 +402,16 @@ function mountFocusedReview(output, result, archive) {
   });
   root.addEventListener('change', event => {
     const input = event.target;
+    if (input.matches('[data-fr-leave]') && inspectedRow) {
+      if (input.checked) view.schedule.omitted.add(inspectedRow.row);
+      else view.schedule.omitted.delete(inspectedRow.row);
+      result.details.leaveUnchangedRows = [...view.schedule.omitted];
+      drawDetail(inspectedRow);
+      inspect.querySelector('[data-fr-leave]')?.focus({preventScroll:true});
+      focusedReviewScope(output,result,currentPage,view);
+      if (view.filters.outcome) refresh(view.page);
+      return;
+    }
     if (input.matches('[data-fr-select]')) {
       const row = currentPage.changes[Number(input.dataset.frSelect)];
       if (input.checked) view.real.chosen.add(row.id);
@@ -404,8 +455,8 @@ function mountFocusedReview(output, result, archive) {
       refresh();
     } else if (button.matches('[data-fr-clear]')) {
       view.query = view.sort = '';
-      view.filters = view.filters.fix ? {fix:view.filters.fix} : {};
-      root.querySelectorAll('[data-fr-search],[data-fr-facet],[data-fr-sort]').forEach(item => item.value = '');
+      view.filters = Object.fromEntries(Object.entries(view.filters).filter(([key]) => key === 'fix' || key === 'week'));
+      root.querySelectorAll('[data-fr-search],[data-fr-facet]:not([data-fr-facet="week"]),[data-fr-sort]').forEach(item => item.value = '');
       root.querySelector('[data-fr-search]').focus();
       refresh();
     } else if (button.matches('[data-fr-outfit]') && inspectedRow) {
@@ -441,7 +492,7 @@ function mountFocusedReview(output, result, archive) {
       refresh();
     }
   };
-  drawPage(view.real ? realPage(0) : initial);
+  drawPage(view.schedule ? focusedSchedulePage(view.schedule,view,0) : view.real ? realPage(0) : initial);
   if (live && result.resultKind === 'team-boost') refresh();
   if (fixes.length) {
     view.filters.fix = fixes[0].type;
@@ -455,7 +506,7 @@ function addReviewRebuildAction(output) {
   const banner = output.querySelector('.focused-review-status');
   if (!banner) return;
   const workspace = output.closest('.ui-results-workspace');
-  const preview = content.querySelector('#preview,#equipment-preview,#mapper-preview,#force-preview,#jersey-preview,#db-preview,#commentary-preview');
+  const preview = content.querySelector('#preview,#equipment-preview,#mapper-preview,#force-preview,#jersey-preview,#db-preview,#commentary-preview,#commentary-review-preview');
   if (!preview) return;
   banner.hidden = false;
   if (banner.querySelector('[data-fr-rebuild]')) return;
@@ -464,7 +515,9 @@ function addReviewRebuildAction(output) {
   button.className = 'button secondary';
   button.dataset.frRebuild = '';
   button.textContent = 'Rebuild Preview';
-  button.addEventListener('click', () => preview.click());
+  button.addEventListener('click', () => {
+    if (!preview.disabled) preview.click();
+  });
   banner.append(button);
   const apply = workspace?.querySelector('.preview-apply-bar button');
   if (apply) apply.disabled = true;

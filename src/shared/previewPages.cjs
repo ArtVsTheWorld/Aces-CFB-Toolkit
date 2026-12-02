@@ -5,7 +5,7 @@
   const KINDS=new Set(['equipment-quickstart','freshman-equipment','equipment-patcher','equipment-mapper','jersey-renumber','jersey-no-duplicates','team-boost','roster-generator','dealbreaker-fixer','long-snap','nil-toggle','player-dna','white-helmet-fix']);
   const supports=kind=>KINDS.has(kind);
   const ownsReviewList=kind=>kind==='real-players'||kind==='automatic-force-win';
-  function compare(a,b){return String(a.team??'').localeCompare(String(b.team??''))||String(a.player??'').localeCompare(String(b.player??''))||String(a.position??'').localeCompare(String(b.position??''))||String(a.type??'').localeCompare(String(b.type??''));}
+  function compare(a,b){return Number(b.changed===true)-Number(a.changed===true)||String(a.team??'').localeCompare(String(b.team??''))||String(a.player??'').localeCompare(String(b.player??''))||String(a.position??'').localeCompare(String(b.position??''))||String(a.type??'').localeCompare(String(b.type??''));}
   function overall(row) {
     const value = row.overall ?? row.after?.overall ?? row.before?.overall ?? row.overallRating;
     return value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);

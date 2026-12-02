@@ -38,6 +38,10 @@
 .focused-review-inspect h3:focus { outline: none; }
 .focused-review-meta, .focused-review-empty { margin: 4px 0 10px; color: var(--muted); }
 .focused-review-reason { margin: 0 0 10px; border-inline-start: 2px solid var(--action); background: color-mix(in srgb, var(--action) 8%, var(--surface)); padding: 7px 10px; }
+.focused-review-theme { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 9px; }
+.focused-review-swatch { display: inline-block; width: 13px; height: 13px; border: 1px solid var(--muted); border-radius: 3px; }
+.focused-review-swatch[data-color="white"] { background: white; }
+.focused-review-swatch[data-color="black"] { background: black; }
 .focused-comparison { table-layout: fixed; border-collapse: collapse; width: 100%; font-size: .88rem; }
 .focused-comparison th, .focused-comparison td { text-align: start; padding: 7px 8px 7px 0; vertical-align: top; white-space: normal; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
 .focused-comparison thead th { color: var(--muted); font-size: .76rem; text-transform: uppercase; }
@@ -56,6 +60,7 @@
 .focused-review-bulk > summary { cursor: pointer; font-size: .8rem; font-weight: 650; text-transform: uppercase; }
 .focused-review-bulk > div { margin-top: 5px; display: grid; gap: 6px; }
 .focused-review-bulk .button { min-height: 34px; padding: 5px 8px; text-align: start; }
+.focused-leave-matchup { margin: 12px 0; }
 .focused-archive-header { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .focused-archive-header .focused-review-state { text-transform: uppercase; font-size: .78rem; font-weight: 700; }
 #saved-review-output .focused-review-grid { min-height: min(65vh, 520px); max-height: 75vh; }
@@ -69,4 +74,11 @@
   .focused-review-back { display: inline-flex; margin: 0 0 8px; }
   .focused-review-inspect { padding: 12px; }
   .has-focused-review > .preview-apply-bar { padding: 9px; gap: 8px; }
+}
+@media (max-height: 500px) {
+  #focused-workspace #content:has(.has-focused-review) { padding-block: 9px; }
+  .has-focused-review { gap: 8px; }
+  .has-focused-review > .dedicated-preview-header { padding-bottom: 5px; }
+  .has-focused-review > .preview-apply-bar { min-height: 0; padding-block: 5px; }
+  .focused-review-grid { min-height: 150px; }
 }
