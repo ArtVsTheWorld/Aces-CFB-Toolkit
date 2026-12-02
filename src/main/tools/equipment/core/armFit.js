@@ -2,8 +2,8 @@ import { EQUIPMENT_ITEMS, equipmentDisplayName, RAW_314 } from '../catalog.js';
 
 const armItems=EQUIPMENT_ITEMS.filter(item=>item.slots.some(slot=>/^(Left|Right)ArmWear$/.test(slot)));
 const names=item=>equipmentDisplayName(item.itemName);
-export const ACCESSORY_COMPATIBLE_SLEEVES=new Set(armItems.filter(item=>/^(?:Arm Sleeve Quarter |Undershirt |Arm Tape Long |Arm Tape Short )/.test(names(item))).map(item=>item.itemName));
-export const COMPRESSION_TEE_BLOCKED_SLEEVES=new Set(armItems.filter(item=>/^(?:Arm Sleeve Quarter |Undershirt |Arm Sleeve Full |Baggy Arm Sleeve )/.test(names(item))||/ Rolled Sleeve$/.test(names(item))).map(item=>item.itemName));
+export const ACCESSORY_COMPATIBLE_SLEEVES=new Set(armItems.filter(item=>/^(?:Arm Sleeve (?:Quarter|Shortest) |Undershirt |Arm Tape Long |Arm Tape Short )/.test(names(item))).map(item=>item.itemName));
+export const COMPRESSION_TEE_BLOCKED_SLEEVES=new Set(armItems.filter(item=>/^(?:Arm Sleeve (?:Quarter|Shortest) |Undershirt |Arm Sleeve Full |Baggy Arm Sleeve )/.test(names(item))||/ Rolled Sleeve$/.test(names(item))).map(item=>item.itemName));
 export const LONG_SLEEVE_UNDERSHIRTS=new Set([
  'G_CompressionT_Crew_LongSleeve_NikeHQ_B_GLD','G_CompressionT_Crew_LongSleeve_NikeHQ_B_GRE',
  'G_CompressionT_Crew_LongSleeve_NikeHQ_B_BEI','G_CompressionT_Crew_LongSleeve_NikeHQ_B_NAV'

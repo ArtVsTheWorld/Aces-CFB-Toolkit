@@ -71,7 +71,9 @@ test('a sleeve accent colors both sides, or leaves the matching main pair when a
   assert.ok(successful[0].loadoutElements.every(e=>assetColors(e.itemAssetName).join()==='white'));
   assert.deepEqual(accessoryThemePreview(whiteAccent.theme,raw(...successful)).groups,['Arm sleeves']);
   const blocked = [both(),outfit(item('RightArmWear',doubleBlack))];
-  const mainOnly = recolor(blocked,'primary','white',{},()=>0);
+  const unlockedOnly = createAccessoryThemeRecolorer({usingUnlockedMod:true,pairArmSleeves:true,
+    secondaryAccessoryTheme:{enabled:true,chance:100,groups:['sleeves']}});
+  const mainOnly = unlockedOnly(blocked,'primary','white',{},()=>0);
   assert.ok(blocked[0].loadoutElements.every(e=>assetColors(e.itemAssetName).join()==='primary'));
   assert.equal(itemAt(blocked[1],'LeftArmWear'),undefined);
   assert.match(accessoryThemePreview(mainOnly.theme,raw(...blocked)).note,/accent could not be matched/);

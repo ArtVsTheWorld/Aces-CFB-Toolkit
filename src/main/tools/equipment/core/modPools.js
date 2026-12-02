@@ -3,7 +3,8 @@ import fs from "node:fs";
 import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
-import {ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
+import {ACE_162_ITEMS,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -36,7 +37,22 @@ export function modPoolDefinitions(options) {
       ['qaElbowGear','Team Logo Elbow Bands',qaItems('Elbow Wear'),2],
       ['qaShoulderPads','Low Profile Pads',qaItems('Shoulder Pads'),0]
     ])variants.push(category(id,label,items,{defaultChance,defaultItems:items.map(item=>item.itemName)}));
-    return qaDefinitions=freeze({...base,ace:variants});
+    for (const [id, label, pattern, defaultChance] of [
+      ['shortestSleeves', 'Arm Sleeve Shortest', /^GearArmSleeve_Ace_Shortest_/, 2],
+      ['noseTape162', 'AEA Nose Tape', /^FaceMarks_Ace_NoseTape_/, 1],
+      ['xenithBackplate', 'Xenith Backplate', /^Backplate_Ace_XenithWhite$/, 1],
+      ['lowLogoSocks', 'Low Socks with Logo Sweatbands', /^Gear_Socks_Ace_LowLogoSweatbands/, 1],
+      ['teamLogoHeadbands', 'Team Logo Headbands', /^GuardianCap_Ace_TeamLogoHeadband_/, 1]
+    ]) {
+      const items = ACE_162_ITEMS.filter(item => pattern.test(item.itemName)).map(item => equipmentItem(item.itemName));
+      variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName) }));
+    }
+    const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
+      .map(item => equipmentItem(item.itemName));
+    const unlocked = base.unlocked.map(entry => entry.id === 'armSleeves'
+      ? { ...entry, items: [...entry.items, ...doubleSleeves], defaultItems: [...entry.defaultItems, ...doubleSleeves.map(item => item.itemName)] }
+      : entry);
+    return qaDefinitions=freeze({...base,unlocked,ace:variants});
   }
   if(cachedDefinitions)return cachedDefinitions;
   const gloves = EQUIPMENT_ITEMS.filter(item => item.category === "Gloves" && /^GearHand_(?!None)/i.test(item.itemName) && canGenerateItem(item));
@@ -89,7 +105,7 @@ export function modPoolDefinitions(options) {
       return {...item, displayName:name, replacedByUnlocked:Boolean(POOL_OWNERSHIP.replacements[item.itemName])};
     });
     if(stockItems.length) vanilla.push({...entry, label: ({cleats:'Cleats',gloves:'Gloves',mouthpieces:'Colored Hanging Mouthpieces',undershirts:'Undershirts'})[entry.id] ?? entry.label, items:stockItems, defaultItems:legacyDefaultItems.filter(id=>isVanillaPoolItem(id))});
-    return {...entry, items:entry.items.filter(item=>POOL_OWNERSHIP.unlockedItems[item.itemName]).map(item=>({...item,displayName:POOL_OWNERSHIP.unlockedItems[item.itemName].displayName})), defaultItems:(entry.defaultItems??entry.items.map(item=>item.itemName)).filter(id=>POOL_OWNERSHIP.unlockedItems[id]), legacyDefaultItems, previousVanillaDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.vanilla??[], previousUnlockedDefaultItems:(POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.unlocked??[]).filter(id=>entry.id!=='armSleeves'||!elbowSleeve.test(id))};
+    return {...entry, ...(entry.id==='armSleeves'?{defaultChance:2}:{}), items:entry.items.filter(item=>POOL_OWNERSHIP.unlockedItems[item.itemName]).map(item=>({...item,displayName:POOL_OWNERSHIP.unlockedItems[item.itemName].displayName})), defaultItems:(entry.defaultItems??entry.items.map(item=>item.itemName)).filter(id=>POOL_OWNERSHIP.unlockedItems[id]), legacyDefaultItems, previousVanillaDefaultItems:POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.vanilla??[], previousUnlockedDefaultItems:(POOL_OWNERSHIP.previousReviewDefaults[entry.id]?.unlocked??[]).filter(id=>entry.id!=='armSleeves'||!elbowSleeve.test(id))};
   });
   definitions.unlocked.push(category("lowestJerseys", "Lowest Rolled Jerseys",
     STANDARD_LOWEST_JERSEYS.map(asset=>equipmentItem(asset,{usingUnlockedMod:true})), {defaultChance:32}));

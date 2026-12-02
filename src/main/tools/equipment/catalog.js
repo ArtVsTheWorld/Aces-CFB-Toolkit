@@ -4,7 +4,8 @@ import equipmentCollisions from "../../../shared/equipmentCollisions.cjs";
 import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
-import {ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
+import { doubleSleeveColors, doubleSleeveVariant } from './doubleSleeves.js';
+import {ACE_162_ITEMS,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 
@@ -123,8 +124,8 @@ for (const variant of [2, 3]) registerExplicitFamily({
 for (const base of colorInventory.primaryBaseFamilies) registerExplicitFamily({
   primary: base, secondary: `${base}_Secondary`, black: `${base}_Black`, white: `${base}_White`
 });
-// The double sleeve is genuinely two-tone. There is no verified white variant.
-// Select the first (outer) color, retain the existing design if it is unavailable.
+// Unlocked alone supplies only these outer colors. When AEA is active,
+// the combined catalog can choose across all the verified pairs.
 registerExplicitFamily({
   black: "GearArmSleeve_NikeProDriFitSleeve2_Black",
   primary: "GearArmSleeve_NikeProDriFitSleeve2_TeamColor",
@@ -174,6 +175,7 @@ function catalogSemantics(item, overrides) {
   const fixedColors=FIXED_MOUTHPIECE_COLORS[item.itemName]??(item.origin==='unlocked'?UNLOCKED_FIXED_COLORS[item.itemName]:null);
   if(displaced)semantic.colors=describeEquipment({...item,itemName:displaced}).colors;
   if(fixedColors)semantic.colors=[...fixedColors];
+  if (doubleSleeveColors(item.itemName)) semantic.colors = [...new Set(doubleSleeveColors(item.itemName))];
   const verified = VERIFIED_COLOR_LABELS.get(item.itemName);
   if (!semantic.colors?.length && verified?.size===1) semantic.colors = [...verified];
   return Object.freeze(semantic);
@@ -185,7 +187,7 @@ const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless
   origin:'unlocked', category:'Undershirt', slots:['InnerShirt'], tags:[], displayOnly:true};
 const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
 acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
-const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS].map(item => [item.itemName, item]));
+const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable. The stock playcalls supersede their archived slot and source.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName)||item.category==='Waist Playcall Band')mergedItems.set(item.itemName,item);
 for(const item of SPECTER_ITEMS){
@@ -321,11 +323,16 @@ export function recolorEquipmentItem(itemName, theme, options) {
 
 // Return only verified variants. Callers that need to guarantee a specific
 // color must be able to distinguish a missing variant from an unchanged item.
-export function equipmentColorVariant(itemName, theme, options) {
+export function equipmentColorVariant(itemName, theme, options, { singleColor = false } = {}) {
+  const aceActive = options?.usingAceEquipmentMod === true;
+  if (doubleSleeveColors(itemName) && aceActive) {
+    return doubleSleeveVariant(itemName, theme, { singleColor, teamOuterOnly: options?.restrictDoubleSleeves });
+  }
+  if (doubleSleeveColors(itemName) && options?.restrictDoubleSleeves && !['primary', 'secondary'].includes(theme)) return null;
   if (RETIRED_EQUIPMENT_ITEMS.has(String(itemName ?? ""))) return null;
   if(isRecolorableTowel(itemName))return towelColorVariant(itemName,theme,options);
   if(aceItem(itemName)||itemName===UNLOCKED_ROLLED_HOODIE){
-    return options?.usingAceEquipmentMod===true?aceColorFamily(itemName)?.[theme]??null:null;
+    return aceActive ? aceColorFamily(itemName)?.[theme] ?? (aceItem(itemName)?.themeColors?.includes(theme) ? itemName : null) : null;
   }
   if (options?.usingRawAccessoriesMod) {
     if (RAW_JAMO_BY_NAME.has(itemName)) return RAW_314.jamoColors[theme] ?? null;

@@ -4,6 +4,7 @@ import {isRecolorableTowel,towelColorVariant,towelTheme} from '../towelColors.js
 import {enforceEquipmentCompatibility} from './compatibility.js';
 import {isArmTape,isWristTape} from './recolor.js';
 import {modPoolDefinitions} from './modPools.js';
+import { isRecolorableBalaclava } from './balaclavaColors.js';
 
 const colors=['white','black','primary','secondary'];
 const slots=new Set(['InnerShirt','InnerPants','LeftArmWear','RightArmWear','LeftWristWear','RightWristWear','LeftElbowWear','RightElbowWear','LeftBicepWear','RightBicepWear','LeftHandWear','RightHandWear','LeftSpat','RightSpat','NeckWear','Neckpad','FaceWear','WaistWear','GuardianCap']);
@@ -37,8 +38,8 @@ export function inferAccessoryColor(elements, context, mapperItem) {
 // A coordinator belongs to one run. Cache catalog lookups, never player outfits
 // or random rolls. Fixed/custom colors, shoes, mouthpieces and facepaint stay put.
 export function createAccessoryColorCoordinator(options={}){
-  const context={usingUnlockedMod:options.usingUnlockedMod===true,usingRawAccessoriesMod:options.usingRawAccessoriesMod===true,usingEquipmentTruckMod:options.usingEquipmentTruckMod===true,usingAceEquipmentMod:options.usingAceEquipmentMod===true},cache=new Map();
-  const selected=new Map(),defaults=options.modPools?modPoolDefinitions():{};
+  const context={usingUnlockedMod:options.usingUnlockedMod===true,usingRawAccessoriesMod:options.usingRawAccessoriesMod===true,usingEquipmentTruckMod:options.usingEquipmentTruckMod===true,usingAceEquipmentMod:options.usingAceEquipmentMod===true,restrictDoubleSleeves:!options.quickstartFinishesGear},cache=new Map();
+  const selected=new Map(),defaults=options.modPools?modPoolDefinitions(options):{};
   for(const [origin,categories]of Object.entries(options.modPools??{})){
     if(origin==='_version')continue;
     for(const [id,choice]of Object.entries(categories)){
@@ -69,7 +70,7 @@ export function createAccessoryColorCoordinator(options={}){
       const slot=slotOf(element),asset=element.itemAssetName;
       const origin=provenance.get(slot+'\0'+asset),selection=selected.get(origin+'\0'+asset);
       if(slot==='Towel'&&isRecolorableTowel(asset)){towels.push({index,element,slot,asset,selection});continue;}
-      if(!slots.has(slot)||!asset)continue;
+      if (!slots.has(slot) || !asset || (isRecolorableBalaclava(asset) && l.loadoutElements.some(piece => slotOf(piece) === 'InnerShirt' && equipmentItem(piece.itemAssetName, context)?.semantic.colors.length === 1))) continue;
       const family=variants(asset);if(family.size<2)continue;
       const choices=new Map([...family].filter(([,value])=>value===asset||!selection||selection.has(value)));
       pieces.push({index,element,slot,asset,choices,tape:isTape(slot,asset,context)});

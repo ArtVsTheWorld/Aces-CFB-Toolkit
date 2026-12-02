@@ -17,6 +17,8 @@ import { enforceRandomizerPositionRestrictions,isEquipmentLineman,isWaistPlaycal
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
 import {aceItem,ACE_PANTS_STRINGS,usesAceCatalog} from '../aceInventory.js';
+import { doubleSleeveColors, isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
+import { matchWornBalaclavas } from './balaclavaColors.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
 import {LOWEST_JERSEYS,LOWEST_UNTUCKED,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt,isSleevelessHoodie,fitLowestLoadouts} from './lowestJerseyFit.js';
 import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from './lowestHoodies.js';
@@ -212,7 +214,7 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
   const changes = fitOptions.deferSharedPoolRolls?[]:rollSharedEquipment(loadouts,target,rng,perCategoryChance,state,
     {...fitOptions,usingUnlockedMod:origin==='unlocked'||fitOptions.usingUnlockedMod,modPools:{[origin]:configuration}},[origin])[origin]??[];
   if(state)state.options={...state.options,usingUnlockedMod:origin==='unlocked'||Boolean(fitOptions.usingUnlockedMod),usingRawAccessoriesMod:Boolean(fitOptions.usingRawAccessoriesMod)};
-  const definitions = modPoolDefinitions()[origin];
+  const definitions = modPoolDefinitions(fitOptions)[origin];
   const installedUnlocked = fitOptions.installedSources?.unlocked ?? fitOptions.usingUnlockedMod;
   const installedRaw = fitOptions.installedSources?.raw ?? fitOptions.usingRawAccessoriesMod;
   const selected = (key, pool) => {
@@ -227,7 +229,10 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
     const item=rollConfiguredItem(pool,item=>canGenerateEquipment(loadouts,item,slots??item.slots,target.position,fitOptions),rng,chance(key),configuration?.[key]);
     if(item)applyCatalogItem(loadouts,label,item,slots,changes,state);
   };
-  let sleeves = selected("armSleeves", UNLOCKED_POOLS.armSleeves);
+  const newDoubleSleeves = fitOptions.usingAceEquipmentMod && !fitOptions.quickstartFinishesGear && origin === 'unlocked'
+    ? definitions.find(entry => entry.id === 'armSleeves').items.filter(item => item.origin === 'ace') : [];
+  let sleeves = selected("armSleeves", [...UNLOCKED_POOLS.armSleeves, ...newDoubleSleeves])
+    .filter(item => fitOptions.quickstartFinishesGear || !doubleSleeveColors(item.itemName) || isTeamOuterDoubleSleeve(item.itemName));
   const sleeveChoice=configuration?.armSleeves,groupedSleeves=Boolean(sleeveChoice?.rollGroups);
   const sleeveWinner=groupedSleeves?rollConfiguredItem(sleeves,item=>canGenerateEquipment(loadouts,item,/^GearArmSleeve_Baggy_/i.test(item.itemName)?['LeftArmWear','RightArmWear']:['LeftArmWear'],target.position,fitOptions),rng,chance('armSleeves'),sleeveChoice):null;
   if(groupedSleeves){const group=sleeveChoice.rollGroups.find(g=>g.items.includes(sleeveWinner?.itemName));sleeves=sleeves.filter(i=>group?.items.includes(i.itemName));}
@@ -436,8 +441,9 @@ function applySpecterEquipment(loadouts,target,rng,state,options){
 function applyAceEquipment(loadouts,target,rng,state,options){
   const changes=[],configuration=options.modPools?.ace;
   const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset);
+  let selectedAceFacePaint = false;
   for(const category of modPoolDefinitions(options).ace){
-    if(category.id==='tattoos'||category.id==='jerseys')continue;
+    if (category.id === 'tattoos' || category.id === 'jerseys' || category.id === 'noseTape162' && selectedAceFacePaint) continue;
     const choice=configuration?.[category.id];
     const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
     if(category.id==='qaShoulderPads'&&!chance&&!choice?.rollGroups?.some(group=>group.chance))continue;
@@ -445,15 +451,19 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const pool=category.items.filter(item=>selected.includes(item.itemName)&&premiumJewelryAllowed(item.itemName,target.overall));
     // Jerseys and pants do not have an empty slot. Face paint already has a
     // base roll, so the add-on's own roll can replace that selection.
-    const canReplace=['jerseys','pants','facepaint','qaShoulderPads'].includes(category.id);
+    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'shortestSleeves', 'noseTape162', 'lowLogoSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
       const requiredFreeSlots=category.id==='waistGear'?[slot,'WaistWearOverride']:[slot];
-      const occupied=!canReplace&&currentSlotItems(loadouts,requiredFreeSlots).some(active);
+      if (category.id === 'teamLogoHeadbands' && currentSlotItems(loadouts, ['HeadWear']).filter(active)
+          .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset))) return false;
+      const current = currentSlotItems(loadouts, requiredFreeSlots);
+      const occupied = !canReplace && current.some(active) || category.id === 'lowLogoSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
       return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options);
     });
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
       rng,chance,choice);
     if(!item)continue;
+    if (category.id === 'facepaint') selectedAceFacePaint = true;
     const slots=availableSlots(item),slot=slots.length===1?slots[0]:slots[Math.floor(rng()*slots.length)];
     applyCatalogItem(loadouts,category.label,item,[slot],changes,state,true);
     if(slot==='OuterPants')for(const loadout of loadouts)removeCutoffKneeBraces(loadout.loadoutElements);
@@ -557,7 +567,8 @@ for(const [origin,items] of Object.entries(MOD_FACE_PAINT_ITEMS))for(const asset
   keys.push(donorModOptions[origin]);modFacePaint.set(asset,keys);
 }
 function canCopyDonorAsset(asset,options){
-  if (MapperEditor.hiddenEquipmentAssignmentMessage(asset)) return false;
+  if (MapperEditor.hiddenEquipmentAssignmentMessage(asset) || aceItem(asset)?.colorMatchOnly) return false;
+  if (!options.quickstartFinishesGear && doubleSleeveColors(asset) && !isTeamOuterDoubleSleeve(asset)) return false;
   if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceCatalog(options)))return false;
   if(specterItem(asset)?.specterPending)return false;
   const paint=modFacePaint.get(asset);
@@ -779,6 +790,7 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     sleeveCompatibilityCorrections += generatedCorrections.length;
     const colorAudit={vanillaChanges,unlockedChanges,rawChanges,equipmentTruckChanges,aceChanges};
     const accessoryColors=coordinateColors?.(targetVisuals.loadouts,colorAudit);
+    if (!options.quickstartFinishesGear) matchWornBalaclavas(targetVisuals.loadouts, options);
     ({vanillaChanges,unlockedChanges,rawChanges,equipmentTruckChanges,aceChanges}=colorAudit);
     unlockedChanges = finalGeneratedChanges(targetVisuals.loadouts, unlockedChanges, generated?.options);
     rawChanges = finalGeneratedChanges(targetVisuals.loadouts, rawChanges, generated?.options);

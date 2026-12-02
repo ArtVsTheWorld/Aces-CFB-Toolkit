@@ -101,7 +101,11 @@ test("every added arm and leg style is reachable, baggy sleeves remain paired, a
     assert.deepEqual(raw[0].loadoutElements.slice(0, 2), before[0].loadoutElements);
     assert.ok(equipmentItem(cap.itemAssetName).slots.length === 1 && equipmentItem(cap.itemAssetName).slots[0] === "GuardianCap");
   }
-  assert.deepEqual([...arms].sort(), [...new Set([...UNLOCKED_POOLS.armSleeves.map(item=>item.itemName),...modPoolDefinitions().vanilla.find(c=>c.id==='armSleeves').defaultItems])].sort());
+  const restricted = new Set(['GearArmSleeve_NikeProDriFitSleeve2_Black', 'GearArmSleeve_NikeProDriFitSleeve2a_Black']);
+  assert.deepEqual([...arms].sort(), [...new Set([
+    ...UNLOCKED_POOLS.armSleeves.map(item => item.itemName).filter(asset => !restricted.has(asset)),
+    ...modPoolDefinitions().vanilla.find(c => c.id === 'armSleeves').defaultItems
+  ])].sort());
   assert.deepEqual([...legs].sort(), UNLOCKED_POOLS.legSleeves.map(item => item.itemName).sort());
   assert.deepEqual([...caps].sort(), RAW_ACCESSORIES_POOLS.skullcaps.map(item => item.itemName).sort());
 });

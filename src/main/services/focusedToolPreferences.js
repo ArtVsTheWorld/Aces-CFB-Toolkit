@@ -29,7 +29,8 @@ export class FocusedToolPreferences {
     this.settings = settings;
   }
   setInstalled(value) {
-    const installed = InstalledEquipmentSources.confirmSetup(value);
+    const confirmed = InstalledEquipmentSources.confirmSetup(value);
+    const installed = confirmed.ace ? { ...confirmed, ace162Confirmed: true } : confirmed;
     const current = this.settings.get();
     const previous = current.previousEquipmentInstallation ?? current.installedEquipmentSources;
     const snapshot = InstalledEquipmentSources.setupStatus(previous).removed.length ? previous : null;

@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {doubleSleeveColors,isTeamOuterDoubleSleeve} from '../src/main/tools/equipment/doubleSleeves.js';
 import{modPoolDefinitions,normalizeModPools}from'../src/main/tools/equipment/core/modPools.js';
 import{equipmentItem}from'../src/main/tools/equipment/catalog.js';
 import{applyModdedRandomizerEquipment,mulberry32}from'../src/main/tools/equipment/core/patcher.js';
@@ -26,7 +27,7 @@ test('large glove tape and String Towels roll only for the requested positions w
 
 test('every provider honors zero/full saved item chances, including sleeve, elbow and facepaint categories',()=>{
  for(const [origin,category]of [['vanilla','armSleeves'],['vanilla','elbowGear'],['vanilla','facepaint'],['unlocked','armSleeves'],['unlocked','facepaint'],['raw','armSleeves'],['raw','facepaint'],['raw','neckwear'],['eljax','armSleeves'],['eljax','visors']]){
-  const items=defs[origin].find(c=>c.id===category).items.filter(i=>!i.replacedByRaw).slice(0,2).map(i=>i.itemName);assert.equal(items.length,2);
+  const items=defs[origin].find(c=>c.id===category).items.filter(i=>!i.replacedByRaw && (!doubleSleeveColors(i.itemName) || isTeamOuterDoubleSleeve(i.itemName))).slice(0,2).map(i=>i.itemName);assert.equal(items.length,2);
   const r=run(origin,category,items,'WR',{chance:0,rollGroups:[{chance:0,items:[items[0]]},{chance:100,items:[items[1]]}]});assert.ok(r.changes[origin].some(c=>c.newItem===items[1]),origin+' '+category);assert.ok(!r.changes[origin].some(c=>c.newItem===items[0]),origin+' '+category);
  }
 });

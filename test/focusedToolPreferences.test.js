@@ -44,7 +44,11 @@ test('first use and retired installations require confirmation while valid and b
   const validLegacy = { ...legacy, raw: false, bears: false };
   assert.equal(sources.setupStatus(null).confirmed, false);
   assert.throws(() => sources.confirmedSetup(null), /Confirm Installed/);
-  assert.equal(sources.setupStatus(validLegacy).confirmed, true);
+  assert.equal(sources.setupStatus(validLegacy).confirmed, false);
+  assert.equal(sources.setupStatus(validLegacy).needsAceConfirmation, true);
+  const accepted = preferences.setInstalled({ unlocked: true, ace: true });
+  assert.equal(accepted.ace162Confirmed, true);
+  assert.equal(sources.setupStatus(store.get().installedEquipmentSources).confirmed, true);
   store.update({ installedEquipmentSources: legacy });
   const status = sources.setupStatus(store.get().installedEquipmentSources);
   assert.equal(status.confirmed, false);

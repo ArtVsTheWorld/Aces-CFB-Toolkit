@@ -62,7 +62,7 @@ function openInstalledEquipmentSettings({ tool, confirmDirectory = false } = {})
     const message = document.createElement('p');
     message.className = 'notice warning section';
     message.setAttribute('role', 'status');
-    message.textContent = 'Confirm that Ace’s Equipment Additions v1.55 or later is installed. If you use an earlier version, clear its checkbox.';
+    message.textContent = `Confirm that Ace’s Equipment Additions v${EquipmentCollisions.aceVersion} or later is installed. If you use an earlier version, clear its checkbox.`;
     body.prepend(message);
   }
   const rows = body.querySelector('[data-installed-rows]');

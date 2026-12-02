@@ -6,7 +6,7 @@
     { key: 'unlocked', name: 'Unlocked', version: 'v0.99+', help: 'CFB27 Unlocked v0.99 or later by Orckestra.' },
     { key: 'ace', name: 'Ace’s Equipment Additions', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceHelp },
     { key: 'specter', name: 'Specter’s Helmets & Visors', version: 'v' + EquipmentCollisions.specterVersion + '+', help: EquipmentCollisions.specterHelp },
-    { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v23', help: 'Protects the player identities verified from v23. It does not add an equipment pool.' },
+    { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v23+', help: 'Protects the player identities verified from v23. It does not add an equipment pool.' },
   ].map(Object.freeze));
   const retired = Object.freeze({ raw: 'RAW Accessories', eljax: 'GameDay Gear', bears: 'Bear’s Pads' });
   const catalogSources = Object.freeze(sources.filter(source => source.key !== 'realTattoos'));
@@ -34,7 +34,7 @@
   function normalize(value = {}, { partial = false } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose installed equipment mods using the checkboxes.');
     for (const [key, enabled] of Object.entries(value)) {
-      if ((key !== 'aceQa' && !sourceNames.has(key)) || typeof enabled !== 'boolean') throw new Error('Choose installed equipment mods using the checkboxes.');
+      if ((key !== 'aceQa' && key !== 'ace162Confirmed' && !sourceNames.has(key)) || typeof enabled !== 'boolean') throw new Error('Choose installed equipment mods using the checkboxes.');
     }
     EquipmentCollisions.validateAce(value.ace, value.unlocked);
     if (value.aceQa && value.ace !== true) throw new Error('Enable Ace’s Equipment Additions to use its catalog.');
@@ -52,7 +52,7 @@
         previous.eljax = gameday;
       }
       normalize(previous);
-      const needsAceConfirmation = previous.ace === true && previous.aceQa === false;
+      const needsAceConfirmation = previous.ace === true && previous.ace162Confirmed !== true;
       return { active, removed, needsAceConfirmation, confirmed: !needsAceConfirmation && !removed.length && Object.keys(previous).length > 0 };
     } catch { return { active, removed, confirmed: false }; }
   }

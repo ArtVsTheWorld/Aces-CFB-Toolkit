@@ -64,7 +64,8 @@ function buildCatalog(mods){
   if(known.origin==='unverified'||known.specterPending||!known.slots?.length)continue;
   const required=['unlocked','raw','eljax','ace','specter'].includes(known.origin)?known.origin:null;if(required&&!mods[required])continue;
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
-  const assignmentIssue=MapperEditor.hiddenEquipmentAssignmentMessage(known.itemName) || (known.legacyAceNecklace ?
+  const assignmentIssue=(known.colorMatchOnly ? 'This solid Double Sleeve is reserved for automatic color matching.' : '') ||
+    MapperEditor.hiddenEquipmentAssignmentMessage(known.itemName) || (known.legacyAceNecklace ?
     known.displayName + ' now uses Neck Pad in Ace’s Equipment Additions. Choose the Neck Pad item for a new assignment.' : '');
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);
   const slots=cap?['GuardianCap']:[...new Set(known.slots)];

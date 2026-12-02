@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {doubleSleeveColors,isTeamOuterDoubleSleeve} from '../src/main/tools/equipment/doubleSleeves.js';
 import {applyModdedRandomizerEquipment,applyUnlockedRandomizerEquipment,patchFreshmanEquipment,mulberry32} from '../src/main/tools/equipment/core/patcher.js';
 import {modPoolDefinitions,normalizeModPools} from '../src/main/tools/equipment/core/modPools.js';
 import {createGeneratedEquipmentState,enforceGeneratedEquipmentCompatibility} from '../src/main/tools/equipment/core/generatedCompatibility.js';
 const defs=modPoolDefinitions(),target={position:'WR',branding:'Nike'},outfit=()=>[{loadoutType:'PlayerOnField',keep:42,loadoutElements:[]}];
 const disabled=origin=>Object.fromEntries(defs[origin].map(category=>[category.id,{chance:0,items:[]}]));
-const pick=(origin,category)=>defs[origin].find(c=>c.id===category).items[0].itemName;
+const pick=(origin,category)=>defs[origin].find(c=>c.id===category).items.find(item=>!doubleSleeveColors(item.itemName)||isTeamOuterDoubleSleeve(item.itemName)).itemName;
 function options(categories){return {usingVanillaPool:Boolean(categories.vanilla?.length),usingUnlockedMod:true,usingRawAccessoriesMod:true,usingEquipmentTruckMod:true,modPools:normalizeModPools(Object.fromEntries(Object.keys(defs).map(origin=>[origin,{...disabled(origin),...Object.fromEntries((categories[origin]??[]).map(category=>[category,{chance:100,items:[pick(origin,category)]}]))}])))};}
 const gear=(outfits,slot)=>outfits[0].loadoutElements.find(e=>e.slotType===slot)?.itemAssetName;
 test('all three independently rolled sleeve pools get a fair opportunity without last-provider overwrites',()=>{

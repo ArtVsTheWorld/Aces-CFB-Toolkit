@@ -1,0 +1,717 @@
+{
+  "source": {
+    "file": "Ace's Equipment Additions 1.62.fbmod",
+    "sha256": "940620a15d64e1751753823c5809ecb76eefe0690549694022f5caebecff96d0"
+  },
+  "items": [
+    {
+      "itemName": "Backplate_Ace_XenithWhite",
+      "displayName": "White Xenith Backplate",
+      "origin": "ace",
+      "category": "Back Plate",
+      "slots": [
+        "BackPlate"
+      ],
+      "menuSlots": [
+        12
+      ],
+      "itemId": 10671232,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_agtg",
+      "displayName": "Nose Tape AGTG",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 56905857,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_all_money_in",
+      "displayName": "Nose Tape ALL $ IN",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 17650980,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_belt_2_ass",
+      "displayName": "Nose Tape BELT 2 ASS",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 63995769,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_blessed",
+      "displayName": "Nose Tape BLESSED",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 36142990,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_chosen",
+      "displayName": "Nose Tape CHOSEN",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 27342218,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_dawg",
+      "displayName": "Nose Tape DAWG",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 42223893,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_faith_over_fear",
+      "displayName": "Nose Tape FAITH > FEAR",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 33860237,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_fear_none",
+      "displayName": "Nose Tape FEAR † NONE",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 38390875,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_for_mama",
+      "displayName": "Nose Tape FOR ❤ MAMA",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 22114618,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_hungry",
+      "displayName": "Nose Tape HUNGRY",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 54406321,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_matthew_6_33",
+      "displayName": "Nose Tape MATTHEW 6:33",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 13239693,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_me_vs_me",
+      "displayName": "Nose Tape ME VS ME",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 49480888,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_pain_equals_power",
+      "displayName": "Nose Tape PAIN = POWER",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 384125,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_spread_love",
+      "displayName": "Nose Tape SPREAD LOVE",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 17199391,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_stop_hate",
+      "displayName": "Nose Tape STOP HATE",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 58775763,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_NoseTape_ttwfo",
+      "displayName": "Nose Tape TTWFO",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 65297541,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Black_Black",
+      "displayName": "Double Sleeve Black and Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 26460454,
+      "requiresAceQa": true,
+      "themeColors": [
+        "black"
+      ],
+      "displayOnly": true,
+      "colorMatchOnly": true
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Black_White",
+      "displayName": "Double Sleeve Black and White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 64744233,
+      "requiresAceQa": true,
+      "themeColors": [
+        "black",
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Primary_Black",
+      "displayName": "Double Sleeve Primary and Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 41882912,
+      "requiresAceQa": true,
+      "themeColors": [
+        "primary",
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Primary_Primary",
+      "displayName": "Double Sleeve Primary and Primary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 37391961,
+      "requiresAceQa": true,
+      "themeColors": [
+        "primary"
+      ],
+      "displayOnly": true,
+      "colorMatchOnly": true
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Primary_White",
+      "displayName": "Double Sleeve Primary and White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 43912594,
+      "requiresAceQa": true,
+      "themeColors": [
+        "primary",
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Secondary_Black",
+      "displayName": "Double Sleeve Secondary and Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 64106103,
+      "requiresAceQa": true,
+      "themeColors": [
+        "secondary",
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Secondary_Secondary",
+      "displayName": "Double Sleeve Secondary and Secondary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 61649374,
+      "requiresAceQa": true,
+      "themeColors": [
+        "secondary"
+      ],
+      "displayOnly": true,
+      "colorMatchOnly": true
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_Secondary_White",
+      "displayName": "Double Sleeve Secondary and White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 2393849,
+      "requiresAceQa": true,
+      "themeColors": [
+        "secondary",
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_White_Black",
+      "displayName": "Double Sleeve White and Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 64596715,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white",
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_White_Primary",
+      "displayName": "Double Sleeve White and Primary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 59378028,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white",
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_White_Secondary",
+      "displayName": "Double Sleeve White and Secondary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 26658963,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white",
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_DoubleSleeve_White_White",
+      "displayName": "Double Sleeve White and White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 50372923,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ],
+      "displayOnly": true,
+      "colorMatchOnly": true
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Shortest_Black",
+      "displayName": "Arm Sleeve Shortest Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 59594074,
+      "requiresAceQa": true,
+      "colorFamily": "shortestSleeve",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Shortest_SecondaryColor",
+      "displayName": "Arm Sleeve Shortest Team Secondary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 47611543,
+      "requiresAceQa": true,
+      "colorFamily": "shortestSleeve",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Shortest_TeamColor",
+      "displayName": "Arm Sleeve Shortest Team Primary",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 61947405,
+      "requiresAceQa": true,
+      "colorFamily": "shortestSleeve",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Shortest_White",
+      "displayName": "Arm Sleeve Shortest White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 36239356,
+      "requiresAceQa": true,
+      "colorFamily": "shortestSleeve",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "Gear_Socks_Ace_LowLogoSweatbands",
+      "displayName": "Low Socks with Logo Sweatbands White",
+      "origin": "ace",
+      "category": "Socks",
+      "slots": [
+        "InnerSocks"
+      ],
+      "menuSlots": [
+        109
+      ],
+      "itemId": 16890356,
+      "requiresAceQa": true,
+      "colorFamily": "lowLogoSocks",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "Gear_Socks_Ace_LowLogoSweatbands_black",
+      "displayName": "Low Socks with Logo Sweatbands Black",
+      "origin": "ace",
+      "category": "Socks",
+      "slots": [
+        "InnerSocks"
+      ],
+      "menuSlots": [
+        109
+      ],
+      "itemId": 47763675,
+      "requiresAceQa": true,
+      "colorFamily": "lowLogoSocks",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Gear_Socks_Ace_LowLogoSweatbands_primary",
+      "displayName": "Low Socks with Logo Sweatbands Team Primary",
+      "origin": "ace",
+      "category": "Socks",
+      "slots": [
+        "InnerSocks"
+      ],
+      "menuSlots": [
+        109
+      ],
+      "itemId": 27189224,
+      "requiresAceQa": true,
+      "colorFamily": "lowLogoSocks",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "Gear_Socks_Ace_LowLogoSweatbands_secondary",
+      "displayName": "Low Socks with Logo Sweatbands Team Secondary",
+      "origin": "ace",
+      "category": "Socks",
+      "slots": [
+        "InnerSocks"
+      ],
+      "menuSlots": [
+        109
+      ],
+      "itemId": 65943358,
+      "requiresAceQa": true,
+      "colorFamily": "lowLogoSocks",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GuardianCap_Ace_TeamLogoHeadband_black",
+      "displayName": "Team Logo Headband Black",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "GuardianCap"
+      ],
+      "menuSlots": [
+        135
+      ],
+      "itemId": 47651999,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoHeadband",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GuardianCap_Ace_TeamLogoHeadband_primary",
+      "displayName": "Team Logo Headband Primary",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "GuardianCap"
+      ],
+      "menuSlots": [
+        135
+      ],
+      "itemId": 33693309,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoHeadband",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GuardianCap_Ace_TeamLogoHeadband_secondary",
+      "displayName": "Team Logo Headband Secondary",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "GuardianCap"
+      ],
+      "menuSlots": [
+        135
+      ],
+      "itemId": 17257367,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoHeadband",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GuardianCap_Ace_TeamLogoHeadband_white",
+      "displayName": "Team Logo Headband White",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "GuardianCap"
+      ],
+      "menuSlots": [
+        135
+      ],
+      "itemId": 65421548,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoHeadband",
+      "themeColors": [
+        "white"
+      ]
+    }
+  ]
+}

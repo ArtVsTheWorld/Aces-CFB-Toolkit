@@ -4,6 +4,7 @@ import {equipmentItem,equipmentDisplayName,equipmentSemantics,normalBrand,equipm
 import {introducedMapperConflicts} from './compatibilityFacts.js';
 import {inferAccessoryColor} from '../equipment/core/accessoryColors.js';
 import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatibility.js';
+import { doubleSleeveColors } from '../equipment/doubleSleeves.js';
 import {ACE_LEG_TATTOO_SLOTS,aceColorFamily,isAceLegTattoo} from '../equipment/aceInventory.js';
 import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelColors.js';
 import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
@@ -244,6 +245,7 @@ import {recolorEquipmentItem} from '../equipment/catalog.js';
 function sameColorFamily(asset,other,context){
   if(isRecolorableTowel(asset)||isRecolorableTowel(other))return sameTowelStyle(asset,other);
   const ace=context?.usingAceEquipmentMod===true;
+  if (ace && doubleSleeveColors(asset) && doubleSleeveColors(other)) return true;
   const family=aceColorFamily(asset);
   const otherFamily=aceColorFamily(other);
   if(family||otherFamily)return ace&&Boolean(family)&&family===otherFamily;

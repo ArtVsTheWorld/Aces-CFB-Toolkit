@@ -46,9 +46,10 @@ function openModPoolEditor(origin, prepared) {
   };
   const render = () => {
     categoryControl.value = active; chance.value = draft[active].chance;
-    body.querySelector("[data-pool-help]").dataset.modelHelp = active === "facepaint" ? (origin==='ace' ? "Adds a chance to use an Ace design. Starts at 0%." : "CFB 27, Unlocked and RAW use the same roll for face paint. On a hit, the tool picks from the enabled designs that passed the roll. A miss keeps the donor’s face paint.")
+    body.querySelector("[data-pool-help]").dataset.modelHelp = active === "facepaint" ? (origin==='ace' ? "Adds a chance to use an Ace design. Castellanos Eye Black starts at 1%." : "CFB 27, Unlocked and RAW use the same roll for face paint. On a hit, the tool picks from the enabled designs that passed the roll. A miss keeps the donor’s face paint.")
       : active === "neckwear" && origin === 'ace' ? "Diamond chains and Cuban links require 85 overall or higher."
       : active === "neckwear" && origin !== 'ace' ? "CFB 27, Unlocked and RAW use the same roll for turtlenecks. On a hit, the tool picks a compatible turtleneck from the pools that passed. Necklaces use a separate roll."
+      : active === 'armSleeves' && origin === 'unlocked' ? 'The default chance is 2%. Randomizer can apply Double Sleeves with a Primary or Secondary outer sleeve. Models from Ace require its pool to be enabled.'
       : active === 'undershirts' && origin === 'vanilla' ? 'Sleeveless Compression Undershirts only fit Rolled Jersey and Rolled Jersey Low.'
       : active === 'undershirts' && origin === 'ace' ? 'Ace Base Layers fit any jersey, including Ultra Tight Sleeves and both Rolled Lowest styles.'
       : active === "backplates" ? "Adds only to outfits without a flak jacket. A jacket in any on-field loadout blocks the addition."

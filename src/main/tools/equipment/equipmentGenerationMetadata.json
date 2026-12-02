@@ -27,6 +27,7 @@
     { "pattern": "^FaceGear_BalaclavaNone$", "actualType": "excluded-balaclava", "poolEligible": false },
     { "pattern": "^FaceGear_Balaclava(?:OverNose|UnderLip)(?:_|$)", "actualType": "balaclava", "bodyRegion": "head-and-neck", "groups": ["neckwear", "head-underlayer"], "excludedPositions": ["QB"] },
     { "pattern": "^(?:NeckWear_.*|GearNeckpad_Ski.*)$", "actualType": "neckwear", "bodyRegion": "neck", "groups": ["neckwear"] },
+    { "pattern": "^GuardianCap_Ace_TeamLogoHeadband_", "actualType": "headband", "bodyRegion": "head", "groups": ["head-underlayer"] },
     { "pattern": "^GuardianCap_Raw.*SkullCap", "actualType": "skullcap", "bodyRegion": "head", "groups": ["head-underlayer"] },
     { "pattern": "^GearBicepBand_", "actualType": "bicep-band", "bodyRegion": "bicep" },
     { "pattern": "^ElbowGear_elbowSweatband", "actualType": "sweatband", "bodyRegion": "elbow" },
@@ -35,10 +36,10 @@
     { "pattern": "^(?:ArmSleeve_None|Undershirt_None|Gear_Undershirt_(?:CompressionTCrewSleeveless.*|HoodieSleeveless)|G_CompressionT_Crew_(?:ShortSleeve_.*|LongSleeve_99Club_B_(?:GOL|WHI)))$", "coverage": [] },
     { "pattern": "^Gear_JerseyStyle_(?:Normal|SleeveTight|SleeveLooser|SleeveLoose|Sleeveless|Rolled(?:Low|High)?|Tucked|Untucked)$", "coverage": [] },
     { "pattern": "^GearArmSleeve_Elbow_armTape_", "coverage": ["elbow"] },
-    { "pattern": "^GearArmSleeve_Quarter_", "coverage": ["forearm", "wrist"] },
+    { "pattern": "^GearArmSleeve_(?:Quarter_|Ace_Shortest_)", "coverage": ["forearm", "wrist"] },
     { "pattern": "^GearArmSleeve_Bands_", "coverage": ["bicep"] },
     { "pattern": "^GearArmSleeve_.*armTape_", "coverage": ["forearm", "wrist"] },
     { "pattern": "^GearArmSleeve_(?:Undershirt_sleeveLongUnderarmor_normal_|CompressionRolledUpShirt_)", "coverage": ["bicep", "elbow"] },
-    { "pattern": "^(?:GearArmSleeve_(?:Full|Half|Shooter|Branded|Baggy|Undershirt|Nike|McDavid|Compression)|G_CompressionT_Crew_LongSleeve_|Gear_JerseyStyle_.*LongSleeve)", "coverage": ["bicep", "elbow", "forearm", "wrist"] }
+    { "pattern": "^(?:GearArmSleeve_(?:Full|Half|Shooter|Branded|Baggy|Undershirt|Nike|McDavid|Compression|Ace_DoubleSleeve_)|G_CompressionT_Crew_LongSleeve_|Gear_JerseyStyle_.*LongSleeve)", "coverage": ["bicep", "elbow", "forearm", "wrist"] }
   ]
 }
