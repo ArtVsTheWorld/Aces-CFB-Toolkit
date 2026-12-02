@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Toolkit 27.1 Review Prototypes</title>
+  <link rel="stylesheet" href="review.css">
+  <script src="fixtures.js" defer></script>
+  <script src="review.js" defer></script>
+</head>
+<body>
+  <header class="app-bar">
+    <nav aria-label="Review prototypes">
+      <button type="button" data-tool="quickstart">Quickstart</button>
+      <button type="button" data-tool="mapper">Mapper</button>
+      <button type="button" data-tool="real">Real Players</button>
+    </nav>
+    <label class="theme-control">Theme
+      <select id="theme" aria-label="Preview theme">
+        <option value="dark">Dark</option><option value="light">Light</option><option value="team">Team accent</option>
+      </select>
+    </label>
+  </header>
+  <main aria-labelledby="review-title">
+    <header class="review-header">
+      <div>
+        <h1 id="review-title"></h1>
+        <p id="scope"></p>
+      </div>
+      <button type="button" class="quiet" id="setup">Edit setup</button>
+    </header>
+    <div class="workspace" data-pane="list">
+      <aside class="browse" aria-labelledby="list-title">
+        <div class="browse-tools">
+          <h2 id="list-title">Players</h2>
+          <div class="search-bar">
+            <input type="search" id="query" aria-label="Find a player" placeholder="Find a player" autocomplete="off">
+            <details id="filters">
+              <summary>Filters</summary>
+              <div class="filter-panel">
+                <label id="position-filter">Position<select id="position"><option value="">All positions</option></select></label>
+                <label id="action-filter">Change type<select id="action"><option value="">All changes</option><option value="replace">Replacements</option><option value="ratings">Ratings updates</option></select></label>
+                <label id="sort-filter">Sort<select id="sort"><option value="">Preview order</option><option value="overall-desc">Overall · high to low</option><option value="overall-asc">Overall · low to high</option><option value="name">Name</option></select></label>
+                <label class="check"><input type="checkbox" id="hide-ratings"> Hide ratings</label>
+              </div>
+            </details>
+          </div>
+          <div id="active-filters" hidden><span id="filter-summary"></span><button class="quiet" type="button" id="clear">Clear</button></div>
+        </div>
+        <div id="rows" class="records" aria-label="Players in this review"></div>
+        <nav id="pages" aria-label="Review pages" hidden><button type="button" id="prev">Previous</button><span id="page-label"></span><button type="button" id="next">Next</button></nav>
+      </aside>
+      <article class="detail" aria-label="Selected player review">
+        <button type="button" id="back" class="quiet">← Back to players</button>
+        <div id="comparison"></div>
+      </article>
+    </div>
+    <footer class="apply-bar">
+      <div><strong id="write-count" aria-live="polite"></strong><p id="write-note"></p></div>
+      <button type="button" id="apply" class="primary"></button>
+    </footer>
+  </main>
+  <dialog id="message" aria-labelledby="message-title">
+    <h2 id="message-title"></h2><p id="message-text"></p>
+    <form method="dialog"><button type="submit" value="cancel" class="quiet">Back</button><button type="submit" value="confirm" class="primary" id="message-confirm">Close</button></form>
+  </dialog>
+</body>
+</html>
