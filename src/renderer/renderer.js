@@ -1289,6 +1289,10 @@ function originalEaProtectionSummary(result) {
   return '<div class="notice"><strong>'+(audit.enabled?'Original EA Player Protection On':'Original EA Player Protection Off')+' '+modelHelpButton('Original EA Player Reference',help)+'</strong><span> · '+(counts.original??0)+' EA matches'+(counts.imported?' · '+counts.imported+' imported real players':'')+' · '+(counts.fictional??0)+' fictional fillers · '+(counts.unknown??0)+' unknown'+(counts.conflict?' · '+counts.conflict+' identity conflicts':'')+'</span></div>';
 }
 function renderResult(output, result, commentaryView) {
+  const archive = output.id === 'saved-review-output' ? state.savedReview : null;
+  if (mountFocusedReview(output, result, archive)) return;
+  output.classList.remove('focused-review-output');
+  output.closest('.ui-results-workspace')?.classList.remove('has-focused-review');
   const source = result;
   if (result.resultKind === 'commentary-id' && !result.planId && !output.closest('#saved-review-output')) {
     commentaryView ??= {index:ToolkitPreviewPages.createIndex(source.details.changes ?? []),query:'',sort:'',page:0};
@@ -1349,6 +1353,12 @@ function renderSavedReview() {
   document.querySelector("#back-to-history")?.addEventListener("click", () => navigate("history"));
   const review = state.savedReview;
   if (!review) return;
+  if (focusedReviewKinds.has(review.result.resultKind)) {
+    content.innerHTML = '<div id="saved-review-output"></div>';
+    renderResult(document.querySelector('#saved-review-output'), review.result);
+    document.querySelector('#back-to-history')?.addEventListener('click', () => navigate('history'));
+    return;
+  }
   const filters=review.filters;
   const kind=review.result.resultKind;
   if(!ToolkitPreviewPages.ownsReviewList(kind))review.rowIndex??=ToolkitPreviewPages.createIndex(review.rows);

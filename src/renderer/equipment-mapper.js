@@ -260,7 +260,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
           state.genericPreviews.delete(tool.id);
           if(result.status==='completed')captureToolSettings({persist:true});
         }
-        renderResult(document.getElementById('run-output'),result);document.getElementById('mapper-apply').disabled=mode!=='preview'||!result.details.canApply;if(mode==='preview'&&result.details.conflictReview?.pending)review(result);await refreshHistory().catch(()=>{});
+        renderResult(document.getElementById('run-output'),result);document.getElementById('mapper-apply').disabled=mode!=='preview'||!result.details.canApply;await refreshHistory().catch(()=>{});
       }catch(error){if(currentToolRun(output,save,page,token)){
         if(mapperSaveChanged(error)){await refresh();return;}
         const readable=readableError(error);
@@ -270,13 +270,22 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
         document.getElementById('mapper-apply').disabled=!state.genericPreviews.get(tool.id)?.planId||state.genericPreviews.get(tool.id)?.details?.canApply===false;
       }}finally{busy=false;if(current())document.getElementById('mapper-preview').disabled=noPreview();}
     };
-    const review=preview=>openMapperConflictReview(preview,async decisions=>{
+    const updateReview=async(preview,decisions)=>{
       if(state.page!==tool.id||state.activeSave?.path!==save||state.genericPreviews.get(tool.id)!==preview)throw Error('This preview changed. Close this window and run Preview again.');
       let result;
       try{result=await window.cfbToolkit.runTool({toolId:tool.id,savePath:save,mode:'preview',options:{reviewPlanId:preview.planId,reviewDecisions:decisions}});}
       catch(error){if(current()&&mapperSaveChanged(error))await refresh();throw error;}
       if(state.page!==tool.id||state.activeSave?.path!==save||state.genericPreviews.get(tool.id)!==preview)throw Error('This preview changed. Close this window and run Preview again.');
       state.genericPreviews.set(tool.id,result);renderResult(document.getElementById('run-output'),result);document.getElementById('mapper-apply').disabled=!result.details.canApply;await refreshHistory().catch(()=>{});
+    };
+    const review=preview=>openMapperConflictReview(preview,decisions=>updateReview(preview,decisions));
+    document.getElementById('run-output').addEventListener('focused-mapper-update',async event=>{
+      const output=event.currentTarget,preview=state.genericPreviews.get(tool.id);
+      try{await updateReview(preview,event.detail);}catch(error){
+        if(!current()||!output.isConnected)return;
+        const update=output.querySelector('[data-fr-update-conflicts]');if(update)update.disabled=false;
+        const readable=readableError(error);showError(readable,output);markRunFailure(output,readable,'preview');
+      }
     });
     document.getElementById('run-output').addEventListener('click',event=>{if(!event.target.closest('[data-mapper-review-conflicts]'))return;const preview=state.genericPreviews.get(tool.id);if(preview?.details?.conflictReview)review(preview);});
     document.querySelector('[data-standard-edit-settings]')?.addEventListener('click',check);

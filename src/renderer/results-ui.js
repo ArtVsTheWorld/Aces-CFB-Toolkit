@@ -183,6 +183,10 @@ function markRunFailure(output,error,mode){
   if(status)status.textContent=mode==='apply'?'Apply Did Not Complete':'Preview Did Not Complete';
   if(message)message.textContent='Review the message below before trying again. Your reviewed preview is retained when it is still valid.';
   output.querySelector('.run-overview')?.setAttribute('data-run-tone','error');
+  if(output.querySelector('.focused-review-status')) {
+    output.querySelector('.focused-review-status').hidden=false;
+    if(/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message))addReviewRebuildAction(output);
+  }
   const workspace=output.closest('.ui-results-workspace');if(workspace&&!status)workspace.querySelector('.dedicated-preview-header h2').textContent=mode==='apply'?'Apply Needs Attention':'Preview Needs Attention';
 }
 function invalidateUnavailablePreview(output,result,error){
