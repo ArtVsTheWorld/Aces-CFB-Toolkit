@@ -27,11 +27,18 @@ test("standard mode matches CLI for collisions, original EA protection, promotio
   assert.deepEqual(desktopResult, originalResult); assert.deepEqual(snapshot(right), snapshot(left));
 });
 
-test("no-duplicates mode matches CLI under duplicate, NIL, QB fallback, and specialist pressure", () => {
+test("no-duplicates preserves CLI allocations outside the new weighted specialist policy", () => {
   const fixture = [player("QB", 20, "FallbackQB", { OverallRating: 99 }), player("QB", 7, "QB2", { OverallRating: 90 }), player("WR", 7, "Receiver", { OverallRating: 95 }), player("K", 7, "NilKicker", { IsNIL: true, PLYR_ASSETNAME:'SmithJeremiah_8726' }), ...Array.from({ length: 19 }, (_, index) => player("CB", index + 1, `Block${index}`, { OverallRating: 70 - index }))];
   const left = clone(fixture), right = clone(fixture); const options = { enableTeamRules: false, enableRetiredNumbers: false, enablePromotions: false, random: () => 0.5 };
   const originalResult = originalNoDuplicates(left, "Test Team", options); const desktopResult = desktopNoDuplicates(right, "Test Team", options);
-  assert.deepEqual(snapshot(right), snapshot(left)); assert.deepEqual({ changes: desktopResult.changes.map(change => [change.player.FirstName, change.oldNumber, change.newNumber, change.reason, change.fallback]), analytics: { qbFallbacks: desktopResult.analytics.qbFallbacks, wrFallbacks: desktopResult.analytics.wrFallbacks } }, { changes: originalResult.changes.map(change => [change.player.FirstName, change.oldNumber, change.newNumber, change.reason, change.fallback]), analytics: { qbFallbacks: originalResult.analytics.qbFallbacks, wrFallbacks: originalResult.analytics.wrFallbacks } });
+  const nonSpecialists = roster => roster.filter(player => player.FirstName !== "NilKicker");
+  const changes = result => result.changes.filter(change => change.player.FirstName !== "NilKicker")
+    .map(change => [change.player.FirstName, change.oldNumber, change.newNumber, change.reason, change.fallback]);
+  assert.deepEqual(snapshot(nonSpecialists(right)), snapshot(nonSpecialists(left)));
+  assert.deepEqual(changes(desktopResult), changes(originalResult));
+  assert.equal(desktopResult.analytics.qbFallbacks, originalResult.analytics.qbFallbacks);
+  assert.equal(desktopResult.analytics.wrFallbacks, originalResult.analytics.wrFallbacks);
+  assert.equal(right.find(player => player.FirstName === "NilKicker").JerseyNum, 85);
 });
 
 test("no-duplicates preserves CLI failure when a roster exceeds jersey capacity", () => { const roster = Array.from({ length: 101 }, (_, index) => player("WR", index % 100, `Player${index}`)); assert.throws(() => desktopNoDuplicates(clone(roster), "Crowded", {}), /101 rostered players/); assert.throws(() => originalNoDuplicates(clone(roster), "Crowded", {}), /101 rostered players/); });

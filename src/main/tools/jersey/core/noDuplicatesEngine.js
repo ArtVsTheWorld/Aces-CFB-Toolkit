@@ -2,19 +2,16 @@ import {applyPromotionSettings,promotionChance,promotionAllowed,rollPromotion} f
 import RULES from "./rules.js";
 import { MINIMUM_PROMOTION_DISTANCE } from "./candidateGenerator.js";
 import { effectiveSchoolYear, TEAM_RULES } from "./teamRules.js";
-import { getRetiredNumbers } from "./retiredNumbers.js";
+import { getRetiredNumbers, getBuiltInReservedNumbers, isProtectedBrayAssignment } from "./retiredNumbers.js";
 import { matchesTraditionPersonality } from '../personalities.js';
+import { pickSpecialistNumber } from './specialistNumbers.js';
+import { isExistingPositionException } from './positionExceptions.js';
 
 const OL = new Set(["LT", "LG", "C", "RG", "RT"]);
 const SPECIALISTS = new Set(["K", "P"]);
 const SKILL = new Set(["WR", "CB", "FS", "SS", "TE", "LOLB", "MLB", "ROLB", "HB"]);
 const DL = new Set(["LE", "RE", "EDGE", "DT"]);
 const ALL_NUMBERS = Object.freeze(Array.from({ length: 100 }, (_, number) => number));
-const SPECIALIST_NUMBERS = Object.freeze([
-  ...Array.from({ length: 19 }, (_, index) => index + 1),
-  ...Array.from({ length: 80 }, (_, index) => 99 - index),
-  0
-]);
 
 const number = value => Number(value);
 const normalized = value => String(value ?? "").trim().toLowerCase();
@@ -56,7 +53,7 @@ export function ruleCandidates(player) {
     const rule = RULES[player.Position];
     return { preferred: [...(rule?.preferred ?? []).flat()], fallback: [] };
   }
-  if (SPECIALISTS.has(player.Position)) return { preferred: [...SPECIALIST_NUMBERS], fallback: [] };
+  if (SPECIALISTS.has(player.Position)) return { preferred: [...ALL_NUMBERS], fallback: [] };
   const rule = RULES[player.Position];
   if (!rule) return { preferred: [...ALL_NUMBERS], fallback: [] };
   return {
@@ -156,11 +153,14 @@ export function runNoDuplicatesRoster(roster, teamName, {
   enableRetiredNumbers = true,
   enablePromotions = true,
   customRetired = {}, customTraditions = [], promotionChances = {},
-  random = Math.random
+  random = Math.random, season
 } = {}) {
   if (roster.length > 100) throw new Error(`${teamName} has ${roster.length} rostered players but only 100 jersey numbers exist.`);
   applyPromotionSettings(roster, promotionChances, random);
-  const retired = enableRetiredNumbers ? getRetiredNumbers(teamName, customRetired) : new Set();
+  const retired = enableRetiredNumbers ? getRetiredNumbers(teamName, customRetired, season) : new Set();
+  const reserved = enableTeamRules || enableRetiredNumbers ? getBuiltInReservedNumbers(teamName) : new Set();
+  const blocked = new Set([...retired, ...reserved]);
+  const locked = player => player.userNumberLocked || isProtectedBrayAssignment(teamName, player);
   const ordered = sortNoDuplicateRoster(roster);
   const claimed = new Set();
   const claimedBy = new Map();
@@ -168,9 +168,9 @@ export function runNoDuplicatesRoster(roster, teamName, {
   const changes = [];
   // Absolute-uniqueness mode can only award one copy of a tradition number,
   // even when standard mode permits LSU #7 on both sides of the ball.
-  const teamRuleRecipients = enableTeamRules ? chooseTeamRuleRecipients(roster.filter(player => !player.userNumberLocked), teamName, random, customTraditions) : new Map();
+  const teamRuleRecipients = enableTeamRules ? chooseTeamRuleRecipients(roster.filter(player => !locked(player)), teamName, random, customTraditions) : new Map();
 
-  for (const player of roster.filter(player => player.userNumberLocked)) { const jersey = number(player.JerseyNum); if (claimed.has(jersey)) throw new Error(`${teamName}: locked jersey conflict at #${jersey}.`); claimed.add(jersey); claimedBy.set(jersey, player); lockedPlayers.add(player); }
+  for (const player of roster.filter(locked)) { const jersey = number(player.JerseyNum); if (claimed.has(jersey)) throw new Error(`${teamName}: locked jersey conflict at #${jersey}.`); claimed.add(jersey); claimedBy.set(jersey, player); lockedPlayers.add(player); }
   for (const [jersey, { player, label }] of teamRuleRecipients) {
     if (claimed.has(jersey)) throw new Error(`${teamName}: tradition #${jersey} conflicts with a player lock.`);
     const oldNumber = number(player.JerseyNum);
@@ -185,17 +185,18 @@ export function runNoDuplicatesRoster(roster, teamName, {
     if (lockedPlayers.has(player)) continue;
     const current = number(player.JerseyNum);
     const { preferred, fallback } = ruleCandidates(player);
-    const legal = preferred.includes(current) || fallback.includes(current);
+    const keepsTradition = reserved.has(current);
+    const legal = keepsTradition || isExistingPositionException(player) || preferred.includes(current) || fallback.includes(current);
     const currentAvailable = Number.isInteger(current) && current >= 0 && current <= 99 &&
       !claimed.has(current) && !retired.has(current) && legal;
     // A unique fallback QB used to be left untouched because it did not need
     // duplicate repair. Give every QB a deterministic free attempt at a
     // preferred number before accepting that existing fallback.
-    const qbFallbackUpgrade = currentAvailable && promotionAllowed(player) && player.Position === "QB" && fallback.includes(current)
-      ? preferred.find(candidate => !claimed.has(candidate) && !retired.has(candidate)) ?? null
+    const qbFallbackUpgrade = currentAvailable && !keepsTradition && promotionAllowed(player) && player.Position === "QB" && fallback.includes(current)
+      ? preferred.find(candidate => !claimed.has(candidate) && !blocked.has(candidate)) ?? null
       : null;
-    const promoted = enablePromotions && currentAvailable
-      ? promotionTarget(player, claimed, retired, random)
+    const promoted = enablePromotions && currentAvailable && !keepsTradition
+      ? promotionTarget(player, claimed, blocked, random)
       : null;
 
     if (currentAvailable && promoted === null && qbFallbackUpgrade === null) {
@@ -204,8 +205,9 @@ export function runNoDuplicatesRoster(roster, teamName, {
       continue;
     }
 
-    const candidates = availableCandidates(player, claimed, retired);
-    const replacement = qbFallbackUpgrade ?? promoted ?? candidates[0];
+    const candidates = availableCandidates(player, claimed, blocked);
+    const replacement = qbFallbackUpgrade ?? promoted ?? (SPECIALISTS.has(player.Position)
+      ? pickSpecialistNumber(player.Position, candidates, random) : candidates[0]);
     if (replacement === undefined) {
       throw new Error(`${teamName} has no unused, non-retired jersey number available for ${playerName(player)}.`);
     }
@@ -234,7 +236,9 @@ export function runNoDuplicatesRoster(roster, teamName, {
   if (duplicates.length) throw new Error(`${teamName} still has ${duplicates.length} duplicate jersey group(s) after allocation.`);
   const fallbackPlayers = roster.filter(player => {
     const { preferred, fallback } = ruleCandidates(player);
-    return fallback.includes(number(player.JerseyNum)) || (!preferred.includes(number(player.JerseyNum)) && !fallback.includes(number(player.JerseyNum)));
+    const current = number(player.JerseyNum);
+    if (reserved.has(current) || isExistingPositionException(player) || isProtectedBrayAssignment(teamName, player)) return false;
+    return fallback.includes(current) || !preferred.includes(current);
   });
   return {
     changes,

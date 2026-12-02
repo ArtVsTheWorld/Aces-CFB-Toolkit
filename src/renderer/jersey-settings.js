@@ -51,7 +51,9 @@ function openJerseyCustomization(prepared, input) {
   const retired = team => draft.customRetired[team] ?? defaults(team);
   const renderRetired = () => {
     const team = teamSelect.value, selected = new Set(retired(team)), custom = Object.hasOwn(draft.customRetired, team);
-    dialog.querySelector('[data-retired-status]').textContent = `${custom ? 'Custom List' : 'Toolkit Defaults'} · ${selected.size} retired`;
+    const traditions = (prepared.reservedTraditions?.[team] ?? []).map(number => '#' + number);
+    dialog.querySelector('[data-retired-status]').textContent = `${custom ? 'Custom List' : 'Toolkit Defaults'} · ${selected.size} retired` +
+      (traditions.length ? ` · ${traditions.join(', ')} reserved for team tradition` : '');
     dialog.querySelector('[data-retired-default]').disabled = !custom;
     for (const control of dialog.querySelectorAll('[data-retired-number]')) {
       control.checked = selected.has(Number(control.value));

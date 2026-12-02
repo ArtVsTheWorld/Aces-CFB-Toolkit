@@ -42,7 +42,7 @@ for(const mode of ['standard','no-duplicates']) test(`${mode}: custom tradition 
 });
 test('retired-number configuration uses the same defaults and aliases as allocation',()=>{
   const catalog=jerseyConfigurationCatalog([{isEmpty:false,TeamIndex:1,DisplayName:'LSU'},{isEmpty:false,TeamIndex:2,DisplayName:'Louisiana State'},{isEmpty:false,TeamIndex:3,DisplayName:'Custom Team'}]);
-  assert.deepEqual(catalog.retiredNumbers.LSU,[20,21,37]);assert.deepEqual(catalog.retiredNumbers['Louisiana State'],catalog.retiredNumbers.LSU);assert.deepEqual(catalog.retiredNumbers['Custom Team'],[]);
+  assert.deepEqual(catalog.retiredNumbers.LSU,[20]);assert.deepEqual(catalog.retiredNumbers['Louisiana State'],catalog.retiredNumbers.LSU);assert.deepEqual(catalog.retiredNumbers['Custom Team'],[]);
   assert.deepEqual([...getRetiredNumbers('LSU',{LSU:[]})],[]);
   assert.deepEqual([...getRetiredNumbers('LSU',{LSU:[9]})],[9]);
 });

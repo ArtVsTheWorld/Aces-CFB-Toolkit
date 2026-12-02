@@ -5,9 +5,11 @@ import { getQuarterbackRank, isNumberAvailable, resolveDuplicates } from "./dupl
 import { isFallbackNumber, isLegalNumber, isPreferredNumber, isPromotionEligible } from "./numberRules.js";
 import { sortRoster } from "./playerSorter.js";
 import { applyTeamSpecificRules } from "./teamRules.js";
-import { applyRetiredNumberRules } from "./retiredNumbers.js";
+import { applyRetiredNumberRules, getBuiltInReservedNumbers, isProtectedBrayAssignment } from "./retiredNumbers.js";
 import { logChange, logDisplacement, logDuplicate, logFallbackChange, logRetiredChange, logWarning } from "./logger.js";
 import { isProtectedPlayer } from "./playerProtection.js";
+import { pickSpecialistNumber } from "./specialistNumbers.js";
+import { isExistingPositionException } from "./positionExceptions.js";
 
 const createStats = () => ({
   playersEvaluated: 0,
@@ -70,11 +72,21 @@ function assignNumber(player, roster, candidates, {
   preferredOnly = false,
   allowQbPreferredRescue = false,
   allowMandatoryDisplacement = false,
-  respectCandidateOrder = false
+  respectCandidateOrder = false,
+  random = Math.random
 } = {}) {
   const oldNumber = player.JerseyNum;
   const preferred = preferredSet(player);
   const fallback = fallbackSet(player);
+  if (player.Position === "K" || player.Position === "P") {
+    const available = candidates.filter(number => number !== oldNumber && isNumberAvailable(player, number, roster));
+    const replacement = pickSpecialistNumber(player.Position, available, random);
+    if (replacement === undefined) return { changed: false, oldNumber, fallback: false, displacement: null };
+    player.JerseyNum = replacement;
+    player.wasRenumberedThisRun = true;
+    resolveDuplicates(roster);
+    return { changed: true, oldNumber, fallback: false, displacement: null };
+  }
   const preferredCandidates = candidates.filter(number => preferred.has(number) && number !== oldNumber);
   const fallbackCandidates = candidates.filter(number => fallback.has(number) && number !== oldNumber);
 
@@ -242,7 +254,9 @@ function releaseTrueFreshmanClaims(teamGroups) {
   for (const team of teamGroups.values()) {
     for (const roster of [team.offense, team.defense, team.specialists ?? []]) {
       for (const player of roster) {
-        if (!movable(player) || !isTrueFreshman(player) || !RULES[player.Position]) continue;
+        if (!movable(player) || !isTrueFreshman(player) || !RULES[player.Position] ||
+            player.JerseyNum === player.existingReservedNumber || isExistingPositionException(player) ||
+            (["K", "P"].includes(player.Position) && isLegalNumber(player))) continue;
         const originalNumber = player.JerseyNum;
         const existingRelocation = player.mandatoryJerseyRelocation;
         const retired = player.retiredNumbers?.has(originalNumber) === true;
@@ -323,7 +337,8 @@ function processRoster(roster, teamName, stats, random, enablePromotions) {
       const result = assignNumber(player, roster, mandatoryRelocationCandidates(player, action.relocation), {
         allowQbPreferredRescue: true,
         allowMandatoryDisplacement: true,
-        respectCandidateOrder: true
+        respectCandidateOrder: true,
+        random
       });
       if (!result.changed) break;
       if (action.relocation.originalNumber !== undefined) result.oldNumber = action.relocation.originalNumber;
@@ -374,7 +389,7 @@ function processRoster(roster, teamName, stats, random, enablePromotions) {
         if (hasFreeUpgrade) {
           stats.duplicatesFound++;
           if (partner) logDuplicate(teamName, leader, partner);
-          const result = assignNumber(leader, roster, upgradeCandidates, { preferredOnly: true });
+          const result = assignNumber(leader, roster, upgradeCandidates, { preferredOnly: true, random });
           recordChange(teamName, leader, result, stats, "duplicate resolved - priority player upgraded", { duplicate: true });
           continue;
         }
@@ -390,7 +405,8 @@ function processRoster(roster, teamName, stats, random, enablePromotions) {
       mover.isPromotionAttempt = false;
       const result = assignNumber(mover, roster, generateCandidates(mover).candidates, {
         allowQbPreferredRescue: true,
-        allowMandatoryDisplacement: true
+        allowMandatoryDisplacement: true,
+        random
       });
       if (!result.changed) break;
       recordChange(teamName, mover, result, stats, "duplicate resolved", { duplicate: true });
@@ -401,7 +417,8 @@ function processRoster(roster, teamName, stats, random, enablePromotions) {
       player.isPromotionAttempt = false;
       const result = assignNumber(player, roster, generateCandidates(player).candidates, {
         allowQbPreferredRescue: true,
-        allowMandatoryDisplacement: true
+        allowMandatoryDisplacement: true,
+        random
       });
       if (!result.changed) break;
       if (isLegalNumber(player)) stats.suboptimalCorrections++;
@@ -467,6 +484,8 @@ function fillPrestigeNumbers(team, teamName, stats) {
     movable(player) &&
     promotionAllowed(player) &&
     !player.wasRenumberedThisRun &&
+    player.JerseyNum !== player.existingReservedNumber &&
+    !isExistingPositionException(player) &&
     !PRESTIGE_NUMBERS.includes(player.JerseyNum)
   ).sort(compareFillCandidates);
 
@@ -509,10 +528,20 @@ export function runRenumberEngine(teamGroups, teamNames, {
   enableRetiredNumbers = false,
   enablePromotions = true,
   customRetired = {}, customTraditions = [], promotionChances = {},
-  random = Math.random
+  random = Math.random, season
 } = {}) {
   const stats = createStats();
-  if (enableRetiredNumbers) applyRetiredNumberRules(teamGroups, teamNames, customRetired);
+  if (enableRetiredNumbers) applyRetiredNumberRules(teamGroups, teamNames, customRetired, season);
+  for (const [teamIndex, team] of teamGroups) {
+    const teamName = teamNames.get(teamIndex);
+    const reserved = enableTeamRules || enableRetiredNumbers ? getBuiltInReservedNumbers(teamName) : new Set();
+    for (const player of [...team.offense, ...team.defense, ...(team.specialists ?? [])]) {
+      player.teamReservedNumbers = new Set([...(player.teamReservedNumbers ?? []), ...reserved]);
+      player.historicalJerseyLocked = isProtectedBrayAssignment(teamName, player);
+      player.existingReservedNumber = reserved.has(player.JerseyNum) && !player.retiredNumbers?.has(player.JerseyNum)
+        ? player.JerseyNum : undefined;
+    }
+  }
 
   const allPlayers = [...teamGroups.values()].flatMap(team => [...team.offense, ...team.defense, ...(team.specialists ?? [])]);
   applyPromotionSettings(allPlayers, promotionChances, random);
