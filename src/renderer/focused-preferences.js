@@ -145,6 +145,7 @@ function syncInstalledSourceControls(toolId) {
     return;
   }
   const form = ToolkitInstalledEquipmentSources.formControls[toolId];
+  if (!form) return;
   const remembered = state.toolSettings.get(toolId) ?? {};
   for (const [key, id] of Object.entries(form)) {
     const control = document.getElementById(id);

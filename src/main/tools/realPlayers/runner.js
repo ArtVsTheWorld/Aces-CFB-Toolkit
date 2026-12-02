@@ -1,0 +1,360 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { createBackup, validateSavePath } from '../../services/files.js';
+import { officialEaRosterEntry, originalEaIdentity, isVerifiedEaFiller } from '../../services/originalEaPlayers.js';
+import { readTables, PLAYER_TABLE_UID } from '../../services/save.js';
+import { validatePickedSaveName } from '../../services/savePicker.js';
+import { toolProgress } from '../../services/toolProgress.js';
+import { displayPosition } from '../../../shared/localization.js';
+import { loadEquipmentTables, snapshotVisualRawData } from '../equipment/shared.js';
+import { parseRef, sf } from '../equipment/openSave.js';
+import { readVisualStorage } from '../equipment/visualStorage.js';
+import { saveEquipmentCandidate, snapshotVisualsForVerification } from '../equipment/visualsSafety.js';
+import { completePlan, saveFingerprint, storePlan, takePlan } from '../jersey/planStore.js';
+import { playerSkinToneReader } from '../playerSkinTone.js';
+import { APPEARANCE_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS, STYLE_FIELDS } from '../rosterGenerator/contract.js';
+import { STOCK_GENERIC_HEADS, stockGenericPortraitId } from '../rosterGenerator/appearanceHeads.js';
+import { builtInPortraitFields, loadUniquePortraits } from '../rosterGenerator/appearancePortraits.js';
+import { presentationAssetName, rosterPresentations } from '../rosterGenerator/presentation.js';
+import { snapshotProtectedPlayers, verifyProtectedPlayers } from '../rosterGenerator/safety.js';
+import { readGenerationPlayerStrings, releaseGenerationSource } from '../rosterGenerator/sourceFields.js';
+import { planRosterStatisticsReset } from '../rosterGenerator/statistics.js';
+
+const toolId = 'real-players', toolName = 'Real Players';
+const stockHeads = new Set(Object.values(STOCK_GENERIC_HEADS).flat());
+const read = (record, fields) => Object.fromEntries(fields.map(field => [field, sf(record, field)]));
+const normalized = text => String(text ?? '').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+const playerName = player => [sf(player, 'FirstName'), sf(player, 'LastName')].map(value => String(value ?? '').trim()).join(' ');
+const nameKey = player => [sf(player, 'FirstName'), sf(player, 'LastName')].map(normalized).join(':');
+const nameFromAsset = asset => normalized(String(asset ?? '').replace(/^Unique_/i, '').replace(/_\d+$/, ''));
+const nameInAssetOrder = player => normalized(sf(player, 'LastName')) + normalized(sf(player, 'FirstName'));
+const nameMatchesAsset = (player, asset) => {
+  const last = normalized(String(sf(player, 'LastName')).replace(/\s+(?:jr\.?|sr\.?|ii|iii|iv)$/i, ''));
+  return [nameInAssetOrder(player), last + normalized(sf(player, 'FirstName'))].includes(nameFromAsset(asset));
+};
+const sourceFields = ['FirstName', 'LastName', 'SchoolYear', 'RedshirtStatus', 'PlayerType',
+  'OverallRating', 'TraitDevelopment', 'PLYR_HANDEDNESS',
+  'PLYR_CONSECYEARSWITHTEAM', ...RATING_FIELDS, ...CAP_FIELDS, ...PHYSICAL_FIELDS, ...MENTAL_FIELDS,
+  ...MENTAL_RANK_FIELDS, ...STYLE_FIELDS, ...APPEARANCE_FIELDS.filter(field => ['Height','Weight','CharacterBodyType'].includes(field))];
+const uniquePortraits = loadUniquePortraits();
+
+function checkedDynastyPath(file) {
+  return validateSavePath(validatePickedSaveName(file, toolId));
+}
+
+function uniqueMap(items, keyOf) {
+  const index = new Map();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (key != null && key !== '') index.set(key, index.has(key) ? null : item);
+  }
+  return index;
+}
+
+function rosterIndex(loaded) {
+  const memberships = new Map(), teams = [];
+  for (const team of loaded.teams.records) {
+    if (!team || team.isEmpty) continue;
+    const ref = parseRef(sf(team, 'Roster'));
+    if (ref?.tableId !== loaded.rosters.header.tableId) continue;
+    const roster = loaded.rosters.records[ref.row], capacity = Number(roster?.arraySize);
+    if (!roster || roster.isEmpty || !Number.isInteger(capacity) || capacity < 1 || capacity > 100) continue;
+    const originalId = sf(team, 'TEAM_ORIGID'), asset = sf(team, 'AssetName'), teamIndex = sf(team, 'TeamIndex');
+    const stock = sf(team, 'IsTeamBuilder') === false && Number.isInteger(originalId) && originalId > 0 &&
+      Number.isInteger(teamIndex) && teamIndex < 255 && typeof asset === 'string' && asset.length > 0;
+    const entry = { key: stock ? originalId + '|' + asset : null, teamIndex, name: sf(team, 'DisplayName'), players: [], capacity };
+    for (let slot = 0; slot < capacity; slot++) {
+      const playerRef = parseRef(sf(roster, 'Player' + slot));
+      const player = playerRef?.tableId === loaded.players.header.tableId && loaded.players.records[playerRef.row];
+      if (!player || player.isEmpty) continue;
+      const row = playerRef.row;
+      entry.players.push({ row, player });
+      memberships.set(row, (memberships.get(row) ?? 0) + 1);
+    }
+    teams.push(entry);
+  }
+  return { teams, memberships, byKey: uniqueMap(teams, team => team.key) };
+}
+
+function assertYearZero(loaded) {
+  const season = loaded.seasonInfo.records.find(record => record && !record.isEmpty);
+  if (loaded.userProtection.playerRows.size || sf(season, 'CurrentYear') !== 0 ||
+      sf(season, 'CurrentSeasonYear') !== sf(season, 'BaseCalendarYear') ||
+      !Number.isInteger(sf(season, 'BaseCalendarYear'))) {
+    throw Error('Real Players requires a verified Year 0 Dynasty as the Active Save.');
+  }
+  return sf(season, 'CurrentStage') === 'PreSeason' && sf(season, 'CurrentWeekType') === 'PreSeason' &&
+    sf(season, 'CurrentWeek') === 0;
+}
+
+function donorIdentity(player) {
+  const official = officialEaRosterEntry(player), status = originalEaIdentity(player).status;
+  if (status === 'original') return { verified: true, evidence: 'Full name and asset match the official EA roster.' };
+  if (isVerifiedEaFiller(player)) return null;
+  const head = sf(player, 'GenericHeadAssetName'), asset = sf(player, 'PLYR_ASSETNAME');
+  const presentationId = sf(player, 'PresentationId');
+  const assetId = Number(/_(\d+)$/.exec(String(asset ?? ''))?.[1]);
+  const exactName = nameMatchesAsset(player, asset);
+  const exactHead = nameMatchesAsset(player, head);
+  const uniqueHead = /^Unique_/i.test(head) && Number(sf(player, 'PLYR_PORTRAIT')) > 0;
+  const nilValue = sf(player, 'BaseNILValue'), compensation = sf(player, 'CurrentNILCompensation');
+  const shortAlias = official && (normalized(official.last) === normalized(sf(player, 'LastName')) ||
+    normalized(official.first) === normalized(sf(player, 'FirstName')));
+  if (shortAlias || (uniqueHead && official && assetId === presentationId && !exactName)) {
+    return { blocked: true, evidence: 'This name may be an alias or edit of an existing EA player.' };
+  }
+  if (!official && uniqueHead && exactName && exactHead && assetId === presentationId && presentationId > 0) {
+    return { verified: false, evidence: 'Name, donor asset, head and presentation ID agree. Confirm the player’s identity.' };
+  }
+  if (uniqueHead && assetId > 0 && presentationId > 0 && assetId !== presentationId) {
+    return { verified: false, reusedHead: true, evidence: 'The donor reused a different player’s head. Confirm the name and school.' };
+  }
+  if (uniqueHead || compensation > 0 || nilValue > 0) {
+    return { blocked: true, evidence: 'The available donor fields do not reliably distinguish this player from an alias or edited record.' };
+  }
+  return null;
+}
+
+function chooseAppearance(player, identity, tone, row) {
+  if (!STOCK_GENERIC_HEADS[tone]?.length) return null;
+  const head = sf(player, 'GenericHeadAssetName');
+  if (!identity.reusedHead && stockHeads.has(head) && STOCK_GENERIC_HEADS[tone].includes(head)) {
+    return { head, portrait: stockGenericPortraitId(head), description: 'Verified base-game head' };
+  }
+  const portrait = uniquePortraits[head];
+  if (!identity.reusedHead && portrait && (identity.verified || nameMatchesAsset(player, head))) {
+    return { head, portrait, description: 'Verified base-game face and portrait' };
+  }
+  const pool = STOCK_GENERIC_HEADS[tone], replacement = pool[row % pool.length];
+  return { head: replacement, portrait: stockGenericPortraitId(replacement), description: 'Base-game head matching the donor’s skin tone' };
+}
+
+function destinationSlots(loaded, index) {
+  const owners = new Map();
+  for (const player of loaded.players.records) {
+    if (!player || player.isEmpty) continue;
+    const ref = parseRef(sf(player, 'CharacterVisuals'));
+    if (ref?.tableId === loaded.visuals.header.tableId) owners.set(ref.row, (owners.get(ref.row) ?? 0) + 1);
+  }
+  for (const team of index.teams) {
+    team.slots = team.players.flatMap(entry => {
+      const { row, player } = entry;
+      if (index.memberships.get(row) !== 1 || sf(player, 'TeamIndex') !== team.teamIndex ||
+          !isVerifiedEaFiller(player) || sf(player, 'IsNIL') !== false || sf(player, 'PLYR_ISCAPTAIN') !== false ||
+          sf(player, 'InjuryStatus') !== 'Uninjured') return [];
+      const appearance = parseRef(sf(player, 'CharacterVisuals'));
+      if (appearance?.tableId !== loaded.visuals.header.tableId || owners.get(appearance.row) !== 1) return [];
+      const raw = readVisualStorage(loaded.visuals.records[appearance.row]);
+      if (typeof raw !== 'string') return [];
+      let looks;
+      try { looks = JSON.parse(raw); } catch { return []; }
+      if (!looks?.loadouts?.some(loadout => loadout?.loadoutType === 'PlayerOnField')) return [];
+      return [{ ...entry, visualRow: appearance.row, raw, looks }];
+    }).sort((a, b) => Number(sf(a.player, 'OverallRating')) - Number(sf(b.player, 'OverallRating')) || a.row - b.row);
+  }
+}
+
+function buildCandidates(loaded, donor, preseason) {
+  const target = rosterIndex(loaded), source = rosterIndex(donor);
+  const targets = target.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
+  const sources = source.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
+  const targetNames = uniqueMap(targets, entry => nameKey(entry.player));
+  const targetAssets = uniqueMap(targets, entry => sf(entry.player, 'PLYR_ASSETNAME'));
+  const targetPresentations = uniqueMap(targets, entry => sf(entry.player, 'PresentationId') || null);
+  const donorNames = uniqueMap(sources, entry => nameKey(entry.player));
+  const skinTone = playerSkinToneReader(donor.visuals);
+  const presentationValues = new Set(loaded.players.records.filter(record => record && !record.isEmpty).map(record => sf(record, 'PresentationId')));
+  destinationSlots(loaded, target);
+  const proposals = [], rows = [];
+  const usedAtPosition = new Map();
+  let alreadyPresent = 0;
+  for (const entry of sources) {
+    const { row, player, team } = entry;
+    const name = nameKey(player), identity = donorIdentity(player);
+    if (!identity) continue;
+    const asset = sf(player, 'PLYR_ASSETNAME'), presentation = sf(player, 'PresentationId');
+    if (identity.verified && targetAssets.has(asset)) {
+      alreadyPresent++;
+      continue;
+    }
+    if (targetNames.has(name)) {
+      if (targetNames.get(name)) alreadyPresent++;
+      else rows.push({ id: String(row), player: playerName(player), team: team.name, position: displayPosition(sf(player, 'Position')), status: 'Ambiguous active roster', reason: 'More than one active player has this name.' });
+      continue;
+    }
+    const pos = sf(player, 'Position');
+    const item = { id: String(row), player: playerName(player), team: String(team.name), position: displayPosition(pos), status: 'Review identity', reason: identity.evidence };
+    rows.push(item);
+    const teamTarget = target.byKey.get(team.key);
+    if (identity.blocked || !name.split(':').every(Boolean) || source.memberships.get(row) !== 1 || !donorNames.get(name)) {
+      item.status = 'Identity unresolved';
+      continue;
+    }
+    const presentationOwner = targetPresentations.get(presentation);
+    const aliasInActive = presentationOwner && normalized(sf(presentationOwner.player, 'LastName')) === normalized(sf(player, 'LastName'));
+    if (aliasInActive || (!identity.reusedHead && targetAssets.has(asset))) {
+      item.status = 'Identity conflict';
+      item.reason = 'The asset or a player with the same surname and presentation ID already exists on the active roster.';
+      continue;
+    }
+    if (identity.reusedHead && targetPresentations.has(presentation)) item.reason += ' The import uses a fresh destination ID.';
+    if (!teamTarget || source.byKey.get(team.key) !== team || sf(player, 'TeamIndex') !== team.teamIndex ||
+        teamTarget.players.length !== teamTarget.capacity) {
+      item.status = 'Team unavailable';
+      item.reason = 'The team does not have a uniquely matched stock roster with valid player links.';
+      continue;
+    }
+    if (!preseason) {
+      item.status = 'Replacement unavailable';
+      item.reason = 'The active season has started. Replacing a player slot could carry over played statistics.';
+      continue;
+    }
+    const roomKey = teamTarget.key + '|' + pos;
+    const slots = teamTarget.slots.filter(choice => sf(choice.player, 'Position') === pos);
+    const useCount = usedAtPosition.get(roomKey) ?? 0;
+    const slot = slots[useCount % slots.length];
+    if (!slot) {
+      item.status = 'No safe roster slot';
+      item.reason = teamTarget.capacity >= 85 ? 'The roster is full and has no available, verified EA fictional filler at this position.'
+        : 'No initialized vacant player record or verified EA fictional filler at this position is available.';
+      continue;
+    }
+    const tone = skinTone(player), appearance = chooseAppearance(player, identity, tone, row);
+    const fields = read(player, sourceFields);
+    fields.FirstName = fields.FirstName.trim();
+    fields.LastName = fields.LastName.trim();
+    if (!appearance || !Number.isInteger(fields.OverallRating) || fields.OverallRating < 0 || fields.OverallRating > 99 ||
+        Object.values(fields).some(value => value === undefined) ||
+        RATING_FIELDS.some(field => !Number.isInteger(fields[field]) || fields[field] < 0 || fields[field] > 99)) {
+      item.status = 'Attributes unavailable';
+      item.reason = 'One or more ratings or the donor’s appearance could not be read safely.';
+      continue;
+    }
+    usedAtPosition.set(roomKey, useCount + 1);
+    const originalPresentation = sf(slot.player, 'PresentationId');
+    const permanent = rosterPresentations([{ row: slot.row, original: { PresentationId: originalPresentation } }], row, presentationValues).get(slot.row);
+    presentationValues.add(permanent);
+    Object.assign(fields, {
+      IsNIL: true, Position: pos, GenericHeadAssetName: appearance.head,
+      ...builtInPortraitFields(appearance.portrait), PresentationId: permanent,
+      PLYR_ASSETNAME: presentationAssetName(fields.FirstName, fields.LastName, permanent),
+      PLYR_COMMENT: identity.verified && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
+    });
+    const updatedLook = { ...slot.looks, skinTone: tone, loadouts: slot.looks.loadouts.filter(loadout => loadout?.loadoutType !== 'Head') };
+    delete updatedLook.bodyType;
+    delete updatedLook.jerseyName;
+    item.status = identity.verified ? 'Official identity' : 'Confirm identity';
+    item.appearance = appearance.description;
+    item.replaces = playerName(slot.player);
+    item.slot = String(slot.row);
+    item.available = true;
+    const original = read(slot.player, Object.keys(fields));
+    proposals.push({ item, fields, original, row: slot.row, visualRow: slot.visualRow,
+      beforeRaw: slot.raw, raw: JSON.stringify(updatedLook) });
+  }
+  rows.sort((a, b) => Number(Boolean(b.available)) - Number(Boolean(a.available)) ||
+    a.team.localeCompare(b.team) || a.player.localeCompare(b.player));
+  return { rows, proposals, alreadyPresent };
+}
+
+function reportFor(rows) {
+  return { prefix: 'real-players-report', toolId, toolName,
+    headings: ['Player', 'Team', 'Position', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance'],
+    rows: rows.map(row => [row.player, row.team, row.position, row.status, row.reason, row.replaces ?? '', row.appearance ?? '']) };
+}
+
+async function preview(context) {
+  const activePath = checkedDynastyPath(context.savePath), donorPath = checkedDynastyPath(context.options?.donorSave);
+  if (fs.realpathSync.native(activePath).toLowerCase() === fs.realpathSync.native(donorPath).toLowerCase()) {
+    throw Error('Choose a separate Crew donor dynasty. The Active Save is the import destination.');
+  }
+  const activeFingerprint = saveFingerprint(activePath), donorFingerprint = saveFingerprint(donorPath);
+  const loaded = await loadEquipmentTables(activePath, context.schemaPath);
+  const preseason = assertYearZero(loaded);
+  const donor = await loadEquipmentTables(donorPath, context.schemaPath, true, false);
+  if (donor.userProtection.playerRows.size) throw Error('Select the Crew DYNASTY- save file, not a Road to Glory save.');
+  toolProgress(47, 'Comparing player identities and finding safe roster slots…');
+  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, donor, preseason);
+  if (saveFingerprint(activePath) !== activeFingerprint || saveFingerprint(donorPath) !== donorFingerprint) {
+    throw Error('The Active Save or donor file changed during Preview. Run Preview again.');
+  }
+  const report = reportFor(rows);
+  const result = { status: 'preview', mode: 'preview', resultKind: toolId, savePath: activePath, backupPath: null,
+    reportPath: context.reports.create(report),
+    summary: [{ label: 'Ready for review', value: proposals.length }, { label: 'Already on active rosters', value: alreadyPresent },
+      { label: 'Unavailable or ambiguous', value: rows.length - proposals.length }],
+    details: { canApply: Boolean(proposals.length), donorName: path.basename(donorPath), totalPreviewRows: rows.length, changes: rows } };
+  return { ...result, planId: storePlan({ toolId, savePath: activePath, saveFingerprint: activeFingerprint, donorPath, donorFingerprint, result, proposals }) };
+}
+
+async function apply(context) {
+  const { planId, selectedIds, confirmedReplacementIds } = context.options ?? {};
+  const plan = takePlan(planId), activePath = checkedDynastyPath(context.savePath);
+  if (plan.toolId !== toolId || path.resolve(plan.savePath) !== activePath) throw Error('This Preview does not belong to Real Players and the Active Save.');
+  if (!Array.isArray(selectedIds) || !selectedIds.length || new Set(selectedIds).size !== selectedIds.length ||
+      !Array.isArray(confirmedReplacementIds) || confirmedReplacementIds.length !== selectedIds.length ||
+      new Set(confirmedReplacementIds).size !== selectedIds.length || selectedIds.some(id => !confirmedReplacementIds.includes(id))) {
+    throw Error('Select at least one player and confirm every reviewed roster replacement.');
+  }
+  const selected = selectedIds.map(id => plan.proposals.find(proposal => proposal.item.id === id));
+  if (selected.some(proposal => !proposal)) throw Error('The selected players are unavailable in the reviewed Preview.');
+  const selectedRows = new Set(selected.map(proposal => proposal.row));
+  if (selectedRows.size !== selected.length) throw Error('Choose only one player for each reviewed roster slot.');
+  const checkDonor = () => {
+    let fingerprint;
+    try { fingerprint = saveFingerprint(plan.donorPath); } catch { /* A missing donor also invalidates the preview. */ }
+    if (fingerprint !== plan.donorFingerprint) throw Error('The donor file changed after Preview. Run Preview again.');
+  };
+  if (saveFingerprint(activePath) !== plan.saveFingerprint) throw Error('The Active Save changed after Preview. Run Preview again.');
+  checkDonor();
+  const loaded = await loadEquipmentTables(activePath, context.schemaPath);
+  if (!assertYearZero(loaded)) throw Error('Review replacements on a Year 0 preseason save before any games are played.');
+  await readGenerationPlayerStrings(loaded.players);
+  const statistics = await planRosterStatisticsReset(loaded, [...selectedRows]);
+  if (statistics.changes.length) throw Error('A reviewed roster slot already has player statistics. No players were replaced.');
+  const protectedPlayers = snapshotProtectedPlayers(loaded.players, selectedRows, Object.keys(selected[0].fields));
+  const before = snapshotVisualsForVerification(loaded.visuals, snapshotVisualRawData(loaded.visuals.records));
+  const assignments = selected.map(proposal => ({ table: 'visuals', row: proposal.visualRow, field: 'RawData',
+    oldValue: proposal.beforeRaw, newValue: proposal.raw }));
+  for (const proposal of selected) {
+    const player = loaded.players.records[proposal.row];
+    if (!isVerifiedEaFiller(player) || !isDeepStrictEqual(read(player, Object.keys(proposal.original)), proposal.original) ||
+        before.get(proposal.visualRow) !== proposal.beforeRaw) throw Error('A reviewed roster slot changed after Preview. Run Preview again.');
+  }
+  const rows = selected.map(proposal => ({ ...proposal.item, status: 'Imported', available: false }));
+  const reportPath = context.reports.create(reportFor(rows));
+  const backupPath = createBackup(activePath);
+  for (const proposal of selected) {
+    const player = loaded.players.records[proposal.row];
+    for (const [field, value] of Object.entries(proposal.fields)) {
+      if (!isDeepStrictEqual(player[field], value)) player[field] = value;
+    }
+    loaded.visuals.records[proposal.visualRow].RawData = proposal.raw;
+  }
+  verifyProtectedPlayers(protectedPlayers, loaded.players);
+  loaded.players.updateBuffer?.();
+  await saveEquipmentCandidate(loaded, context.schemaPath, before, assignments, plan.saveFingerprint, async opened => {
+    const { players } = await readTables(opened.franchise, { players: PLAYER_TABLE_UID });
+    await readGenerationPlayerStrings(players);
+    verifyProtectedPlayers(protectedPlayers, players);
+    for (const proposal of selected) {
+      for (const [field, value] of Object.entries(proposal.fields)) {
+        if (!isDeepStrictEqual(sf(players.records[proposal.row], field), value)) {
+          throw Error(`The reopened save did not retain ${field} for ${proposal.item.player}. The Active Save was kept unchanged.`);
+        }
+      }
+    }
+    checkDonor();
+  }, { releaseSource: () => releaseGenerationSource(loaded) });
+  completePlan(planId);
+  return { ...plan.result, mode: 'apply', status: 'completed', planId: null, backupPath, reportPath,
+    summary: [{ label: 'Players imported', value: rows.length }], historySummary: [{ label: 'Players imported', value: rows.length }],
+    details: { ...plan.result.details, canApply: false, changes: rows, totalPreviewRows: rows.length } };
+}
+
+export async function runRealPlayers(context) {
+  if (context.mode === 'preview') return preview(context);
+  if (context.mode === 'apply') return apply(context);
+  throw Error('Run mode must be Preview or Apply.');
+}

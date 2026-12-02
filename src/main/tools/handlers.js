@@ -12,6 +12,7 @@ import { prepareForceWin, runForceWin } from "./forceWin/runner.js";
 import { prepareDealbreaker, runDealbreaker } from "./dealbreaker/runner.js";
 import { prepareNilToggle, runNilToggle } from "./nilToggle/runner.js";
 import { prepareRosterGenerator, runRosterGenerator } from "./rosterGenerator/runner.js";
+import { runRealPlayers } from './realPlayers/runner.js';
 
 import { preparePlayerDna, runPlayerDna } from "./playerDna/runner.js";
 
@@ -21,6 +22,7 @@ const handlers = new Map([
   ['equipment-mapper',{prepare:prepareEquipmentMapper,run:runEquipmentMapper}],
   ['equipment-reset',{run:runEquipmentReset}],
   ["roster-generator", { prepare: prepareRosterGenerator, run: runRosterGenerator }],
+  ['real-players', { run: runRealPlayers }],
   ["long-snap", { run: runLongSnap }],
   ["nil-toggle", { prepare: prepareNilToggle, run: runNilToggle }],
   ["team-boost", { prepare: prepareTeamBoost, run: runTeamBoost }]

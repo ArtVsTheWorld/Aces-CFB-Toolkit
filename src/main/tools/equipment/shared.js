@@ -121,7 +121,12 @@ export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath
   const plan = takePlan(options?.planId);
   if (plan.toolId !== toolId || path.resolve(plan.savePath) !== path.resolve(savePath)) throw new Error("The preview does not belong to this tool and Active Save.");
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw new Error("The save changed after Preview. Run Preview again before Apply.");
-  if (plan.donorSource && saveFingerprint(plan.donorSource.path) !== plan.donorSource.fingerprint) throw new Error('The donor file changed after Preview. Reload donors and run Preview again before Apply.');
+  const checkDonor = plan.donorSource ? () => {
+    let fingerprint;
+    try { fingerprint = saveFingerprint(plan.donorSource.path); } catch { /* A missing donor also invalidates the preview. */ }
+    if (fingerprint !== plan.donorSource.fingerprint) throw new Error('The donor file changed after Preview. Reload donors and run Preview again before Apply.');
+  } : undefined;
+  checkDonor?.();
   assertEquipmentAssetWrites(plan.assignments);
   const loaded = await loadEquipmentTables(savePath, schemaPath, plan.needsVisuals);
   assertEquipmentUserProtection(loaded,plan.assignments);
@@ -137,7 +142,7 @@ export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath
     backupPath = createBackup(loaded.savePath);
     let written = 0;
     progressRange(30, 65, () => { for (const change of plan.assignments) { (change.table === "players" ? loaded.players : loaded.visuals).records[change.row][change.field] = change.newValue; toolProgressCount(++written, plan.assignments.length, "Encoding equipment changes…"); } });
-    if (loaded.visuals) appliedFingerprint = await saveEquipmentCandidate(loaded, schemaPath, before, plan.assignments, plan.saveFingerprint);
+    if (loaded.visuals) appliedFingerprint = await saveEquipmentCandidate(loaded, schemaPath, before, plan.assignments, plan.saveFingerprint, checkDonor);
     else await loaded.franchise.save();
   }
   completePlan(options.planId);

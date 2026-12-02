@@ -4,6 +4,11 @@ import {assertEquipmentUserProtection,equipmentUserProtectionAudit} from '../equ
 import {progressRange} from '../../services/toolProgress.js';
 import {randomBytes} from 'node:crypto';
 import path from 'node:path';
+import fs from 'node:fs';
+import {validateSavePath} from '../../services/files.js';
+import {validatePickedSaveName} from '../../services/savePicker.js';
+import {collectDonorSourcePlayers,loadEquipmentDonorSource} from '../equipment/donorSource.js';
+import {equipmentSkipReporting} from '../equipment/skipReporting.js';
 import {isOriginalEaPlayer,originalEaProtectionAudit} from '../../services/originalEaPlayers.js';
 import {quickstartPlayerKey,equipmentDynastyId} from '../../services/quickstartMemory.js';
 import {saveFingerprint,takePlan} from '../jersey/planStore.js';
@@ -111,7 +116,7 @@ export function sampleQuickstartDonors(donors,limit=30){
     return Array.from({length:limit},(_,i)=>group[Math.floor((i+.5)*group.length/limit)]);
   });
 }
-async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,includedTeams=[]}={},settingsOnly=false){
+async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,includedTeams=[]}={},settingsOnly=false,externalDonors=null){
   const roster=buildRosterPlayerRows(loaded.players,loaded.teams,loaded.rosters),snapshot=memory.snapshot(await equipmentDynastyId(loaded.franchise),{savePath,players:loaded.players}),keys=new Map(),pending=new Set();let protectedPlayers=0,remembered=0,donorPlayersProtected=0;
   const blockedRows=loaded.userProtection.blockedPlayerRows;
   const recipients=new Set();
@@ -123,9 +128,9 @@ async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,inclu
     if(unknown.length)throw Error(`Team selection changed. Choose from the current save: ${unknown.join(', ')}.`);
   }
   const teamNames=buildTeamNames(loaded.teams.records),teamApparel=buildTeamApparel(loaded.teams.records),playerApparel=buildRosterPlayerApparel(loaded.players,loaded.teams,loaded.rosters),fcs=buildFcsTeamIndexes(loaded.teams.records);
-  const preparedDonors=sampleQuickstartDonors(settingsOnly ? equipmentSettingsDonors(loaded) :
-    collectEquipmentDonors(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{excludedPlayerRows:blockedRows,rosterRows:roster,fcsTeamIndexes:fcs,teamNames,teamApparel,playerApparel}));
-  const donorRows=new Set(preparedDonors.map(donor=>donor.row));
+  const preparedDonors=sampleQuickstartDonors(externalDonors ?? (settingsOnly ? equipmentSettingsDonors(loaded) :
+    collectEquipmentDonors(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{excludedPlayerRows:blockedRows,rosterRows:roster,fcsTeamIndexes:fcs,teamNames,teamApparel,playerApparel})));
+  const donorRows=new Set(externalDonors ? [] : preparedDonors.map(donor=>donor.row));
   for(const row of roster){
     const record=loaded.players.records[row];
     if(!record||record.isEmpty||selectedTeams.size&&!selectedTeams.has(rosterNames.get(row)))continue;
@@ -167,7 +172,7 @@ export function finishQuickstartEquipment({players,visuals,visualsTableId,settin
   return {fixes,qbGlovePopulation};
 }
 export async function prepareEquipmentQuickstart(context){
-  const loaded=await loadEquipmentSettingsTables(context.savePath,context.schemaPath),s=await scope(loaded,memoryFor(context),context.savePath,quickstartOptions(context.options),true);
+  const loaded=await loadEquipmentSettingsTables(context.savePath,context.schemaPath),s=await scope(loaded,memoryFor(context),context.savePath,quickstartOptions(context.options),true,context.options?.donorSave ? [] : null);
   const configuration=context.options?.includeConfiguration
     ? {teams:prepareEquipment(loaded.teams.records).teams,defaultVisorFrequencies:DEFAULT_VISOR_FREQUENCIES,quickstartPoolCategories:quickstartPoolCatalog(context.options)}
     : {};
@@ -177,7 +182,16 @@ export async function prepareEquipmentQuickstart(context){
   return {...configuration,...recipientCount,...(loaded.userProtection.playerRows.size?{rtgProtection:equipmentUserProtectionAudit(loaded)}:{}),newPlayers:s.pending.size,remembered:s.remembered,rememberedTotal:s.snapshot.keys.size,protectedPlayers:s.protectedPlayers,donorPlayersProtected:s.donorPlayersProtected,memoryScope:'dynasty'};
 }
 async function preview(context){
-  const memory=memoryFor(context),fingerprint=saveFingerprint(context.savePath),loaded=await loadEquipmentTables(context.savePath,context.schemaPath),settings=quickstartSettings(context.options),s=await scope(loaded,memory,context.savePath,settings.mods),seed=randomBytes(4).readUInt32LE();
+  const memory=memoryFor(context),fingerprint=saveFingerprint(context.savePath),settings=quickstartSettings(context.options);
+  const donorPath=context.options?.donorSave ? validateSavePath(validatePickedSaveName(context.options.donorSave,'equipment-donor')) : null;
+  if (donorPath && fs.realpathSync.native(donorPath).toLowerCase() === fs.realpathSync.native(context.savePath).toLowerCase()) {
+    throw Error('Use Active Save, or choose a separate donor file.');
+  }
+  const donor=donorPath ? await loadEquipmentDonorSource(donorPath,context.schemaPath,context.options?.donorFingerprint) : null;
+  const externalDonors=donor ? collectDonorSourcePlayers(donor) : null;
+  if (donor && !externalDonors.length) throw Error('This file has no eligible on-roster upperclassman equipment donors.');
+  const loaded=await loadEquipmentTables(context.savePath,context.schemaPath);
+  const s=await scope(loaded,memory,context.savePath,settings.mods,false,externalDonors),seed=randomBytes(4).readUInt32LE();
   settings.randomizer.seed=seed;settings.patcher.seed=seed;
   const protectedTattoos=protectedTattooVisualRows(loaded,context.options?.installedSources);
   settings.patcher.protectedTattoos=protectedTattoos;
@@ -185,7 +199,7 @@ async function preview(context){
   const {teamNames,teamApparel,playerApparel,fcs,preparedDonors}=s,before=snapshotVisualRawData(loaded.visuals.records);
   // Donor outfits stay frozen and selected donors never become recipients.
   const recordRows=new Map(loaded.players.records.map((record,row)=>[record,row]));
-  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
+  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:donor?.players.records ?? loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
   const processed=new Set(randomized.changes.map(change=>change.target.row));
   let {fixes,qbGlovePopulation}=finishQuickstartEquipment({players:loaded.players.records,visuals:loaded.visuals.records,visualsTableId:loaded.visuals.header.tableId,settings:{...settings,patcher:{...settings.patcher,deferLowestMidriff:true}},changes:randomized.changes,seed,rosterRows:s.roster,processedRows:processed,teamNames,recolorTeamNames:buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters),fcsTeamIndexes:fcs,donorRows:s.donorRows,dynastyId:s.snapshot.dynastyId,originalVisuals:before,runCorrections:action=>progressRange(55,82,action)});
   const limitHanging=()=>limitQuickstartHangingMouthpieces({players:loaded.players.records,visuals:loaded.visuals.records,
@@ -249,9 +263,12 @@ async function preview(context){
   if(keys.some(key=>!key))throw Error('Quickstart player tracking did not match the generated preview. No save was written.');
   if(saveFingerprint(context.savePath)!==fingerprint)throw Error('The save changed while building Quickstart. Generate a new preview.');
   const skippedCount=randomized.skipped.length+randomized.storageSkipped;
+  if(donor && saveFingerprint(donorPath)!==donor.donorFingerprint)throw Error('The donor file changed while building Quickstart. Reload it and run Preview again.');
   const warnings=skippedCount?[`${skippedCount.toLocaleString()} players skipped.`]:[];
   const previewRows=rows.map(({oldRaw,newRaw,...row})=>row);
   const details={seed,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,mods:settings.mods,top:settings.randomizer.top,totalPreviewRows:rows.length,changes:limitEquipmentPreview(previewRows),newPlayers:s.pending.size,remembered:s.remembered,protectedPlayers:s.protectedPlayers,donorPlayersProtected:s.donorPlayersProtected,skipped:skippedCount,storageSkipped:randomized.storageSkipped,warnings,protection:originalEaProtectionAudit([...s.recipients].map(row=>loaded.players.records[row]),settings.mods.protectOriginalEaPlayers),qbGlovePopulation,populationSafeguards:fixes.populationSafeguards,unlockedTattooPopulation:fixes.unlockedTattooPopulation,canApply:processed.size>0};
+  details.donorSource=donor ? {name:path.basename(donorPath),kind:donor.donorKind,eligible:externalDonors.length} : null;
+  details.donorSkipReasons=equipmentSkipReporting(randomized.skipped,new Set()).skippedReasons;
   const changedPlayers=rows.filter(row=>row.oldRaw!==row.newRaw).length;
   details.matchedPlayers=s.recipients.size;
   details.eligiblePlayers=s.pending.size;
@@ -262,9 +279,9 @@ async function preview(context){
     loaded.visuals.header.tableId,s.recipients,before,settings.patcher);
   if(loaded.userProtection.playerRows.size){details.rtgProtection=equipmentUserProtectionAudit(loaded);warnings.push("Your RTG player is protected and will not be changed.");}
   const {noDripProfile,noDripPercentages,allowDonorOnlyNoDrip,...reportedRandomizerSettings}=settings.randomizer;
-  const report={prefix:'equipment-quickstart-report',headings:['Team','Player','Position','ClassYear','RedshirtStatus','Overall','PlayerRow','CharacterVisualsRow','ChangedSlotsAndMetadata','BeforeRawData','AfterRawData','DonorAuditJSON','Seed','QuickstartOptionsJSON','RandomizerOptionsJSON','PatcherOptionsJSON','PopulationCapsAuditJSON','TrackingAuditJSON','SkippedPlayers'],rows:rows.map((row,i)=>[row.team,row.player,row.position,row.classYear,row.redshirtStatus,row.overall,row.row,row.visualRow,summarizeVisualChanges(row.oldRaw,row.newRaw),row.oldRaw,row.newRaw,JSON.stringify(donorAudits.get(row.row)),seed,i===0?JSON.stringify(settings.mods):'',i===0?JSON.stringify(reportedRandomizerSettings):'',i===0?JSON.stringify(settings.patcher):'',i===0?JSON.stringify({equipment:fixes.populationSafeguards,tattoos:fixes.unlockedTattooPopulation,qbGloves:qbGlovePopulation,hangingMouthpieces:hangingMouthpiecePopulation,cutoffPants:details.cutoffPopulation}):'',i===0?JSON.stringify({scope:'dynasty',leagueId:s.snapshot.dynastyId,playerIdentityVersion:2,alreadyRemembered:s.remembered,newPlayers:s.pending.size,playersToRemember:keys.length}):'',i===0?skippedCount:''])};
+  const report={prefix:'equipment-quickstart-report',headings:['Team','Player','Position','ClassYear','RedshirtStatus','Overall','PlayerRow','CharacterVisualsRow','ChangedSlotsAndMetadata','BeforeRawData','AfterRawData','DonorAuditJSON','Seed','QuickstartOptionsJSON','RandomizerOptionsJSON','PatcherOptionsJSON','PopulationCapsAuditJSON','TrackingAuditJSON','SkippedPlayers'],rows:rows.map((row,i)=>[row.team,row.player,row.position,row.classYear,row.redshirtStatus,row.overall,row.row,row.visualRow,summarizeVisualChanges(row.oldRaw,row.newRaw),row.oldRaw,row.newRaw,JSON.stringify(donorAudits.get(row.row)),seed,i===0?JSON.stringify({...settings.mods,donorSource:details.donorSource}):'',i===0?JSON.stringify(reportedRandomizerSettings):'',i===0?JSON.stringify(settings.patcher):'',i===0?JSON.stringify({equipment:fixes.populationSafeguards,tattoos:fixes.unlockedTattooPopulation,qbGloves:qbGlovePopulation,hangingMouthpieces:hangingMouthpiecePopulation,cutoffPants:details.cutoffPopulation}):'',i===0?JSON.stringify({scope:'dynasty',leagueId:s.snapshot.dynastyId,playerIdentityVersion:2,alreadyRemembered:s.remembered,newPlayers:s.pending.size,playersToRemember:keys.length}):'',i===0?skippedCount:''])};
   const result={status:'preview',mode:'preview',resultKind:QUICKSTART_ID,savePath:loaded.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:QUICKSTART_ID,toolName:QUICKSTART_NAME}),summary:[{label:'Players with changes',value:changedPlayers},{label:'Matches in selected scope',value:s.recipients.size},{label:'Eligible new players',value:s.pending.size},{label:'Processed with no change',value:details.unchangedPlayers},{label:'Already equipped',value:s.remembered},{label:'Original EA players protected',value:s.protectedPlayers},{label:'Players skipped',value:skippedCount}],historySummary:[{label:'Players equipped',value:rows.length}],details};
-  const planId=cacheEquipmentPlan({dnaRecipients:[...processed].map(String),toolId:QUICKSTART_ID,toolName:QUICKSTART_NAME,savePath:loaded.savePath,assignments,previewRows,report,result,needsVisuals:true,quickstartTracking:{...s.snapshot,keys}});
+  const planId=cacheEquipmentPlan({donorSource:donor ? {path:donorPath,fingerprint:donor.donorFingerprint} : null,dnaRecipients:[...processed].map(String),toolId:QUICKSTART_ID,toolName:QUICKSTART_NAME,savePath:loaded.savePath,assignments,previewRows,report,result,needsVisuals:true,quickstartTracking:{...s.snapshot,keys}});
   return {...result,planId};
 }
 export async function runEquipmentQuickstart(context){

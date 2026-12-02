@@ -8,6 +8,14 @@ export const ORIGINAL_EA_REFERENCE=Object.freeze({...catalog.metadata});
 const value=(record,key)=>{try{return record?.[key];}catch{return undefined;}};
 const name=value=>String(value??'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('en-US');
 const assetKey=record=>String(value(record,'PLYR_ASSETNAME')??'').trim();
+export function officialEaRosterEntry(record) {
+ const asset=assetKey(record);
+ return original.get(asset) ?? fictional.get(asset) ?? null;
+}
+export function isVerifiedEaFiller(record) {
+ const entry=fictional.get(assetKey(record));
+ return Boolean(entry && name(value(record,'FirstName'))===name(entry.first) && name(value(record,'LastName'))===name(entry.last));
+}
 // No row/team/class/number/portrait matching, no name-only fallback and no
 // PresentationId-only fallback: game-generated players reuse those IDs.
 export function originalEaIdentity(record){

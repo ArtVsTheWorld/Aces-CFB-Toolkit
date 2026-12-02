@@ -12,8 +12,11 @@ function quickstartRecipientTeams() {
 function quickstartFormOptions() {
   const specterPool = document.getElementById('quickstart-specter-pool').checked;
   const specter = installedEquipmentSources().specter || specterPool;
+  const donorSave = document.getElementById('quickstart-donor-file').value;
+  const donor = quickstartDonorChecks.get(donorSave);
   return {
     includedTeams: quickstartRecipientTeams(),
+    ...(donorSave ? { donorSave, donorFingerprint: donor?.donorFingerprint } : {}),
     visorFrequencies: visorFrequencyOptions(),
     secondaryAccessoryTheme: secondaryAccessoryThemeOptions(document, 'quickstart'),
     ...quickstartPoolOptions(document),
@@ -53,6 +56,7 @@ async function refreshQuickstartCounts() {
   const metrics = content.querySelector('[data-quickstart-metrics]');
   const include = quickstartRecipientTeams();
   const protectOriginalEaPlayers = content.querySelector('#quickstart-protect-ea')?.checked !== false;
+  const donorSave = content.querySelector('#quickstart-donor-file')?.value;
   const current = () => request === quickstartCountsRequest && metrics?.isConnected &&
     state.page === 'equipment-quickstart' && state.activeSave?.path === savePath;
   const status = content.querySelector('[data-quickstart-count-status]');
@@ -63,7 +67,7 @@ async function refreshQuickstartCounts() {
   try {
     const prepared = await window.cfbToolkit.prepareTool({
       toolId: 'equipment-quickstart', savePath,
-      options: { includeRecipientCount: true, includedTeams: include, protectOriginalEaPlayers }
+      options: { includeRecipientCount: true, includedTeams: include, protectOriginalEaPlayers, donorSave }
     });
     if (!current()) return;
     updateQuickstartCounts(prepared);
@@ -98,7 +102,66 @@ function quickstartPoolOptions(root) {
   return Object.keys(overrides).length ? { poolOverrides: overrides } : {};
 }
 
+const quickstartDonorChecks = new Map();
+const quickstartDonorDrafts = new WeakMap();
+
+function syncQuickstartDonorDraft(root) {
+  const field = configurationRead(root, 'quickstart-donor-file');
+  if (!field) return;
+  const status = root.querySelector('[data-quickstart-donor-status]');
+  const activeButton = root.querySelector('[data-quickstart-active-donor]');
+  const fileButton = root.querySelector('[data-quickstart-choose-donor]');
+  const savePath = state.activeSave?.path;
+  let draft = quickstartDonorDrafts.get(root);
+  if (!draft) {
+    draft = { path: null, pending: false, error: '' };
+    quickstartDonorDrafts.set(root, draft);
+    const update = () => field.dispatchEvent(new Event('change', { bubbles: true }));
+    activeButton.addEventListener('click', () => { field.value = ''; update(); });
+    fileButton.addEventListener('click', async () => {
+      try {
+        const chosen = await window.cfbToolkit.chooseSave('equipment-donor');
+        if (!chosen || !root.isConnected || state.activeSave?.path !== savePath) return;
+        draft.path = null;
+        field.value = chosen;
+        update();
+      } catch (error) {
+        if (root.isConnected) toast(readableError(error).message);
+      }
+    });
+    draft.check = async (file, current) => {
+      try {
+        if (file.toLowerCase().replaceAll('\\', '/') === savePath?.toLowerCase().replaceAll('\\', '/')) {
+          throw Error('Use Active Save, or choose a separate donor file.');
+        }
+        const donor = await window.cfbToolkit.prepareEquipmentDonors({ savePath: file });
+        if (current()) quickstartDonorChecks.set(file, { donorFingerprint: donor.donorFingerprint, eligible: donor.donorPlayers.length });
+      } catch (error) {
+        if (current()) draft.error = readableError(error).message;
+      } finally {
+        if (current()) { draft.pending = false; update(); }
+      }
+    };
+  }
+  const file = field.value;
+  if (draft.path !== file) {
+    draft.path = file;
+    draft.error = '';
+    draft.pending = Boolean(file);
+    const check = draft.checkToken = {};
+    if (file) void draft.check(file, () => root.isConnected && draft.checkToken === check && field.value === file && state.activeSave?.path === savePath);
+  }
+  activeButton.setAttribute('aria-pressed', String(!file));
+  fileButton.setAttribute('aria-pressed', String(Boolean(file)));
+  activeButton.classList.toggle('active', !file);
+  fileButton.classList.toggle('active', Boolean(file));
+  const donor = quickstartDonorChecks.get(file);
+  status.textContent = !file ? 'Outfits come from players in the active save.' : draft.pending ? 'Checking donor file…' :
+    draft.error || `${file.split(/[\\/]/).at(-1)} · ${donor.eligible.toLocaleString()} eligible donors`;
+}
+
 function syncQuickstartPoolDraft(root) {
+  syncQuickstartDonorDraft(root);
   syncSecondaryAccessoryTheme(root);
   const specter = configurationRead(root, 'quickstart-specter-pool');
   const specterInstalled = installedEquipmentSources().specter;
@@ -176,7 +239,15 @@ function quickstartCustomizeMarkup(prepared) {
   ).join('');
   const qaExtra=quickstartPoolCategoryMarkup(prepared,'qa-fit',category=>['qaElbowGear','qaShoulderPads'].includes(category.id));
   return `<div id="quickstart-customize-source">
-    <details class="ui-config-review" name="quickstart-customize" open><summary>Equipment Pools</summary><div>
+    <details class="ui-config-review" name="quickstart-customize" open><summary>Donor Source</summary><div>
+      <input type="hidden" id="quickstart-donor-file" value="">
+      <div class="view-toggle" role="group" aria-label="Donor source">
+        <button type="button" data-quickstart-active-donor aria-pressed="true">Active Save</button>
+        <button type="button" data-quickstart-choose-donor aria-pressed="false">Choose Donor File</button>
+      </div>
+      <p class="muted" data-quickstart-donor-status role="status"></p></div>
+    </details>
+    <details class="ui-config-review" name="quickstart-customize"><summary>Equipment Pools</summary><div>
       <p class="notice warning" data-equipment-collisions role="status" hidden></p>
       <input type="checkbox" id="quickstart-raw" hidden><input type="checkbox" id="quickstart-gameday" hidden>
       <input type="checkbox" id="quickstart-specter" ${installed.specter ? 'checked' : ''} hidden>
@@ -211,6 +282,9 @@ function mountFocusedQuickstartEditor(prepared) {
     syncDraft: syncQuickstartPoolDraft,
     summary: () => '',
     validate: root => {
+      const donor = quickstartDonorDrafts.get(root);
+      if (donor?.pending) return 'Checking the donor file.';
+      if (donor?.error) return donor.error;
       const read = key => configurationRead(root, 'quickstart-' + key).checked;
       const warning = root.querySelector('[data-equipment-collisions]');
       showEquipmentCollisionWarning(warning, {
@@ -235,7 +309,7 @@ async function equipmentQuickstartPage(tool) {
     const saved = state.toolSettings.get(tool.id) ?? {};
     const prepared = await window.cfbToolkit.prepareTool({
       toolId: tool.id, savePath,
-      options: { includeConfiguration: true, protectOriginalEaPlayers: saved['quickstart-protect-ea'] !== false }
+      options: { includeConfiguration: true, protectOriginalEaPlayers: saved['quickstart-protect-ea'] !== false, donorSave: saved['quickstart-donor-file'] }
     });
     if (!current()) return;
     state.prepared.set(`${tool.id}|${savePath}`,prepared);
@@ -278,9 +352,9 @@ async function equipmentQuickstartPage(tool) {
     bindModelHelp(content);
     updateQuickstartCounts(prepared);
     bindRun(tool.id);
-    const scopeControls = ['#quickstart-included-teams', '#quickstart-protect-ea'];
+    const scopeControls = ['#quickstart-included-teams', '#quickstart-protect-ea', '#quickstart-donor-file'];
     for (const selector of scopeControls) content.querySelector(selector).addEventListener('change', refreshQuickstartCounts);
-    if (quickstartRecipientTeams().length) void refreshQuickstartCounts();
+    if (quickstartRecipientTeams().length || Boolean(saved['quickstart-donor-file']) !== Boolean(content.querySelector('#quickstart-donor-file').value)) void refreshQuickstartCounts();
     const clear = content.querySelector('#quickstart-clear');
     clear.onclick = () => clearDynastyEquipmentMemory(clear, refreshQuickstartCounts);
     const cached = state.genericPreviews.get(tool.id);
@@ -294,7 +368,11 @@ async function equipmentQuickstartPage(tool) {
   }
 }
 function quickstartResults(result) {
-  return equipmentResults(result);
+  const donor = result.details?.donorSource;
+  const noMatch = result.details?.donorSkipReasons?.['no compatible upperclassman donor in position pool'] ?? 0;
+  return `${donor ? `<p class="muted">Donor file: ${escapeHtml(donor.name)} · ${donor.eligible.toLocaleString()} eligible donors</p>` : ''}
+    ${noMatch ? `<p class="notice warning">${noMatch.toLocaleString()} players kept their outfits because no compatible donors were available for their positions.</p>` : ''}
+    ${equipmentResults(result)}`;
 }
 
 

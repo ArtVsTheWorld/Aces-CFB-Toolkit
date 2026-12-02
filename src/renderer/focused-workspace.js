@@ -14,7 +14,7 @@ const ToolkitWorkspace = (() => {
   const equipment = ['equipment-quickstart', 'freshman-equipment', 'equipment-patcher', 'equipment-mapper', 'equipment-reset'];
   const categories = [
     { id: 'equipment', title: 'Equipment', ids: equipment },
-    { id: 'players', title: 'Players', ids: ['player-dna', 'jersey-renumber', 'commentary-id', 'nil-toggle'] },
+    { id: 'players', title: 'Players', ids: ['real-players', 'player-dna', 'jersey-renumber', 'commentary-id', 'nil-toggle'] },
     { id: 'teams', title: 'Teams & Dynasty', ids: ['roster-generator', 'team-boost', 'dealbreaker-fixer', 'automatic-force-win'] }
   ];
   const tasks = {
@@ -23,6 +23,7 @@ const ToolkitWorkspace = (() => {
     'equipment-patcher': ['Clean Up Player Equipment', 'Choose the fixes you want to run.'],
     'equipment-mapper': ['Change Specific Equipment', 'Choose an item and the players it should affect.'],
     'equipment-reset': ['Restore Base Game Equipment', 'Restore EA outfits and give other players vanilla gear.'],
+    'real-players': ['Import Real Players', 'Review missing players before adding them to your Year 0 dynasty.'],
     'roster-generator': ['Create Fictional Rosters', 'Choose teams and set their roster strength and player mix.'],
     'player-dna': ['Update Player Body Types & Animations', 'Choose which player appearances and movements to update.'],
     'jersey-renumber': ['Assign Jersey Numbers', 'Choose numbering rules and review who will change.'],
@@ -38,6 +39,7 @@ const ToolkitWorkspace = (() => {
     'equipment-patcher': 'Fix equipment clashes and clean up gear.',
     'equipment-mapper': 'Replace, remove, or assign a specific item.',
     'equipment-reset': 'Restore EA outfits and clear modded gear.',
+    'real-players': 'Import missing players from a Crew roster update.',
     'player-dna': 'Update body types and animations.',
     'jersey-renumber': 'Assign jersey numbers using roster rules and team traditions.',
     'commentary-id': 'Match player names to the commentary audio.',
