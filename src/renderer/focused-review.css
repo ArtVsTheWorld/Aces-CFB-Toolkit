@@ -85,6 +85,9 @@
   .focused-review-chips:not([hidden]) { margin-top: 4px; }
   .focused-review-chips button { min-height: 26px; }
   .has-focused-review .focused-review-tally { display: none; }
+  .focused-review-list { overflow: auto; scrollbar-gutter: stable; }
+  .focused-review-records { flex: 0 0 auto; overflow: visible; }
+  .focused-review-filters > div { position: static; margin-top: 5px; }
 }
 @media (min-width: 500px) and (max-height: 500px) {
   .has-focused-review > .preview-apply-bar { flex-wrap: nowrap; }

@@ -333,7 +333,7 @@ function mountFocusedReview(output, result, archive) {
     const selectedFacets = [...root.querySelectorAll('[data-fr-facet]:not([data-fr-facet="week"])')]
       .filter(field => field.value).map(field => field.selectedOptions[0]?.textContent);
     const sortLabel = view.sort ? root.querySelector('[data-fr-sort]').selectedOptions[0]?.textContent : '';
-    const active = [view.query && `Search: ${view.query}`, ...selectedFacets,sortLabel].filter(Boolean);
+    const active = [...selectedFacets,sortLabel].filter(Boolean);
     chips.hidden = !active.length;
     chips.innerHTML = active.length ? `<span>${escapeHtml(active.join(' · '))}</span><button type="button" class="button secondary" data-fr-clear>Clear</button>` : '';
     drawDetail(row);
@@ -372,6 +372,7 @@ function mountFocusedReview(output, result, archive) {
         : ToolkitPreviewPages.page(index, options);
       if (!root.isConnected || version !== view.request) return;
       records.scrollTop = 0;
+      records.parentElement.scrollTop = 0;
       drawPage(next);
     } catch (error) {
       if (!root.isConnected || version !== view.request) return;
