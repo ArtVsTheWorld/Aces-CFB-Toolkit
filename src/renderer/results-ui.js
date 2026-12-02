@@ -139,7 +139,7 @@ function runDetailsMarkup(result){
     <div data-result-settings></div><div data-run-diagnostics>${EQUIPMENT_RESULT_KINDS.includes(result.resultKind)?equipmentSkippedNotice(result)+equipmentSafeguardNotice(result):''}</div>
     ${issues.notes.length?`<details class="run-detail-section"><summary>Run Notes</summary><ul>${issues.notes.map(note=>`<li>${escapeHtml(note)}</li>`).join('')}</ul></details>`:''}
     ${result.reportPath||result.backupPath?`<section class="run-detail-section run-files"><h3>Files &amp; Reports</h3>
-      ${result.reportPath?`<div class="actions">${historyReportActions(result.reportPath,{discord:true})}${/\.csv$/i.test(result.reportPath)?'':`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Open Report Location</button>`}</div><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}
+      ${result.reportPath?`<div class="actions">${historyReportActions(result.reportPath,{discord:true})}${/\.csv$/i.test(result.reportPath)?'':`<button type="button" class="button secondary" data-reveal-report="${escapeHtml(result.reportPath)}">Open Report Location</button>`}</div><p role="status" data-discord-export-status="${escapeHtml(result.reportPath)}">${escapeHtml(discordExportStatuses.get(result.reportPath)?.message ?? '')}</p><dl><dt>Report file</dt><dd>${escapeHtml(result.reportPath)}</dd></dl>`:''}
       ${result.backupPath?`<dl><dt>Backup file</dt><dd>${escapeHtml(result.backupPath)}</dd></dl>`:''}</section>`:''}`;
 }
 function runResultsMarkup(result){
