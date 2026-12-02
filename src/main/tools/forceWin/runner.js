@@ -285,7 +285,7 @@ async function applyPlan(context) {
       return item;
     }),
     historySummary: [{ label: 'Games changed', value: assignments.length }, { label: 'Left unchanged by user', value: excluded.size }],
-    details: { ...plan.result.details, leaveUnchangedRows: [...excluded], changes: plan.previewRows.map(row => excluded.has(row.row) ? { ...row, affected: false, forcedWinner: 'Unchanged', resetWeekZero: false, proposedForceWin: row.existingForceWin, status: 'Left unchanged by user' } : row).slice(0, 1000) },
+    details: { ...plan.result.details, leaveUnchangedRows: [...excluded], changes: plan.previewRows.map(row => excluded.has(row.row) ? { ...row, affected: false, forcedWinner: 'Unchanged', resetWeekZero: false, proposedForceWin: row.existingForceWin, status: 'Left unchanged by user' } : row) },
     status: assignments.length ? "completed" : "no-changes",
     mode: "apply",
     backupPath,
@@ -479,7 +479,7 @@ async function preview(context) {
       userControlledTeams: userControlledTeamNames(tables.team.records),
       currentWeek: season.currentWeek,
       totalPreviewRows: sortedRows.length,
-      changes: sortedRows.slice(0, 1000)
+      changes: sortedRows
     }
   };
   const applyReportText = Array.isArray(applyReport?.headings)

@@ -1229,10 +1229,10 @@ function whiteHelmetResults(result) {
   return `<p class="muted">Review the pride-sticker corrections before applying them. Filters and search check every proposed change.</p><div class="review-toolbar"><input class="input" id="white-helmet-result-filter" placeholder="Search player or team"></div><div class="equipment-result-switch"><strong>${Number(result.details?.totalSearchMatches ?? result.details?.changes?.length ?? 0).toLocaleString()} player(s)</strong></div><div class="preview-scroll"><table><thead><tr><th>Team</th><th>Player</th><th>Position</th><th>Current stickers</th><th>Proposed stickers</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.player)}</td><td>${escapeHtml(row.position)}</td><td>${escapeHtml(row.oldValue)}</td><td>${escapeHtml(row.newValue)}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function commentaryResults(result) {
-  const rows = previewChanges(result).slice(0, 1000), view = state.genericResultViews.get("commentary-id") ?? "cards";
+  const rows = previewChanges(result), view = state.genericResultViews.get("commentary-id") ?? "cards";
   const cards = rows.map(row => `<article class="equipment-change-card generic-player-change-card commentary-change-card"><img data-team-logo src="${forceLogoUrl(row.team)}" alt=""><div><strong>${escapeHtml(row.player)}</strong><span class="equipment-player-meta">${escapeHtml(row.team)}</span></div><span class="change-badge">${escapeHtml(row.decision || "Automatic")}</span><div class="equipment-change-detail"><b>Commentary ID</b><span>${escapeHtml(row.currentId)} → ${escapeHtml(row.proposedId)}</span><b>Match</b><span>${escapeHtml(`${row.method} · ${row.matchedName ?? "No match"}`)}</span></div></article>`).join("");
   const table = `<div class="preview-scroll"><table class="generic-result-table commentary-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed ID</th><th>Match</th><th>Decision</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.player)}</td><td>${escapeHtml(row.currentId)}</td><td>${escapeHtml(row.proposedId)}</td><td>${escapeHtml(`${row.method} · ${row.matchedName ?? ""}`)}</td><td>${escapeHtml(row.decision)}</td></tr>`).join("")}</tbody></table></div>`;
-  return `<div class="notice section">Commentary map entries: ${result.details.commentaryMapSize} · Exact: ${result.details.exact} · Suffix: ${result.details.suffix} · Hyphenated: ${result.details.hyphen ?? 0} · Phonetic: ${result.details.phonetic} · First-name: ${result.details.first} · Unmatched: ${result.details.unmatched}.</div><p class="muted">${Number(result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches. Up to 1,000 shown here; the CSV has the full player detail.</p><div class="review-toolbar"><input class="input" id="commentary-result-filter" placeholder="Search team, player, match, or decision" value="${escapeHtml(result.details.searchQuery??'')}">${overallSortMarkup(result.details.previewSort)}</div><div class="equipment-result-switch"><strong>${Number(result.details.totalSearchMatches ?? result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches</strong><div class="view-toggle" role="group" aria-label="Commentary final preview view"><button type="button" data-generic-view="cards" data-result-kind="commentary-id" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-generic-view="table" data-result-kind="commentary-id" class="${view === "table" ? "active" : ""}">Table</button></div></div><div class="equipment-card-list generic-player-card-list" ${view === "cards" ? "" : "hidden"}>${cards || '<div class="empty">No reviewed matches.</div>'}</div><div class="equipment-table-view generic-player-table-view" ${view === "table" ? "" : "hidden"}>${table}</div>`;
+  return `<div class="notice section">Commentary map entries: ${result.details.commentaryMapSize} · Exact: ${result.details.exact} · Suffix: ${result.details.suffix} · Hyphenated: ${result.details.hyphen ?? 0} · Phonetic: ${result.details.phonetic} · First-name: ${result.details.first} · Unmatched: ${result.details.unmatched}.</div><div class="review-toolbar"><input class="input" id="commentary-result-filter" placeholder="Search team, player, match, or decision" value="${escapeHtml(result.details.searchQuery??'')}">${overallSortMarkup(result.details.previewSort)}</div><div class="equipment-result-switch"><strong>${Number(result.details.totalSearchMatches ?? result.details.totalPreviewRows ?? rows.length).toLocaleString()} reviewed matches</strong><div class="view-toggle" role="group" aria-label="Commentary final preview view"><button type="button" data-generic-view="cards" data-result-kind="commentary-id" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-generic-view="table" data-result-kind="commentary-id" class="${view === "table" ? "active" : ""}">Table</button></div></div><div class="equipment-card-list generic-player-card-list" ${view === "cards" ? "" : "hidden"}>${cards || '<div class="empty">No reviewed matches.</div>'}</div><div class="equipment-table-view generic-player-table-view" ${view === "table" ? "" : "hidden"}>${table}</div>`;
 }
 function resultTable(result) {
   if (result.resultKind === "dealbreaker-fixer") return genericPlayerResults(result);
@@ -1288,7 +1288,14 @@ function originalEaProtectionSummary(result) {
   const counts=audit.counts??{},help='Matches the built-in real-player identities from the pristine EA roster, excluding its fictional fillers. The current NIL flag, team and jersey number are not used. Verified players imported by Real Players are also protected. An original EA asset with a conflicting name is conservatively protected. Unknown identities may be real or generated.';
   return '<div class="notice"><strong>'+(audit.enabled?'Original EA Player Protection On':'Original EA Player Protection Off')+' '+modelHelpButton('Original EA Player Reference',help)+'</strong><span> · '+(counts.original??0)+' EA matches'+(counts.imported?' · '+counts.imported+' imported real players':'')+' · '+(counts.fictional??0)+' fictional fillers · '+(counts.unknown??0)+' unknown'+(counts.conflict?' · '+counts.conflict+' identity conflicts':'')+'</span></div>';
 }
-function renderResult(output, result) {
+function renderResult(output, result, commentaryView) {
+  const source = result;
+  if (result.resultKind === 'commentary-id' && !result.planId && !output.closest('#saved-review-output')) {
+    commentaryView ??= {index:ToolkitPreviewPages.createIndex(source.details.changes ?? []),query:'',sort:'',page:0};
+    const page = ToolkitPreviewPages.page(commentaryView.index, commentaryView);
+    result = {...source, details:{...source.details,...page,totalSearchMatches:page.totalMatches,
+      searchQuery:commentaryView.query,previewSort:commentaryView.sort}};
+  }
   result=prepareResultPage(result);
   output.dataset.previewPageKey=resultPageKey(result);
   rememberResultWorkspace(output);
@@ -1306,23 +1313,25 @@ function renderResult(output, result) {
   if (result.resultKind === "real-players") syncRealPlayerSelection(output, result);
   if (result.resultKind === "roster-generator") bindRosterGeneratorDetails(output, result);
   if (result.resultKind === "automatic-force-win") bindForceScheduleFilters(output);
-  if (result.resultKind === "commentary-id" && !result.planId && !output.closest('#saved-review-output')) {
+  if (commentaryView) {
     const input = output.querySelector('#commentary-result-filter');
     const sort = output.querySelector('[data-preview-sort]');
-    const filter = () => {
-      const query = input.value.toLowerCase();
-      result.details.searchQuery = input.value;
-      output.querySelectorAll('.commentary-change-card, .commentary-result-table tbody tr').forEach(row => {
-        row.hidden = Boolean(query && !row.textContent.toLowerCase().includes(query));
-      });
+    let timer;
+    const request = (page, control) => {
+      clearTimeout(timer);
+      commentaryView.page = page;
+      commentaryView.query = input.value;
+      commentaryView.sort = sort?.value ?? '';
+      renderResult(output, source, commentaryView);
+      const next = output.querySelector(control);
+      next?.focus({preventScroll:true});
+      next?.setSelectionRange?.(commentaryView.query.length,commentaryView.query.length);
     };
-    input?.addEventListener('input', filter);
-    if (input?.value) filter();
-    sort?.addEventListener('change', () => {
-      result.details.previewSort = sort.value;
-      renderResult(output, result);
-      output.querySelector('[data-preview-sort]')?.focus({ preventScroll: true });
-    });
+    input?.addEventListener('input', () => { clearTimeout(timer); timer=setTimeout(() => {
+      if(input.isConnected)request(0,'#commentary-result-filter');
+    },180); });
+    sort?.addEventListener('change', () => request(0,'[data-preview-sort]'));
+    bindPreviewPager(output,result,page=>request(page,'[data-preview-page]'));
   }
 
   bindParkedResultViews(output);
@@ -1341,8 +1350,10 @@ function renderSavedReview() {
   const review = state.savedReview;
   if (!review) return;
   const filters=review.filters;
-  review.rowIndex??=ToolkitPreviewPages.createIndex(review.rows);
-  const pageable=ToolkitPreviewPages.supports(review.result.resultKind),page=ToolkitPreviewPages.page(review.rowIndex,{query:review.query,filters,page:review.page??0,size:pageable?100:1000,sort:review.sort});review.page=page.previewPage.index;if(!pageable)delete page.previewPage;
+  const kind=review.result.resultKind;
+  if(!ToolkitPreviewPages.ownsReviewList(kind))review.rowIndex??=ToolkitPreviewPages.createIndex(review.rows);
+  const page=ToolkitPreviewPages.savedReviewRows(kind,review.rows,{query:review.query,filters,page:review.page??0,sort:review.sort},review.rowIndex);
+  review.page=page.previewPage?.index??0;
   const result={...review.result,planId:null,details:{...review.result.details,...page,totalSearchMatches:page.totalMatches,searchQuery:review.query,searchFilters:filters,previewSort:review.sort,previewFacets:review.facets}};
   const output=document.querySelector('#saved-review-output');renderResult(output,result);
   const version=review.renderVersion=(review.renderVersion??0)+1;

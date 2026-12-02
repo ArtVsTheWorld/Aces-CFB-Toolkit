@@ -88,20 +88,28 @@ function realPlayersResults(result) {
   if (!rows.length) return '<p class="empty">No verified player changes were found.</p>';
   const ratings = rows.some(row => row.action === 'ratings');
   const protection = rows.some(row => row.action === 'protect');
+  const teams = [...new Set(rows.map(row=>row.team).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   return `<section data-real-player-list>
     <div class="real-players-review-toolbar">
       <span class="muted">${escapeHtml((result.details.donorName ?? '') + sourceLabel)}</span>
+      <span class="muted" data-real-player-matching></span>
       ${interactive ? `<span role="status" data-real-player-selected>0 selected</span>
         ${rows.some(row => row.available && row.recommended) ? '<button type="button" class="button secondary" data-real-player-top>Select Top-Rated Replacements</button>' : ''}
-        ${ratings ? '<button type="button" class="button secondary" data-real-player-ratings>Select All Rating Updates</button>' : ''}` : ''}
+        ${ratings ? '<button type="button" class="button secondary" data-real-player-ratings hidden></button><button type="button" class="button secondary" data-real-player-dynasty-ratings></button>' : ''}` : ''}
     </div>
     <div class="real-players-review-toolbar">
       <input class="input" type="search" aria-label="Find player or team" placeholder="Find player or team" data-real-player-search>
-      <select aria-label="Filter by change type" data-real-player-filter>
+      <select aria-label="Filter by change type" data-real-player-filter data-order="preserve">
         <option value="">All changes</option><option value="replace">Replacements</option>
         ${ratings ? '<option value="ratings">Rating updates</option>' : ''}
         ${protection ? '<option value="protect">EA protection</option>' : ''}
         ${rows.some(row => !row.available && !row.action) ? '<option value="unavailable">Unavailable</option>' : ''}
+      </select>
+      <select aria-label="Filter by team" data-real-player-team data-order="preserve"><option value="">All teams</option>
+        ${teams.map(team=>`<option>${escapeHtml(team)}</option>`).join('')}</select>
+      <select aria-label="Sort player changes" data-real-player-sort data-order="preserve">
+        <option value="">Preview order</option><option value="overall-desc">Overall · high to low</option>
+        <option value="overall-asc">Overall · low to high</option><option value="name">Name</option>
       </select>
     </div>
     <div class="preview-scroll" tabindex="0" role="region" aria-label="Player import review"><table><thead><tr>${interactive ? '<th scope="col">Select</th>' : ''}<th scope="col">Player</th>
@@ -130,38 +138,66 @@ function syncRealPlayerSelection(output, result) {
   const rows = result.details.changes, byId = new Map(rows.map(row => [row.id, row]));
   const body = list.querySelector('[data-real-player-rows]');
   const search = list.querySelector('[data-real-player-search]'), filter = list.querySelector('[data-real-player-filter]');
+  const team = list.querySelector('[data-real-player-team]'), sort = list.querySelector('[data-real-player-sort]');
+  const countLabel = list.querySelector('[data-real-player-matching]');
   const pager = list.querySelector('[data-real-player-pages]'), pageLabel = list.querySelector('[data-real-player-page]');
   const prev = list.querySelector('[data-real-player-prev]'), next = list.querySelector('[data-real-player-next]');
   const top = list.querySelector('[data-real-player-top]'), ratings = list.querySelector('[data-real-player-ratings]');
-  const ratingIds = rows.filter(row => row.available && row.action === 'ratings').map(row => row.id);
-  let page = 0;
+  const dynastyRatings = list.querySelector('[data-real-player-dynasty-ratings]');
+  const {filterRows,ratingScope,toggleRatings,recommendedAdditions,selectedCounts} = ToolkitRealPlayerReview;
+  const ratingIds = ratingScope(rows);
+  let page = 0, matching = [], matchingRatings = [];
   const update = () => {
     if (!status) return;
-    status.textContent = `${chosen.size} selected`;
-    if (apply) apply.disabled = chosen.size === 0;
+    const total = chosen.size.toLocaleString();
+    status.textContent = `${total} selected across all teams`;
+    const counts = selectedCounts(chosen,byId);
+    const breakdown = [[counts.replace,'replacement'],[counts.ratings,'rating update'],[counts.protect,'protection update']]
+      .filter(([count])=>count).map(([count,title])=>`${count.toLocaleString()} ${title}${count===1?'':'s'}`);
+    if (label && chosen.size) label.textContent = `${total} selected across all teams`;
+    if (label && !chosen.size) label.textContent = 'Apply selected changes';
+    if (note && result.details.canApply) note.textContent = [...breakdown,'A backup will be created.'].join(' · ');
+    if (apply) {
+      apply.disabled = chosen.size === 0;
+      apply.textContent = chosen.size && breakdown.length === 1 ? `Apply ${breakdown[0]}` : 'Back Up & Apply';
+    }
     const occupied = new Set([...chosen].map(id => byId.get(id)?.slot));
     for (const input of body.querySelectorAll('[data-real-player-import]')) {
       input.checked = chosen.has(input.dataset.realPlayerImport);
       input.disabled = !input.checked && occupied.has(byId.get(input.dataset.realPlayerImport)?.slot);
       input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
     }
-    if (ratings) ratings.textContent = ratingIds.every(id => chosen.has(id)) ? 'Clear Rating Selections' : 'Select All Rating Updates';
+    if (top) {
+      const count = recommendedAdditions(matching,chosen,byId).length;
+      top.disabled = !count;
+      top.textContent = count ? `Add ${count.toLocaleString()} Top-Rated Replacements` : 'Add Top-Rated Replacements';
+    }
+    if (ratings) {
+      ratings.hidden = !matchingRatings.length || matchingRatings.length === ratingIds.length;
+      ratings.disabled = !matchingRatings.length;
+      const clear = matchingRatings.length > 0 && matchingRatings.every(id=>chosen.has(id));
+      ratings.textContent = `${clear?'Clear':'Select'} ${matchingRatings.length.toLocaleString()} Matching Rating Updates`;
+    }
+    if (dynastyRatings) {
+      const clear = ratingIds.every(id=>chosen.has(id));
+      dynastyRatings.textContent = `${clear?'Clear':'Select'} All ${ratingIds.length.toLocaleString()} Dynasty Rating Updates`;
+    }
   };
   const draw = () => {
-    const needle = search.value.trim().toLowerCase();
-    const matching = rows.filter(row => (!filter.value || (row.action ?? 'unavailable') === filter.value) &&
-      (!needle || `${row.player} ${row.team} ${row.replaces ?? ''}`.toLowerCase().includes(needle)));
+    matching = filterRows(rows,{query:search.value,action:filter.value,team:team.value,sort:sort.value});
+    matchingRatings = ratingScope(matching);
     const pageSize = 50, start = page * pageSize;
     const visible = matching.slice(start, start + pageSize);
     body.innerHTML = visible.length ? realPlayersRows(visible, Boolean(status), chosen) :
       `<tr><td colspan="${status ? 7 : 6}">No matching players.</td></tr>`;
     pager.hidden = matching.length <= pageSize;
+    countLabel.textContent = `${matching.length.toLocaleString()} matching`;
     pageLabel.textContent = `${start + 1}–${start + visible.length} of ${matching.length.toLocaleString()}`;
     prev.disabled = page === 0;
     next.disabled = start + visible.length >= matching.length;
     update();
   };
-  search.oninput = filter.onchange = () => { page = 0; draw(); };
+  search.oninput = filter.onchange = team.onchange = sort.onchange = () => { page = 0; draw(); };
   prev.onclick = () => { page--; draw(); };
   next.onclick = () => { page++; draw(); };
   body.addEventListener('change', event => {
@@ -172,14 +208,19 @@ function syncRealPlayerSelection(output, result) {
     update();
   });
   top?.addEventListener('click', () => {
-    for (const row of rows) if (row.available && row.recommended) chosen.add(row.id);
-    else if (row.action === 'replace') chosen.delete(row.id);
+    for (const row of recommendedAdditions(matching,chosen,byId)) chosen.add(row.id);
     update();
   });
   ratings?.addEventListener('click', () => {
-    const clear = ratingIds.every(id => chosen.has(id));
-    for (const id of ratingIds) if (clear) chosen.delete(id);
-    else chosen.add(id);
+    toggleRatings(chosen,matchingRatings);
+    update();
+  });
+  dynastyRatings?.addEventListener('click', async () => {
+    const clear = ratingIds.every(id=>chosen.has(id));
+    const title = clear ? 'Clear Dynasty Rating Selections?' : 'Select All Dynasty Rating Updates?';
+    const info = clear ? 'This clears rating selections across every team.' : `This selects ${ratingIds.length.toLocaleString()} rating updates across every team.`;
+    if (!await appConfirm(title,info,clear?'Clear Ratings':'Select Dynasty Ratings') || !list.isConnected) return;
+    toggleRatings(chosen,ratingIds);
     update();
   });
   draw();
