@@ -24,7 +24,9 @@
 .focused-review-modes [aria-pressed="true"] { border-color: var(--action); }
 .focused-review-fix:not([hidden]) { margin-bottom: 8px; }
 .focused-review-records { flex: 1; overflow: auto; scrollbar-gutter: stable; min-height: 0; }
-.focused-review-records button[data-fr-row] { display: block; width: 100%; min-height: 51px; padding: 8px 12px; text-align: start; text-transform: none; background: transparent; color: var(--text); border: 0; border-bottom: 1px solid var(--border); border-radius: 0; overflow-wrap: anywhere; }
+.focused-review-record { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.focused-review-record input { margin: 0 0 0 10px; flex: none; }
+.focused-review-records button[data-fr-row] { display: block; flex: 1; min-width: 0; min-height: 51px; padding: 8px 12px; text-align: start; text-transform: none; background: transparent; color: var(--text); border: 0; border-radius: 0; overflow-wrap: anywhere; }
 .focused-review-records button[data-fr-row]:hover { background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
 .focused-review-records button[data-fr-row][aria-pressed="true"] { box-shadow: inset 3px 0 var(--action); background: color-mix(in srgb, var(--action) 13%, var(--surface)); }
 .focused-review-records button:focus-visible { outline-offset: -2px; }
@@ -32,7 +34,7 @@
 .focused-review-pages:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 7px 9px; border-top: 1px solid var(--border); font-size: .76rem; color: var(--muted); flex-wrap: wrap; }
 .focused-review-pages button, .focused-review-chips button { min-height: 32px; padding: 5px 7px; }
 .focused-review-inspect { min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 14px 19px 16px; overflow-wrap: anywhere; }
-.focused-review-inspect h3 { margin: 0; font-size: 1.33rem; line-height: 1.25; text-transform: none; }
+.focused-review .focused-review-inspect h3 { margin: 0; font-size: 1.33rem; line-height: 1.25; text-transform: none; }
 .focused-review-inspect h3:focus { outline: none; }
 .focused-review-meta, .focused-review-empty { margin: 4px 0 10px; color: var(--muted); }
 .focused-review-reason { margin: 0 0 10px; border-inline-start: 2px solid var(--action); background: color-mix(in srgb, var(--action) 8%, var(--surface)); padding: 7px 10px; }
@@ -50,6 +52,10 @@
 .focused-review .focused-conflict { color: var(--danger); border-color: var(--danger); }
 .focused-mapper-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
 .focused-mapper-actions button[aria-pressed="true"] { border-color: var(--action); }
+.focused-review-bulk { margin-top: 6px; }
+.focused-review-bulk > summary { cursor: pointer; font-size: .8rem; font-weight: 650; text-transform: uppercase; }
+.focused-review-bulk > div { margin-top: 5px; display: grid; gap: 6px; }
+.focused-review-bulk .button { min-height: 34px; padding: 5px 8px; text-align: start; }
 .focused-archive-header { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .focused-archive-header .focused-review-state { text-transform: uppercase; font-size: .78rem; font-weight: 700; }
 #saved-review-output .focused-review-grid { min-height: min(65vh, 520px); max-height: 75vh; }

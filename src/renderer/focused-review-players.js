@@ -1,0 +1,99 @@
+function playerComparison(row, result, inspect) {
+  const edit = (label, before, after) => ({label,before,after});
+  const kind = result.resultKind;
+  if (kind === 'real-players') {
+    const action = row.action ?? (row.replaces ? 'replace' : '');
+    const rating = change => edit(change.field === 'PlayerType' ? 'Archetype' : reviewFieldLabel(change.field),
+      realPlayerProfileValue(change.field, change.before), realPlayerProfileValue(change.field, change.after));
+    const edits = action === 'replace' ? [
+      edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.previousOverall),displayRating(row.overall)),
+      ...(row.appearance ? [edit('Appearance',null,row.appearance)] : [])
+    ] : action === 'ratings' ? (row.ratingChanges ?? []).map(rating) :
+      action === 'protect' ? [edit('EA player protection','Off','On')] : [];
+    return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>${edits.length ?
+      reviewComparison(edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}`;
+  }
+  if (kind === 'player-dna') {
+    return `${reviewComparison((row.changes ?? []).map(change => edit(change.label,change.before,change.after)))}
+      ${(row.notices ?? []).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}`;
+  }
+  if (kind === 'roster-generator') {
+    const before = row.before ?? {}, after = row.fields ?? {};
+    const fields = [['Position','Position'],['JerseyNum','Jersey'],['SchoolYear','Class'],['PlayerType','Archetype'],
+      ['TraitDevelopment','Development'],['OverallRating','Overall'],['PLYR_HOME_TOWN','Hometown']];
+    const edits = [edit('Player',row.oldPlayer,row.player), ...fields.map(([key,label]) =>
+      edit(label,realPlayerProfileValue(key,before[key]),realPlayerProfileValue(key,after[key])))];
+    return `${reviewComparison(edits,['Outgoing','Generated'])}
+      <details class="focused-review-extra"><summary>Player &amp; Generation Details</summary><div>${rosterGeneratorResults({...result,details:{...result.details,changes:[row]}})}</div></details>`;
+  }
+  if (kind === 'team-boost') {
+    const changes = row.changes ?? [row];
+    const reason = displayRatingText(row.qualification ?? row.reason ?? 'The player qualified for the selected team boost.');
+    return `<p class="focused-review-reason">${escapeHtml(reason)}</p>${reviewComparison(changes.map(change =>
+      edit(change.label ?? reviewFieldLabel(change.rating),displayRating(change.oldRating),displayRating(change.newRating))))}`;
+  }
+  if (kind === 'commentary-id') {
+    return `<p class="focused-review-reason">${escapeHtml([row.decision,row.method,row.matchedName].filter(Boolean).join(' · '))}</p>${reviewComparison([edit('Commentary ID',row.currentId,row.proposedId)])}`;
+  }
+  if (kind === 'nil-toggle') {
+    return reviewComparison([edit('NIL status',row.currentValue ? 'On' : 'Off',row.proposedValue ? 'On' : 'Off')]);
+  }
+  if (kind === 'dealbreaker-fixer') {
+    return `<p class="focused-review-reason">${escapeHtml(displayRatingText(row.context))}</p>${reviewComparison([
+      edit('Dealbreaker',row.currentValue,row.proposedValue),edit('Ideal pitch',row.currentPitch ?? 'None',row.proposedPitch ?? 'None')
+    ])}`;
+  }
+  return `<p class="focused-review-reason">${escapeHtml([row.reason ?? 'Allocation rule',row.identity?.label,row.fallback ? 'Fallback allocation' : ''].filter(Boolean).join(' · '))}</p>
+    ${reviewComparison([edit('Jersey number',row.oldNumber,row.newNumber)])}`;
+}
+
+function reviewFieldLabel(key) {
+  return String(key ?? 'Attribute').replace(/[_-]/g,' ').replace(/([a-z])([A-Z0-9])/g,'$1 $2');
+}
+
+const realPlayerActionLabels = {replace:'Replacement',ratings:'Rating update',protect:'EA protection',unavailable:'Unavailable'};
+
+function focusedRealPlayerState(result, rows, enabled) {
+  const api = ToolkitRealPlayerReview;
+  const chosen = realPlayersSelections.get(result) ?? new Set();
+  if (enabled) realPlayersSelections.set(result,chosen);
+  const lookup = new Map(rows.map(row => [row.id,row]));
+  const ratings = api.ratingScope(rows);
+  return {enabled,rows,chosen,lookup,ratings,api};
+}
+
+function realReviewCounts(real) {
+  const counts = real.api.selectedCounts(real.chosen,real.lookup);
+  return [[counts.replace,'replacement'],[counts.ratings,'rating update'],[counts.protect,'protection update']]
+    .filter(([count]) => count).map(([count,label]) => `${reviewNumber(count)} ${label}${count===1?'':'s'}`);
+}
+
+function focusedRealBulk(bulk, real) {
+  if (!bulk || !real.enabled) return;
+  const suggestions = real.api.recommendedAdditions(real.matching,real.chosen,real.lookup);
+  const matching = real.api.ratingScope(real.matching);
+  const clear = scope => scope.length && scope.every(id => real.chosen.has(id));
+  const controls = [];
+  if (suggestions.length) controls.push(['top',`Add ${reviewNumber(suggestions.length)} Top-Rated Replacements`]);
+  if (matching.length && matching.length < real.ratings.length) controls.push(['matching',`${clear(matching) ? 'Clear' : 'Select'} ${reviewNumber(matching.length)} Matching Rating Updates`]);
+  if (real.ratings.length) controls.push(['dynasty',`${clear(real.ratings) ? 'Clear' : 'Select'} All ${reviewNumber(real.ratings.length)} Dynasty Rating Updates`]);
+  bulk.hidden = controls.length === 0;
+  bulk.querySelector('div').innerHTML = controls.map(([id,label]) =>
+    `<button type="button" class="button secondary" data-fr-bulk-action="${id}">${label}</button>`).join('');
+}
+
+async function focusedRealBulkAction(button, real, root) {
+  const action = button.dataset.frBulkAction;
+  if (action === 'top') {
+    for (const row of real.api.recommendedAdditions(real.matching,real.chosen,real.lookup)) real.chosen.add(row.id);
+  } else if (action === 'matching') {
+    real.api.toggleRatings(real.chosen,real.api.ratingScope(real.matching));
+  } else {
+    const clear = real.ratings.every(id => real.chosen.has(id));
+    const title = clear ? 'Clear Dynasty Rating Selections?' : 'Select All Dynasty Rating Updates?';
+    const message = clear ? 'This clears rating selections across every team.' : `This selects ${reviewNumber(real.ratings.length)} rating updates across every team.`;
+    if (!await appConfirm(title,message,clear ? 'Clear Ratings' : 'Select Dynasty Ratings') || !root.isConnected) return false;
+    real.api.toggleRatings(real.chosen,real.ratings);
+  }
+  return true;
+}

@@ -1,13 +1,25 @@
 const focusedReviewKinds = new Set([
-  'equipment-quickstart', 'freshman-equipment', 'equipment-reset', 'equipment-patcher', 'equipment-mapper'
+  'equipment-quickstart', 'freshman-equipment', 'equipment-reset', 'equipment-patcher', 'equipment-mapper',
+  'real-players', 'player-dna', 'roster-generator', 'commentary-id', 'team-boost', 'nil-toggle',
+  'dealbreaker-fixer', 'jersey-renumber', 'jersey-no-duplicates'
 ]);
+const focusedEquipmentKinds = new Set(['equipment-quickstart', 'freshman-equipment', 'equipment-reset', 'equipment-patcher', 'equipment-mapper']);
 
 const focusedReviewHeadings = {
   'equipment-quickstart': 'Outfit changes',
   'freshman-equipment': 'Outfit changes',
   'equipment-reset': 'Equipment resets',
   'equipment-patcher': 'Equipment fixes',
-  'equipment-mapper': 'Equipment rules'
+  'equipment-mapper': 'Equipment rules',
+  'real-players': 'Real player changes',
+  'player-dna': 'Player DNA changes',
+  'roster-generator': 'Roster replacements',
+  'commentary-id': 'Commentary matches',
+  'team-boost': 'Team rating changes',
+  'nil-toggle': 'NIL status changes',
+  'dealbreaker-fixer': 'Dealbreaker changes',
+  'jersey-renumber': 'Jersey number changes',
+  'jersey-no-duplicates': 'Jersey number changes'
 };
 
 function reviewNumber(value) {
@@ -19,7 +31,7 @@ function reviewSaveName(path) {
 }
 
 function reviewRowKey(row) {
-  return String(row.row ?? row.gameRow ?? row.id ?? JSON.stringify([row.team, row.player, row.position]));
+  return String(row.id ?? row.row ?? row.gameRow ?? JSON.stringify([row.team, row.player, row.position]));
 }
 
 function reviewPlayerLabel(row) {
@@ -53,8 +65,8 @@ function reviewValue(value, source) {
   return source ? mapperItemCaption(value, source) : escapeHtml(value);
 }
 
-function reviewComparison(edits) {
-  return `<table class="focused-comparison"><thead><tr><th scope="col">Change</th><th scope="col">Current</th><th scope="col">Proposed</th></tr></thead><tbody>${edits.map(item =>
+function reviewComparison(edits, [before,after] = ['Current','Proposed']) {
+  return `<table class="focused-comparison"><thead><tr><th scope="col">Change</th><th scope="col">${before}</th><th scope="col">${after}</th></tr></thead><tbody>${edits.map(item =>
     `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${reviewValue(item.before, item.beforeSource)}</td><td>${reviewValue(item.after, item.afterSource)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
 }
 
@@ -119,7 +131,8 @@ function focusedReviewScope(output, result, page, view) {
   const button = bar.querySelector('button');
   const title = bar.querySelector('strong');
   const note = bar.querySelector('span');
-  const count = Number(result.details?.changedPlayers ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
+  const summaryCount = result.summary?.find(entry => /^players (?:changed|updated|regenerated)$/i.test(entry.label))?.value;
+  const count = Number(result.details?.changedPlayers ?? summaryCount ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
   const blocking = result.details?.canApply === false || runIssues(result).blocked.length > 0;
   bar.querySelector('[data-fr-update-conflicts]')?.remove();
   if (view.mapper?.enabled && (view.mapper.pending || view.mapperDirty)) {
@@ -148,6 +161,15 @@ function focusedReviewScope(output, result, page, view) {
     button.textContent = count ? `Apply to ${reviewNumber(count)} Player${count === 1 ? '' : 's'}` : 'Apply';
     title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(count)} will change`;
     note.textContent = 'A backup will be created.';
+    if (result.resultKind === 'roster-generator') note.textContent += ' This replaces players on the selected teams' +
+      (result.details.statisticsReset ? ' and resets their season and career stats.' : '.');
+    if (view.real?.enabled) {
+      const breakdown = realReviewCounts(view.real);
+      button.textContent = breakdown.length === 1 ? `Apply ${breakdown[0]}` : 'Apply Selected Changes';
+      title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(view.real.chosen.size)} selected across all teams`;
+      note.textContent = [...breakdown,'A backup will be created.'].join(' · ');
+      button.disabled = !view.real.chosen.size;
+    }
     bar.hidden = false;
     if (blocking) button.disabled = true;
   } else {
@@ -160,13 +182,17 @@ function mountFocusedReview(output, result, archive) {
   const details = result.details ?? {};
   const status = runStatus(result);
   const readOnly = Boolean(archive);
-  const live = result.mode === 'preview' && Boolean(result.planId) && !readOnly;
+  const live = Boolean(result.planId) && !readOnly && ToolkitPreviewPages.supports(result.resultKind);
   const view = { page: details.previewPage?.index ?? 0, query: '', filters: {}, sort: '', selected: '', request: 0 };
   view.mapper = result.resultKind === 'equipment-mapper' && result.mode === 'preview' ? focusedMapperReview(result, readOnly) : null;
   const conflictRows = new Map(view.mapper?.entries.map(entry => [String(entry.player.row), entry]));
-  const index = live ? null : ToolkitPreviewPages.createIndex(archive?.rows ?? details.changes ?? []);
+  const allRows = archive?.rows ?? details.changes ?? [];
+  view.real = result.resultKind === 'real-players' ? focusedRealPlayerState(result,allRows,!readOnly && result.mode==='preview' && Boolean(result.planId)) : null;
+  const index = live || view.real ? null : ToolkitPreviewPages.createIndex(allRows,{groupByPlayer:result.resultKind === 'team-boost'});
   const fixes = result.resultKind === 'equipment-patcher' ? details.equipmentOverview?.byType ?? [] : [];
-  const facets = archive?.facets ?? details.previewFacets ?? {};
+  const facets = archive?.facets ?? details.previewFacets ?? Object.fromEntries(ToolkitPreviewPages.FIELDS.map(field =>
+    [field,[...new Set(allRows.map(row => row[field]).filter(Boolean))].sort()]));
+  const equipment = focusedEquipmentKinds.has(result.resultKind);
   const initial = index ? ToolkitPreviewPages.page(index, {size: 100}) : {
     changes: details.changes ?? [], totalMatches: details.totalMatches ?? details.totalPreviewRows ?? details.changes?.length ?? 0,
     totalPreviewRows: details.totalPreviewRows, previewPage: details.previewPage
@@ -183,14 +209,16 @@ function mountFocusedReview(output, result, archive) {
         <div class="focused-review-tools">
           ${fixes.length ? `<div class="focused-review-modes" role="group" aria-label="Browse fixes"><button type="button" class="button secondary" data-fr-mode="player" aria-pressed="false">By Player</button><button type="button" class="button secondary" data-fr-mode="fix" aria-pressed="true">By Fix</button></div>
           <label class="focused-review-fix">Fix <select data-fr-fix>${focusedReviewOptions(fixes.map(fix => [fix.type, equipmentCorrectionTitle(fix.type)]), fixes[0].type)}</select></label>` : ''}
-          <div class="focused-review-search"><input type="search" aria-label="Search review" placeholder="Search players or equipment" data-fr-search>
+          <div class="focused-review-search"><input class="input" type="search" aria-label="Search review" placeholder="${equipment ? 'Search players or equipment' : 'Search players or teams'}" data-fr-search>
           <details class="focused-review-filters"><summary>Filters</summary><div>
-            ${[['team','Team'], ['position','Position'], ['classYear','Class year']].filter(([key]) => facets[key]?.length)
+            ${(view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length)
               .map(([key,label]) => `<label>${label}<select data-fr-facet="${key}">${focusedReviewOptions([['','Any'],...facets[key].map(value => [value,value])])}</select></label>`).join('')}
-            ${currentRatingsDisplay() !== 'hidden' ? `<label>Sort<select data-fr-sort>${focusedReviewOptions([['','Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall']])}</select></label>` : ''}
+            ${view.real ? `<label>Change type<select data-fr-facet="action">${focusedReviewOptions([['','Any'],...Object.entries(realPlayerActionLabels)])}</select></label>` : ''}
+            <label>Sort<select data-fr-sort>${focusedReviewOptions([['',view.real ? 'Preview order' : 'Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall'],...(view.real ? [['name','Name']] : [])])}</select></label>
           </div></details></div>
           <div class="focused-review-chips" data-fr-chips hidden></div>
           <p class="focused-review-tally" data-fr-tally aria-live="polite"></p>
+          ${view.real?.enabled ? '<details class="focused-review-bulk" data-fr-bulk><summary>Selection Actions</summary><div></div></details>' : ''}
         </div>
         <div class="focused-review-records" data-fr-records></div>
         <div class="focused-review-pages" data-fr-pages></div>
@@ -238,7 +266,12 @@ function mountFocusedReview(output, result, archive) {
       const conflict = conflictRows.get(reviewRowKey(row));
       inspect.innerHTML = `<button type="button" class="button secondary focused-review-back" data-fr-back>Back to List</button>
         <h3 tabindex="-1">${escapeHtml(reviewPlayerLabel(row))}</h3><p class="focused-review-meta">${escapeHtml(reviewPlayerMeta(row))}</p>
-        ${conflict ? focusedMapperBody(row, conflict, view.mapper) : reviewEquipmentBody(row, result)}`;
+        ${conflict ? focusedMapperBody(row, conflict, view.mapper) : equipment ? reviewEquipmentBody(row, result) : playerComparison(row, result)}`;
+      if (result.resultKind === 'roster-generator') {
+        const selected = {...result,details:{...details,changes:[row]}};
+        bindRosterGeneratorDetails(inspect,selected);
+        bindTeamLogoFallbacks(inspect);
+      }
     }
     inspect.append(runDetails);
   }
@@ -249,7 +282,10 @@ function mountFocusedReview(output, result, archive) {
     const rows = page.changes;
     const row = rows.find(item => reviewRowKey(item) === view.selected) ?? rows[0];
     view.selected = row ? reviewRowKey(row) : '';
-    records.innerHTML = rows.map((item, i) => `<button type="button" data-fr-row="${i}" aria-pressed="${item === row}"><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ? '<small class="focused-conflict">Equipment conflict</small>' : ''}</button>`).join('');
+    records.innerHTML = rows.map((item, i) => `<div class="focused-review-record">${view.real?.enabled && item.available ?
+      `<input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}">` : ''}
+      <button type="button" data-fr-row="${i}" aria-pressed="${item === row}"><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ? '<small class="focused-conflict">Equipment conflict</small>' :
+      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : ''}</button></div>`).join('');
     const pages = root.querySelector('[data-fr-pages]');
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
@@ -260,15 +296,38 @@ function mountFocusedReview(output, result, archive) {
     chips.hidden = !active.length;
     chips.innerHTML = active.length ? `<span>${escapeHtml(active.join(' · '))}</span><button type="button" class="button secondary" data-fr-clear>Clear</button>` : '';
     drawDetail(row);
+    syncSelections();
     focusedReviewScope(output, result, page, view);
+  }
+
+  function syncSelections() {
+    if (!view.real?.enabled) return;
+    const {chosen,lookup} = view.real;
+    const occupied = new Set([...chosen].map(id => lookup.get(id)?.slot));
+    for (const input of records.querySelectorAll('[data-fr-select]')) {
+      const row = currentPage.changes[Number(input.dataset.frSelect)];
+      input.checked = chosen.has(row.id);
+      input.disabled = !input.checked && occupied.has(row.slot);
+      input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
+    }
+    focusedRealBulk(root.querySelector('[data-fr-bulk]'),view.real);
+  }
+
+  function realPage(page) {
+    const real = view.real;
+    real.matching = real.api.filterRows(real.rows,{query:view.query,team:view.filters.team,action:view.filters.action,sort:view.sort});
+    const total = real.matching.length, size = 50, pages = Math.max(1,Math.ceil(total / size));
+    const index = Math.min(Math.max(0,page),pages - 1), start = index * size, end = Math.min(start + size,total);
+    return {changes:real.matching.slice(start,end),totalMatches:total,totalPreviewRows:real.rows.length,
+      previewPage:{index,pages,start:total ? start + 1 : 0,end,total}};
   }
 
   async function requestPage(page, version) {
     root.setAttribute('aria-busy', 'true');
     try {
       const options = { query: view.query, filters: {...view.filters}, sort: view.sort, page };
-      const next = live
-        ? await window.cfbToolkit.searchPreview({ planId: result.planId, ...options })
+      const next = view.real ? realPage(page) : live
+        ? await window.cfbToolkit.searchPreview({ planId: result.planId, ...options, groupByPlayer:result.resultKind === 'team-boost' })
         : ToolkitPreviewPages.page(index, options);
       if (!root.isConnected || version !== view.request) return;
       records.scrollTop = 0;
@@ -302,6 +361,14 @@ function mountFocusedReview(output, result, archive) {
   });
   root.addEventListener('change', event => {
     const input = event.target;
+    if (input.matches('[data-fr-select]')) {
+      const row = currentPage.changes[Number(input.dataset.frSelect)];
+      if (input.checked) view.real.chosen.add(row.id);
+      else view.real.chosen.delete(row.id);
+      syncSelections();
+      focusedReviewScope(output,result,currentPage,view);
+      return;
+    }
     if (input.matches('[data-fr-facet]')) {
       view.filters[input.dataset.frFacet] = input.value;
     } else if (input.matches('[data-fr-sort]')) {
@@ -311,7 +378,7 @@ function mountFocusedReview(output, result, archive) {
     } else return;
     refresh();
   });
-  root.addEventListener('click', event => {
+  root.addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.matches('[data-fr-row]')) {
@@ -343,6 +410,12 @@ function mountFocusedReview(output, result, archive) {
       refresh();
     } else if (button.matches('[data-fr-outfit]') && inspectedRow) {
       openQuickstartOutfit(inspectedRow);
+    } else if (button.matches('[data-fr-bulk-action]')) {
+      if (await focusedRealBulkAction(button,view.real,root) && root.isConnected) {
+        syncSelections();
+        root.querySelector('[data-fr-bulk] summary')?.focus({preventScroll:true});
+        focusedReviewScope(output,result,currentPage,view);
+      }
     } else if (button.matches('[data-fr-conflict-choice]') && inspectedRow) {
       const entry = conflictRows.get(reviewRowKey(inspectedRow));
       view.mapper.decisions.players[entry.player.row] = button.dataset.frConflictChoice;
@@ -368,7 +441,8 @@ function mountFocusedReview(output, result, archive) {
       refresh();
     }
   };
-  drawPage(initial);
+  drawPage(view.real ? realPage(0) : initial);
+  if (live && result.resultKind === 'team-boost') refresh();
   if (fixes.length) {
     view.filters.fix = fixes[0].type;
     refresh();

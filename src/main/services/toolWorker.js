@@ -88,7 +88,7 @@ async function execute(action, payload) {
     }
     return {result, reviewAvailable, reviewError, appliedSaveFingerprint};
   }
-  if (action === 'search') return searchPlanRows(payload.planId, payload.query, 100, payload.filters,payload.page,payload.sort);
+  if (action === 'search') return searchPlanRows(payload.planId, payload.query, 100, payload.filters,payload.page,payload.sort,payload.groupByPlayer);
   if (action === 'mapperTargets') return queryMapperTargets(payload);
   if (action === 'donors') return prepareEquipmentDonors(context);
   if (action === 'clearMemory') {

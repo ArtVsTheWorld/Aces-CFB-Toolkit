@@ -15,7 +15,19 @@
     if(left===null || right===null) return Number(left===null)-Number(right===null);
     return direction==='overall-asc' ? left-right : right-left;
   }
-  function createIndex(rows){return {rows:[...rows].map((row,index)=>({row,index})).sort((a,b)=>compare(a.row,b.row)||a.index-b.index).map(item=>item.row),text:new Map(),key:null,matches:null};}
+  function groupPlayerChanges(rows) {
+    const grouped = new Map();
+    for (const row of rows) {
+      const key = row.row ?? JSON.stringify([row.team,row.player,row.position]);
+      if (!grouped.has(key)) grouped.set(key,{...row,changes:[]});
+      grouped.get(key).changes.push(row);
+    }
+    return [...grouped.values()];
+  }
+  function createIndex(rows,{groupByPlayer=false}={}){
+    const source = groupByPlayer ? groupPlayerChanges(rows) : rows;
+    return {rows:[...source].map((row,index)=>({row,index})).sort((a,b)=>compare(a.row,b.row)||a.index-b.index).map(item=>item.row),text:new Map(),key:null,matches:null};
+  }
   function page(index,{query='',filters={},page=0,size=PAGE_SIZE,sort=''}={}){
     const needle=String(query??'').trim().toLowerCase(),selected=FIELDS.map(field=>String(filters?.[field]??'').trim()),fix=String(filters.fix??''),key=JSON.stringify([needle,...selected,fix,sort]);
     if(index.key!==key){
