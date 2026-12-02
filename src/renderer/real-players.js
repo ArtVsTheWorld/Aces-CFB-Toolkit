@@ -14,14 +14,23 @@ function realPlayersPage(tool) {
         <button type="button" class="button secondary" data-real-players-choose>Choose Donor File</button>
       </section>
       <input type="hidden" id="real-players-donor" data-ephemeral-setting>
-      <p class="notice warning">Imports must match the 2026 FBS roster and replace a verified EA fictional player on the same team and at the same position.</p>`)}
+      <label class="toggle-card original-ea-protection">
+        <input type="checkbox" role="switch" id="real-players-existing-ratings" data-ephemeral-setting>
+        <span><strong>Import Ratings for Existing Real Players</strong><small>Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
+        <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
+      </label>
+      <p class="notice warning">Replacements use a verified EA fictional player on the same team and at the same position.</p>`)}
     </div>
     <footer class="ui-flow-actions actions"><button type="button" class="button" id="preview" disabled>Preview Imports</button></footer>
-  </section></div>${standardPreviewWorkspace('Review Player Imports', 'Review the 2026 FBS matches and the roster slots they will replace.', 'apply', 'Back Up & Import')}`;
+  </section></div>${standardPreviewWorkspace('Review Player Changes', 'Review replacements, rating updates and protection updates.', 'apply', 'Back Up & Apply')}`;
   bindCommon();
   bindRun(tool.id);
   const field = content.querySelector('#real-players-donor');
   const choose = content.querySelector('[data-real-players-choose]');
+  content.querySelector('#real-players-existing-ratings').addEventListener('change', () => {
+    state.genericPreviews.delete(tool.id);
+    content.querySelector('#apply').disabled = true;
+  });
   const activePath = state.activeSave.path;
   choose.addEventListener('click', async () => {
     try {
@@ -39,68 +48,141 @@ function realPlayersPage(tool) {
   });
 }
 
+function realPlayerProfileValue(field, value) {
+  if (field === 'PlayerType' || field === 'TraitDevelopment') {
+    return String(value).replace(/^[^_]+_/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  }
+  return displayRatingField(field, value);
+}
+
+function realPlayersRows(rows, interactive, chosen) {
+  return rows.map(row => {
+    const action = row.action ?? 'replace';
+    const label = action === 'replace' ? `Import ${row.player}, replacing ${row.replaces}` :
+      action === 'ratings' ? `Update ratings for ${row.player}` : `Enable EA protection for ${row.player}`;
+    const ovr = displayRating(row.overall);
+    const previous = displayRating(row.previousOverall);
+    const comparison = action === 'ratings' && ovr !== previous ? `${previous} → ${ovr}` : ovr;
+    const ratingCount = row.ratingChanges?.length ?? 0;
+    const ratingDetails = ratingCount ? `<details><summary>${ratingCount} ${ratingCount === 1 ? 'change' : 'changes'}</summary><ul>${
+      row.ratingChanges.map(({ field, before, after }) => {
+        const name = field === 'PlayerType' ? 'Archetype' : field.replace(/([a-z])([A-Z0-9])/g, '$1 $2');
+        return `<li>${escapeHtml(name)} · ${escapeHtml(realPlayerProfileValue(field,before))} → ${escapeHtml(realPlayerProfileValue(field,after))}</li>`;
+      }).join('')}</ul></details>` : '';
+    return `<tr>
+      ${interactive ? `<td>${row.available ? `<input type="checkbox" aria-label="${escapeHtml(label)}"
+        data-real-player-import="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}>` : '—'}</td>` : ''}
+      <td><strong>${escapeHtml(row.player)}</strong></td><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.position)}</td>
+      <td>${escapeHtml(comparison)}</td><td>${row.replaces ? escapeHtml(row.replaces) : '—'}</td>
+      <td><strong>${escapeHtml(row.status)}</strong><div class="muted">${escapeHtml(row.reason)}</div>
+      ${row.appearance ? `<div class="muted">${escapeHtml(row.appearance)}</div>` : ''}${ratingDetails}</td></tr>`;
+  }).join('');
+}
+
 function realPlayersResults(result) {
   const rows = result.details?.changes ?? [];
   const interactive = Boolean(result.planId && result.mode === 'preview' && state.page === 'real-players');
   const chosen = realPlayersSelections.get(result) ?? new Set();
   const reference = result.details.fbsReference;
   const sourceLabel = reference ? ` · ${reference.provider} ${reference.season} FBS · ${reference.teamCount} teams` : '';
-  if (!rows.length) return '<p class="empty">No missing players with usable donor evidence were found.</p>';
+  if (!rows.length) return '<p class="empty">No verified player changes were found.</p>';
+  const ratings = rows.some(row => row.action === 'ratings');
+  const protection = rows.some(row => row.action === 'protect');
   return `<section data-real-player-list>
     <div class="real-players-review-toolbar">
       <span class="muted">${escapeHtml((result.details.donorName ?? '') + sourceLabel)}</span>
       ${interactive ? `<span role="status" data-real-player-selected>0 selected</span>
-        ${result.details.canApply ? '<button type="button" class="button secondary" data-real-player-top>Select Top-Rated</button>' : ''}` : ''}
+        ${rows.some(row => row.available && row.recommended) ? '<button type="button" class="button secondary" data-real-player-top>Select Top-Rated Replacements</button>' : ''}
+        ${ratings ? '<button type="button" class="button secondary" data-real-player-ratings>Select All Rating Updates</button>' : ''}` : ''}
     </div>
-    <div class="preview-scroll" tabindex="0" role="region" aria-label="Player import review"><table><thead><tr>${interactive ? '<th scope="col">Import</th>' : ''}<th scope="col">Player</th>
-      <th scope="col">Team</th><th scope="col">Position</th><th scope="col">Donor OVR</th><th scope="col">Roster Slot</th><th scope="col">Review</th></tr></thead>
-      <tbody>${rows.map(row => `<tr>
-        ${interactive ? `<td>${row.available ? `<input type="checkbox" aria-label="Import ${escapeHtml(row.player)}, replacing ${escapeHtml(row.replaces)}"
-          data-real-player-import="${escapeHtml(row.id)}" data-real-player-slot="${escapeHtml(row.slot)}"
-          ${row.recommended ? 'data-real-player-recommended ' : ''}${chosen.has(row.id) ? 'checked' : ''}>` : '—'}</td>` : ''}
-        <td><strong>${escapeHtml(row.player)}</strong></td><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.position)}</td>
-        <td>${escapeHtml(displayRating(row.overall))}</td>
-        <td>${row.replaces ? escapeHtml(row.replaces) : '—'}</td>
-        <td><strong>${escapeHtml(row.status)}</strong><div class="muted">${escapeHtml(row.reason)}</div>
-        ${row.appearance ? `<div class="muted">${escapeHtml(row.appearance)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
+    <div class="real-players-review-toolbar">
+      <input class="input" type="search" aria-label="Find player or team" placeholder="Find player or team" data-real-player-search>
+      <select aria-label="Filter by change type" data-real-player-filter>
+        <option value="">All changes</option><option value="replace">Replacements</option>
+        ${ratings ? '<option value="ratings">Rating updates</option>' : ''}
+        ${protection ? '<option value="protect">EA protection</option>' : ''}
+        ${rows.some(row => !row.available && !row.action) ? '<option value="unavailable">Unavailable</option>' : ''}
+      </select>
+    </div>
+    <div class="preview-scroll" tabindex="0" role="region" aria-label="Player import review"><table><thead><tr>${interactive ? '<th scope="col">Select</th>' : ''}<th scope="col">Player</th>
+      <th scope="col">Team</th><th scope="col">Position</th><th scope="col">OVR</th><th scope="col">Replaces</th><th scope="col">Review</th></tr></thead>
+      <tbody data-real-player-rows>${realPlayersRows(rows.slice(0, 50), interactive, chosen)}</tbody></table></div>
+    <div class="real-players-review-toolbar" data-real-player-pages hidden>
+      <button type="button" class="button secondary" data-real-player-prev>Previous</button>
+      <span role="status" data-real-player-page></span>
+      <button type="button" class="button secondary" data-real-player-next>Next</button>
+    </div></section>`;
 }
 
 function syncRealPlayerSelection(output, result) {
   const status = output.querySelector('[data-real-player-selected]');
+  const list = output.querySelector('[data-real-player-list]');
   const bar = output.closest('.standard-preview-workspace')?.querySelector('.preview-apply-bar');
   const label = bar?.querySelector('strong'), note = bar?.querySelector('span');
   if (result.mode === 'preview' && label && note) {
-    label.textContent = 'Import selected players';
-    note.textContent = result.details.canApply ? 'A backup is created before the selected roster slots are replaced.' : 'No safe roster slots are available for this preview.';
+    label.textContent = 'Apply selected changes';
+    note.textContent = result.details.canApply ? 'A backup is created before the selected changes are written.' : 'No verified changes are available for this preview.';
   }
-  if (!status) return;
+  if (!list) return;
   const chosen = realPlayersSelections.get(result) ?? new Set();
   realPlayersSelections.set(result, chosen);
   const apply = content.querySelector('#apply');
-  const inputs = [...output.querySelectorAll('[data-real-player-import]')];
+  const rows = result.details.changes, byId = new Map(rows.map(row => [row.id, row]));
+  const body = list.querySelector('[data-real-player-rows]');
+  const search = list.querySelector('[data-real-player-search]'), filter = list.querySelector('[data-real-player-filter]');
+  const pager = list.querySelector('[data-real-player-pages]'), pageLabel = list.querySelector('[data-real-player-page]');
+  const prev = list.querySelector('[data-real-player-prev]'), next = list.querySelector('[data-real-player-next]');
+  const top = list.querySelector('[data-real-player-top]'), ratings = list.querySelector('[data-real-player-ratings]');
+  const ratingIds = rows.filter(row => row.available && row.action === 'ratings').map(row => row.id);
+  let page = 0;
   const update = () => {
+    if (!status) return;
     status.textContent = `${chosen.size} selected`;
     if (apply) apply.disabled = chosen.size === 0;
-    const occupied = new Set(inputs.filter(input => input.checked).map(input => input.dataset.realPlayerSlot));
-    for (const input of inputs) {
-      input.disabled = !input.checked && occupied.has(input.dataset.realPlayerSlot);
+    const occupied = new Set([...chosen].map(id => byId.get(id)?.slot));
+    for (const input of body.querySelectorAll('[data-real-player-import]')) {
+      input.checked = chosen.has(input.dataset.realPlayerImport);
+      input.disabled = !input.checked && occupied.has(byId.get(input.dataset.realPlayerImport)?.slot);
       input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
     }
+    if (ratings) ratings.textContent = ratingIds.every(id => chosen.has(id)) ? 'Clear Rating Selections' : 'Select All Rating Updates';
   };
-  inputs.forEach(input => input.addEventListener('change', () => {
+  const draw = () => {
+    const needle = search.value.trim().toLowerCase();
+    const matching = rows.filter(row => (!filter.value || (row.action ?? 'unavailable') === filter.value) &&
+      (!needle || `${row.player} ${row.team} ${row.replaces ?? ''}`.toLowerCase().includes(needle)));
+    const pageSize = 50, start = page * pageSize;
+    const visible = matching.slice(start, start + pageSize);
+    body.innerHTML = visible.length ? realPlayersRows(visible, Boolean(status), chosen) :
+      `<tr><td colspan="${status ? 7 : 6}">No matching players.</td></tr>`;
+    pager.hidden = matching.length <= pageSize;
+    pageLabel.textContent = `${start + 1}–${start + visible.length} of ${matching.length.toLocaleString()}`;
+    prev.disabled = page === 0;
+    next.disabled = start + visible.length >= matching.length;
+    update();
+  };
+  search.oninput = filter.onchange = () => { page = 0; draw(); };
+  prev.onclick = () => { page--; draw(); };
+  next.onclick = () => { page++; draw(); };
+  body.addEventListener('change', event => {
+    const input = event.target.closest('[data-real-player-import]');
+    if (!input) return;
     if (input.checked) chosen.add(input.dataset.realPlayerImport);
     else chosen.delete(input.dataset.realPlayerImport);
     update();
-  }));
-  output.querySelector('[data-real-player-top]')?.addEventListener('click', () => {
-    chosen.clear();
-    for (const input of inputs) {
-      input.checked = input.hasAttribute('data-real-player-recommended');
-      if (input.checked) chosen.add(input.dataset.realPlayerImport);
-    }
+  });
+  top?.addEventListener('click', () => {
+    for (const row of rows) if (row.available && row.recommended) chosen.add(row.id);
+    else if (row.action === 'replace') chosen.delete(row.id);
     update();
   });
-  update();
+  ratings?.addEventListener('click', () => {
+    const clear = ratingIds.every(id => chosen.has(id));
+    for (const id of ratingIds) if (clear) chosen.delete(id);
+    else chosen.add(id);
+    update();
+  });
+  draw();
 }
 
 function realPlayersSelection(result) {

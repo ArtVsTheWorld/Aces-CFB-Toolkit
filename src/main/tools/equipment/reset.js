@@ -126,7 +126,7 @@ export async function runEquipmentReset(context) {
       if (!after) { skip('No verified on-field outfit'); continue; }
       if (isDeepStrictEqual(before,after)) { unchanged++; continue; }
       draft.table.records[visual].RawData = JSON.stringify(after);
-      proposals.set(visual,{...info,original,visual,exact,eaFallback:ea.protected&&!exact,tattoosProtected,donor:donor.name,donorPosition:displayPosition(donor.position)});
+      proposals.set(visual,{...info,original,visual,exact,eaFallback:(ea.status==='original'||ea.status==='conflict')&&!exact,tattoosProtected,donor:donor.name,donorPosition:displayPosition(donor.position)});
     } catch { skip('Equipment data could not be read safely'); }
   }
   const {assignments,skippedRows} = finalizeVisualDraft(draft);

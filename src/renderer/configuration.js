@@ -19,7 +19,7 @@ function createConfigurationDialog({ title, titleHelp = "", description = "", ey
   return dialog;
 }
 function closeConfigurationDialogs() { document.querySelectorAll("dialog.configuration-dialog").forEach(dialog => dialog.closeEditor()); }
-function originalEaProtectionMarkup(id, description = 'Keep players matched to the built-in EA roster reference.') {
+function originalEaProtectionMarkup(id, description = 'Keep verified original EA players and players added by Real Players.') {
   return `<label class="toggle-card original-ea-protection">
     <input type="checkbox" role="switch" id="${id}" aria-labelledby="${id}-label" aria-describedby="${id}-description" checked>
     <span><strong id="${id}-label">Protect Original EA Roster Players</strong><small id="${id}-description">${escapeHtml(description)}</small></span>

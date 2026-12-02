@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {ORIGINAL_EA_REFERENCE,originalEaIdentity,isOriginalEaPlayer,originalEaProtectionEnabled,originalEaProtectionAudit} from '../src/main/services/originalEaPlayers.js';
+import {ORIGINAL_EA_REFERENCE,importedRealPlayerAsset,originalEaIdentity,isOriginalEaPlayer,originalEaProtectionEnabled,originalEaProtectionAudit} from '../src/main/services/originalEaPlayers.js';
 import {patchPlayerCommentary} from '../src/main/tools/commentary/patcher.js';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 import {makeEligible} from '../src/main/tools/equipment/shared.js';
@@ -26,7 +26,22 @@ test('names and recycled presentation IDs never produce a false real-player matc
 test('normalizers migrate older protection intent while the explicit new option takes priority',()=>{
  for(const [options,expected]of [[{},true],[{skipNilPlayers:false},false],[{renumberNilPlayers:true},false],[{renumberNilPlayers:false},true],[{protectOriginalEaPlayers:false,skipNilPlayers:true},false]]){assert.equal(originalEaProtectionEnabled(options),expected);assert.equal(normalizeEquipmentOptions(options,false).protectOriginalEaPlayers,expected);}
  assert.throws(()=>originalEaProtectionEnabled({protectOriginalEaPlayers:'false'}),/on or off/);
- const audit=originalEaProtectionAudit([real,filler,generated]);assert.equal(audit.protectedPlayers,1);assert.deepEqual(audit.counts,{original:1,fictional:1,conflict:0,unknown:1});
+ const audit=originalEaProtectionAudit([real,filler,generated]);assert.equal(audit.protectedPlayers,1);assert.deepEqual(audit.counts,{original:1,imported:0,fictional:1,conflict:0,unknown:1});
+});
+test('a verified import uses the EA protection setting even after NIL, team or rating changes',()=>{
+ const presentation=502842;
+ const imported={FirstName:'Husan',LastName:'Longstreet',PresentationId:presentation,Position:'QB',TeamIndex:1,
+  IsNIL:false,PLYR_ASSETNAME:importedRealPlayerAsset('Husan','Longstreet',presentation)};
+ assert.equal(originalEaIdentity(imported).status,'imported');
+ assert.equal(isOriginalEaPlayer({...imported,TeamIndex:3,IsNIL:true,OverallRating:99}),true);
+ assert.equal(isOriginalEaPlayer({...imported,PresentationId:502843}),false);
+ assert.equal(isOriginalEaPlayer({...imported,FirstName:'Player'}),false);
+ assert.equal(isOriginalEaPlayer({...imported,PLYR_ASSETNAME:'LongstreetHusan_502842'}),false);
+ assert.equal(originalEaProtectionAudit([imported,real]).protectedPlayers,2);
+ assert.equal(originalEaProtectionAudit([imported,real],false).protectedPlayers,0);
+ assert.equal(makeEligible(normalizeEquipmentOptions({},false),new Map(),new Set())(imported),false);
+ assert.equal(makeEligible(normalizeEquipmentOptions({protectOriginalEaPlayers:false},false),new Map(),new Set())(imported),true);
+ assert.equal(isProtectedPlayer(imported),true);
 });
 test('Commentary protects original identities with false flags, but edits fictional/generated players with true flags',()=>{
  const rows=[real,filler,generated].map(p=>({...p,TeamIndex:1,Position:'WR',SchoolYear:'Freshman',RedshirtStatus:'Eligible',PLYR_COMMENT:0})),before=structuredClone(rows),result=patchPlayerCommentary(rows,new Map([['Smith',101],['Pittman-Jean',102],['James',103]]),{apply:true});
