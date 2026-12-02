@@ -14,10 +14,10 @@ function realPlayersPage(tool) {
         <button type="button" class="button secondary" data-real-players-choose>Choose Donor File</button>
       </section>
       <input type="hidden" id="real-players-donor" data-ephemeral-setting>
-      <p class="notice warning">Review the donor identities. Imports replace only named, verified fictional players in a Year 0 preseason save.</p>`)}
+      <p class="notice warning">Imports must match the 2026 FBS roster and replace a verified EA fictional player on the same team and at the same position.</p>`)}
     </div>
     <footer class="ui-flow-actions actions"><button type="button" class="button" id="preview" disabled>Preview Imports</button></footer>
-  </section></div>${standardPreviewWorkspace('Review Player Imports', 'Choose the players you recognize. The table shows which roster slot each import will use.', 'apply', 'Back Up & Import')}`;
+  </section></div>${standardPreviewWorkspace('Review Player Imports', 'Review the 2026 FBS matches and the roster slots they will replace.', 'apply', 'Back Up & Import')}`;
   bindCommon();
   bindRun(tool.id);
   const field = content.querySelector('#real-players-donor');
@@ -43,16 +43,23 @@ function realPlayersResults(result) {
   const rows = result.details?.changes ?? [];
   const interactive = Boolean(result.planId && result.mode === 'preview' && state.page === 'real-players');
   const chosen = realPlayersSelections.get(result) ?? new Set();
+  const reference = result.details.fbsReference;
+  const sourceLabel = reference ? ` · ${reference.provider} ${reference.season} FBS · ${reference.teamCount} teams` : '';
   if (!rows.length) return '<p class="empty">No missing players with usable donor evidence were found.</p>';
   return `<section data-real-player-list>
-    <p class="muted">${escapeHtml(result.details.donorName ?? '')}</p>
-    ${interactive ? '<p role="status" data-real-player-selected>0 selected</p>' : ''}
+    <div class="real-players-review-toolbar">
+      <span class="muted">${escapeHtml((result.details.donorName ?? '') + sourceLabel)}</span>
+      ${interactive ? `<span role="status" data-real-player-selected>0 selected</span>
+        ${result.details.canApply ? '<button type="button" class="button secondary" data-real-player-top>Select Top-Rated</button>' : ''}` : ''}
+    </div>
     <div class="preview-scroll" tabindex="0" role="region" aria-label="Player import review"><table><thead><tr>${interactive ? '<th scope="col">Import</th>' : ''}<th scope="col">Player</th>
-      <th scope="col">Team</th><th scope="col">Position</th><th scope="col">Roster Slot</th><th scope="col">Review</th></tr></thead>
+      <th scope="col">Team</th><th scope="col">Position</th><th scope="col">Donor OVR</th><th scope="col">Roster Slot</th><th scope="col">Review</th></tr></thead>
       <tbody>${rows.map(row => `<tr>
         ${interactive ? `<td>${row.available ? `<input type="checkbox" aria-label="Import ${escapeHtml(row.player)}, replacing ${escapeHtml(row.replaces)}"
-          data-real-player-import="${escapeHtml(row.id)}" data-real-player-slot="${escapeHtml(row.slot)}"${chosen.has(row.id) ? ' checked' : ''}>` : '—'}</td>` : ''}
+          data-real-player-import="${escapeHtml(row.id)}" data-real-player-slot="${escapeHtml(row.slot)}"
+          ${row.recommended ? 'data-real-player-recommended ' : ''}${chosen.has(row.id) ? 'checked' : ''}>` : '—'}</td>` : ''}
         <td><strong>${escapeHtml(row.player)}</strong></td><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.position)}</td>
+        <td>${escapeHtml(displayRating(row.overall))}</td>
         <td>${row.replaces ? escapeHtml(row.replaces) : '—'}</td>
         <td><strong>${escapeHtml(row.status)}</strong><div class="muted">${escapeHtml(row.reason)}</div>
         ${row.appearance ? `<div class="muted">${escapeHtml(row.appearance)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></section>`;
@@ -85,6 +92,14 @@ function syncRealPlayerSelection(output, result) {
     else chosen.delete(input.dataset.realPlayerImport);
     update();
   }));
+  output.querySelector('[data-real-player-top]')?.addEventListener('click', () => {
+    chosen.clear();
+    for (const input of inputs) {
+      input.checked = input.hasAttribute('data-real-player-recommended');
+      if (input.checked) chosen.add(input.dataset.realPlayerImport);
+    }
+    update();
+  });
   update();
 }
 

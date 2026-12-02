@@ -20,11 +20,12 @@ import { presentationAssetName, rosterPresentations } from '../rosterGenerator/p
 import { snapshotProtectedPlayers, verifyProtectedPlayers } from '../rosterGenerator/safety.js';
 import { readGenerationPlayerStrings, releaseGenerationSource } from '../rosterGenerator/sourceFields.js';
 import { planRosterStatisticsReset } from '../rosterGenerator/statistics.js';
+import { loadFbsRoster, normalizedRosterName, rosterNameParts, verifyFbsRosterPlayer } from './fbsRoster.js';
 
 const toolId = 'real-players', toolName = 'Real Players';
 const stockHeads = new Set(Object.values(STOCK_GENERIC_HEADS).flat());
 const read = (record, fields) => Object.fromEntries(fields.map(field => [field, sf(record, field)]));
-const normalized = text => String(text ?? '').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+const normalized = normalizedRosterName;
 const playerName = player => [sf(player, 'FirstName'), sf(player, 'LastName')].map(value => String(value ?? '').trim()).join(' ');
 const nameKey = player => [sf(player, 'FirstName'), sf(player, 'LastName')].map(normalized).join(':');
 const nameFromAsset = asset => normalized(String(asset ?? '').replace(/^Unique_/i, '').replace(/_\d+$/, ''));
@@ -63,7 +64,7 @@ function rosterIndex(loaded) {
     const originalId = sf(team, 'TEAM_ORIGID'), asset = sf(team, 'AssetName'), teamIndex = sf(team, 'TeamIndex');
     const stock = sf(team, 'IsTeamBuilder') === false && Number.isInteger(originalId) && originalId > 0 &&
       Number.isInteger(teamIndex) && teamIndex < 255 && typeof asset === 'string' && asset.length > 0;
-    const entry = { key: stock ? originalId + '|' + asset : null, teamIndex, name: sf(team, 'DisplayName'), players: [], capacity };
+    const entry = { key: stock ? originalId + '|' + asset.toUpperCase() : null, teamIndex, name: sf(team, 'DisplayName'), players: [], capacity };
     for (let slot = 0; slot < capacity; slot++) {
       const playerRef = parseRef(sf(roster, 'Player' + slot));
       const player = playerRef?.tableId === loaded.players.header.tableId && loaded.players.records[playerRef.row];
@@ -90,8 +91,7 @@ function assertYearZero(loaded) {
 
 function donorIdentity(player) {
   const official = officialEaRosterEntry(player), status = originalEaIdentity(player).status;
-  if (status === 'original') return { verified: true, evidence: 'Full name and asset match the official EA roster.' };
-  if (isVerifiedEaFiller(player)) return null;
+  if (status === 'original') return { official: true };
   const head = sf(player, 'GenericHeadAssetName'), asset = sf(player, 'PLYR_ASSETNAME');
   const presentationId = sf(player, 'PresentationId');
   const assetId = Number(/_(\d+)$/.exec(String(asset ?? ''))?.[1]);
@@ -105,15 +105,30 @@ function donorIdentity(player) {
     return { blocked: true, evidence: 'This name may be an alias or edit of an existing EA player.' };
   }
   if (!official && uniqueHead && exactName && exactHead && assetId === presentationId && presentationId > 0) {
-    return { verified: false, evidence: 'Name, donor asset, head and presentation ID agree. Confirm the player’s identity.' };
+    return {};
   }
   if (uniqueHead && assetId > 0 && presentationId > 0 && assetId !== presentationId) {
-    return { verified: false, reusedHead: true, evidence: 'The donor reused a different player’s head. Confirm the name and school.' };
+    return { reusedHead: true };
   }
   if (uniqueHead || compensation > 0 || nilValue > 0) {
     return { blocked: true, evidence: 'The available donor fields do not reliably distinguish this player from an alias or edited record.' };
   }
   return null;
+}
+
+function hasNamedDonorAsset(player) {
+  const asset = sf(player, 'PLYR_ASSETNAME'), presentation = sf(player, 'PresentationId');
+  return Number.isInteger(presentation) && presentation > 0 &&
+    Number(/_(\d+)$/.exec(String(asset))?.[1]) === presentation && nameMatchesAsset(player, asset);
+}
+
+function rosterNameOf(player) {
+  return rosterNameParts(sf(player, 'FirstName'), sf(player, 'LastName'));
+}
+
+function donorOverall(player) {
+  const value = sf(player, 'OverallRating');
+  return Number.isInteger(value) && value >= 0 && value <= 99 ? value : null;
 }
 
 function chooseAppearance(player, identity, tone, row) {
@@ -123,7 +138,7 @@ function chooseAppearance(player, identity, tone, row) {
     return { head, portrait: stockGenericPortraitId(head), description: 'Verified base-game head' };
   }
   const portrait = uniquePortraits[head];
-  if (!identity.reusedHead && portrait && (identity.verified || nameMatchesAsset(player, head))) {
+  if (!identity.reusedHead && portrait && (identity.official || nameMatchesAsset(player, head))) {
     return { head, portrait, description: 'Verified base-game face and portrait' };
   }
   const pool = STOCK_GENERIC_HEADS[tone], replacement = pool[row % pool.length];
@@ -155,11 +170,12 @@ function destinationSlots(loaded, index) {
   }
 }
 
-function buildCandidates(loaded, donor, preseason) {
+function buildCandidates(loaded, donor, preseason, fbs) {
   const target = rosterIndex(loaded), source = rosterIndex(donor);
   const targets = target.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
-  const sources = source.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
+  const sources = source.teams.flatMap(team => team.players.map(entry => ({ ...entry, team, overall: donorOverall(entry.player) })));
   const targetNames = uniqueMap(targets, entry => nameKey(entry.player));
+  const targetRosterNames = Map.groupBy(targets.map(entry => rosterNameOf(entry.player)).filter(Boolean), name => name.key);
   const targetAssets = uniqueMap(targets, entry => sf(entry.player, 'PLYR_ASSETNAME'));
   const targetPresentations = uniqueMap(targets, entry => sf(entry.player, 'PresentationId') || null);
   const donorNames = uniqueMap(sources, entry => nameKey(entry.player));
@@ -169,36 +185,49 @@ function buildCandidates(loaded, donor, preseason) {
   const proposals = [], rows = [];
   const usedAtPosition = new Map();
   let alreadyPresent = 0;
-  for (const entry of sources) {
-    const { row, player, team } = entry;
+  for (const entry of sources.sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.row - b.row)) {
+    const { row, player, team, overall } = entry;
+    if (isVerifiedEaFiller(player)) continue;
     const name = nameKey(player), identity = donorIdentity(player);
-    if (!identity) continue;
     const asset = sf(player, 'PLYR_ASSETNAME'), presentation = sf(player, 'PresentationId');
-    if (identity.verified && targetAssets.has(asset)) {
+    if (identity?.official && targetAssets.has(asset)) {
       alreadyPresent++;
       continue;
     }
     if (targetNames.has(name)) {
+      if (!identity) continue;
       if (targetNames.get(name)) alreadyPresent++;
-      else rows.push({ id: String(row), player: playerName(player), team: team.name, position: displayPosition(sf(player, 'Position')), status: 'Ambiguous active roster', reason: 'More than one active player has this name.' });
+      else rows.push({ id: String(row), player: playerName(player), team: team.name, position: displayPosition(sf(player, 'Position')), overall, status: 'Ambiguous active roster', reason: 'More than one active player has this name.' });
       continue;
     }
     const pos = sf(player, 'Position');
-    const item = { id: String(row), player: playerName(player), team: String(team.name), position: displayPosition(pos), status: 'Review identity', reason: identity.evidence };
+    const fbsIdentity = verifyFbsRosterPlayer(fbs, team.key, sf(player, 'FirstName'), sf(player, 'LastName'), pos);
+    if (!identity && !(fbsIdentity.verified && hasNamedDonorAsset(player))) continue;
+    const item = { id: String(row), player: playerName(player), team: String(team.name), position: displayPosition(pos), overall,
+      status: fbsIdentity.status, reason: fbsIdentity.reason, fbsVerified: Boolean(fbsIdentity.verified),
+      fbsPosition: fbsIdentity.listedPosition };
     rows.push(item);
     const teamTarget = target.byKey.get(team.key);
-    if (identity.blocked || !name.split(':').every(Boolean) || source.memberships.get(row) !== 1 || !donorNames.get(name)) {
+    if (!fbsIdentity.verified) continue;
+    const fbsName = rosterNameOf(player);
+    const possibleActive = targetRosterNames.get(fbsName.key)?.some(active => !active.suffix || !fbsName.suffix || active.suffix === fbsName.suffix);
+    if (possibleActive) {
+      item.status = 'Possible active duplicate';
+      item.reason = 'This name already appears on an active roster with a different or missing name suffix.';
+      continue;
+    }
+    if (identity?.blocked || source.memberships.get(row) !== 1 || !donorNames.get(name)) {
       item.status = 'Identity unresolved';
+      item.reason = identity?.blocked ? identity.evidence : 'The donor file has multiple roster entries for this identity.';
       continue;
     }
     const presentationOwner = targetPresentations.get(presentation);
     const aliasInActive = presentationOwner && normalized(sf(presentationOwner.player, 'LastName')) === normalized(sf(player, 'LastName'));
-    if (aliasInActive || (!identity.reusedHead && targetAssets.has(asset))) {
+    if (aliasInActive || (!identity?.reusedHead && targetAssets.has(asset))) {
       item.status = 'Identity conflict';
       item.reason = 'The asset or a player with the same surname and presentation ID already exists on the active roster.';
       continue;
     }
-    if (identity.reusedHead && targetPresentations.has(presentation)) item.reason += ' The import uses a fresh destination ID.';
     if (!teamTarget || source.byKey.get(team.key) !== team || sf(player, 'TeamIndex') !== team.teamIndex ||
         teamTarget.players.length !== teamTarget.capacity) {
       item.status = 'Team unavailable';
@@ -213,18 +242,18 @@ function buildCandidates(loaded, donor, preseason) {
     const roomKey = teamTarget.key + '|' + pos;
     const slots = teamTarget.slots.filter(choice => sf(choice.player, 'Position') === pos);
     const useCount = usedAtPosition.get(roomKey) ?? 0;
-    const slot = slots[useCount % slots.length];
-    if (!slot) {
+    if (!slots.length) {
       item.status = 'No safe roster slot';
-      item.reason = teamTarget.capacity >= 85 ? 'The roster is full and has no available, verified EA fictional filler at this position.'
-        : 'No initialized vacant player record or verified EA fictional filler at this position is available.';
+      item.reason = 'This team has no verified EA fictional player at this position to replace.';
       continue;
     }
-    const tone = skinTone(player), appearance = chooseAppearance(player, identity, tone, row);
+    // The highest-rated eligible donors get distinct slots. Lower-rated donors can be selected as alternatives.
+    const slot = slots[useCount % slots.length];
+    const tone = skinTone(player), appearance = chooseAppearance(player, identity ?? {}, tone, row);
     const fields = read(player, sourceFields);
     fields.FirstName = fields.FirstName.trim();
     fields.LastName = fields.LastName.trim();
-    if (!appearance || !Number.isInteger(fields.OverallRating) || fields.OverallRating < 0 || fields.OverallRating > 99 ||
+    if (!appearance || overall === null ||
         Object.values(fields).some(value => value === undefined) ||
         RATING_FIELDS.some(field => !Number.isInteger(fields[field]) || fields[field] < 0 || fields[field] > 99)) {
       item.status = 'Attributes unavailable';
@@ -239,29 +268,32 @@ function buildCandidates(loaded, donor, preseason) {
       IsNIL: true, Position: pos, GenericHeadAssetName: appearance.head,
       ...builtInPortraitFields(appearance.portrait), PresentationId: permanent,
       PLYR_ASSETNAME: presentationAssetName(fields.FirstName, fields.LastName, permanent),
-      PLYR_COMMENT: identity.verified && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
+      PLYR_COMMENT: identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
     });
     const updatedLook = { ...slot.looks, skinTone: tone, loadouts: slot.looks.loadouts.filter(loadout => loadout?.loadoutType !== 'Head') };
     delete updatedLook.bodyType;
     delete updatedLook.jerseyName;
-    item.status = identity.verified ? 'Official identity' : 'Confirm identity';
+    if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
     item.appearance = appearance.description;
     item.replaces = playerName(slot.player);
     item.slot = String(slot.row);
     item.available = true;
+    item.recommended = useCount < slots.length;
     const original = read(slot.player, Object.keys(fields));
     proposals.push({ item, fields, original, row: slot.row, visualRow: slot.visualRow,
       beforeRaw: slot.raw, raw: JSON.stringify(updatedLook) });
   }
   rows.sort((a, b) => Number(Boolean(b.available)) - Number(Boolean(a.available)) ||
+    (b.overall ?? -1) - (a.overall ?? -1) ||
     a.team.localeCompare(b.team) || a.player.localeCompare(b.player));
   return { rows, proposals, alreadyPresent };
 }
 
 function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
-    headings: ['Player', 'Team', 'Position', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance'],
-    rows: rows.map(row => [row.player, row.team, row.position, row.status, row.reason, row.replaces ?? '', row.appearance ?? '']) };
+    headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance'],
+    rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
+      row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '']) };
 }
 
 async function preview(context) {
@@ -275,7 +307,8 @@ async function preview(context) {
   const donor = await loadEquipmentTables(donorPath, context.schemaPath, true, false);
   if (donor.userProtection.playerRows.size) throw Error('Select the Crew DYNASTY- save file, not a Road to Glory save.');
   toolProgress(47, 'Comparing player identities and finding safe roster slots…');
-  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, donor, preseason);
+  const fbs = loadFbsRoster();
+  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, donor, preseason, fbs);
   if (saveFingerprint(activePath) !== activeFingerprint || saveFingerprint(donorPath) !== donorFingerprint) {
     throw Error('The Active Save or donor file changed during Preview. Run Preview again.');
   }
@@ -284,7 +317,8 @@ async function preview(context) {
     reportPath: context.reports.create(report),
     summary: [{ label: 'Ready for review', value: proposals.length }, { label: 'Already on active rosters', value: alreadyPresent },
       { label: 'Unavailable or ambiguous', value: rows.length - proposals.length }],
-    details: { canApply: Boolean(proposals.length), donorName: path.basename(donorPath), totalPreviewRows: rows.length, changes: rows } };
+    details: { canApply: Boolean(proposals.length), donorName: path.basename(donorPath), fbsReference: fbs.metadata,
+      totalPreviewRows: rows.length, changes: rows } };
   return { ...result, planId: storePlan({ toolId, savePath: activePath, saveFingerprint: activeFingerprint, donorPath, donorFingerprint, result, proposals }) };
 }
 

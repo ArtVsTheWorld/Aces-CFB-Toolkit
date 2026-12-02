@@ -53,6 +53,14 @@
 .experimental-ui .mapper-compatibility-confirmation .configuration-header h2,.experimental-ui .mapper-compatibility-confirmation .configuration-description{color:var(--danger)}
 .experimental-ui .mapper-compatibility-confirmation [data-config-save]{background:var(--danger);border-color:var(--danger);color:#161616}
 .run-affected>h3{font-size:14px;margin:0 0 12px}
+.real-players-review-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+.real-players-review-toolbar > .muted { flex: 1; min-width: min(100%, 14rem); }
 .run-output .preview-filter-toolbar{display:flex;align-items:end;gap:12px;margin:0 0 12px;flex-wrap:wrap}
 .run-output .preview-filter-toolbar>label{display:block;flex:1 1 130px;min-width:0;margin:0;font-size:11px;color:var(--muted)}
 .run-output .preview-filter-toolbar>label.result-search-field{flex:3 1 240px}

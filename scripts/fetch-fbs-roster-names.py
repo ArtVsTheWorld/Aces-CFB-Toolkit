@@ -1,7 +1,8 @@
 """Fetch an ESPN FBS roster snapshot for offline name calibration.
 
-Write the snapshot to a local evidence path. The Toolkit ships only aggregate
-name counts, never athlete IDs, complete roster names or hometowns.
+Write the snapshot to a local evidence path. Roster Generator uses aggregate
+counts. Real Players can build a separate name lookup with position tags.
+The raw snapshot, athlete IDs and hometowns stay out of the app.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +42,7 @@ def players_from(roster):
         yield from group.get("items", [group])
 
 
-def fetch(year, output):
+def fetch(year, output, identity_fields=False):
     standings_url = f"{BASE}/v2/sports/football/college-football/standings?season={year}&group=80"
     roster_url = f"{BASE}/site/v2/sports/football/college-football/teams/{{id}}/roster?season={year}&limit=200"
     standings = request(standings_url)
@@ -66,9 +67,15 @@ def fetch(year, output):
                 "state": home.get("state", ""),
                 "country": home.get("country", ""),
             }
+            if identity_fields:
+                players[athlete["id"]]["position"] = (athlete.get("position") or {}).get("abbreviation", "")
         if not players or len(players) >= 200:
             raise ValueError(f"Empty or truncated roster for {name}.")
-        return {"id": team_id, "team": name, "players": list(players.values())}
+        team_info = roster["team"]
+        return {
+            "id": team_id, "team": name, "players": list(players.values()),
+            **({"school": team_info["location"], "abbreviation": team_info["abbreviation"]} if identity_fields else {}),
+        }
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         rosters = list(pool.map(get_roster, teams.items()))
@@ -90,5 +97,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("year", type=int)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--identity-fields", action="store_true", help="Include school and position labels for the local Real Players verification build.")
     arguments = parser.parse_args()
-    fetch(arguments.year, arguments.output)
+    fetch(arguments.year, arguments.output, arguments.identity_fields)
