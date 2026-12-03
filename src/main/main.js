@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
 import {UpdatePrompts} from './services/updatePrompts.js';
-import { UpdateService } from "./services/updates.js";
+import { UpdateService, updateAvailability } from "./services/updates.js";
 import { IPC, RUN_MODES } from "../shared/contracts.js";
 import { displayAppVersion } from "../shared/appVersion.js";
 import { getTool, registrySnapshot } from "../shared/toolRegistry.js";
@@ -75,7 +75,13 @@ function reportToolWorkerFailure() {
 }
 
 function initializeUpdates() {
-  const disabledReason = "Updates are disabled in the focused preview.";
+  const focusedPreview = app.getName() === "Ace's CFB Toolkit Focused Preview";
+  const disabledReason = focusedPreview ? "Updates are disabled in the focused preview." : updateAvailability({
+    packaged: app.isPackaged,
+    platform: process.platform,
+    portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE),
+    configured: fs.existsSync(path.join(process.resourcesPath, "app-update.yml")),
+  });
   updates = new UpdateService({
     updater: disabledReason ? null : electronUpdater.autoUpdater, currentVersion: app.getVersion(), disabledReason,
     savedNotes:settings.get().updateNotes,lastSeenRelease:settings.get().lastSeenRelease,
