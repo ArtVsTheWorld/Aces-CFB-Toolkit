@@ -43,6 +43,11 @@ export function decodeRosterEquipmentElement(pin) {
 export function decodeRosterDonors(bytes) {
   if (bytes.subarray(0, 8).toString() !== 'FBCHUNKS' || !/^College-27-RL\d+(?:_\d+)?-\d+\0/.test(bytes.subarray(46, 74).toString())) throw new Error('This is not a supported College Football 27 roster container.');
   const data = decodeRosterTdf(zlib.inflateSync(bytes.subarray(74), { maxOutputLength: 256 * 1024 * 1024 }));
+  return projectRosterDonors(data);
+}
+
+// Roster Generator already validated and decoded the container before adapting players.
+export function projectRosterDonors(data, {includeVisuals=true}={}) {
   if (!Array.isArray(data.PLAY) || !Array.isArray(data.TEAM) || !Array.isArray(data.BLOB?.BLOB)) throw new Error('Roster player, team, or equipment records are missing.');
   const playerBlobs = data.BLOB.BLOB.filter(entry => (entry.OTID ?? 0) === 0);
   if (playerBlobs.length !== 1 || !Array.isArray(playerBlobs[0].BLBM)) throw new Error('Roster player equipment mapping is ambiguous.');
@@ -66,14 +71,16 @@ export function decodeRosterDonors(bytes) {
       if (!position || !body || !year || (visual.BTYP ?? 0) !== (player.PCBT ?? 0)) throw new Error('Unknown or inconsistent player classification');
       const loadouts = (visual.LOUT ?? []).filter(loadout => loadout.LDTY === 1).map(loadout => ({ loadoutType: 'PlayerOnField', loadoutElements: (loadout.PINS ?? []).map(decodeRosterEquipmentElement) }));
       if (!loadouts.length || loadouts.some(loadout => !loadout.loadoutElements.length || new Set(loadout.loadoutElements.map(element => element.slotType)).size !== loadout.loadoutElements.length)) throw new Error('Missing or duplicate on-field equipment slots');
-      const row = players.records.length, visualRow = visuals.records.length;
-      visuals.records.push({ isEmpty: false, RawData: JSON.stringify({ loadouts }) });
-      players.records.push({ isEmpty: false, FirstName: player.PFNA, LastName: player.PLNA, Position: position, SchoolYear: year, CharacterBodyType: body, TeamIndex: player.TGID, OverallRating: player.POVR ?? 0, JerseyNum: player.PJEN ?? 0, CharacterVisuals: reference(visuals.header.tableId, visualRow), RosterPlayerId: player.PGID, PLYR_ASSETNAME: player.PEPS });
+      const visualRow = visuals.records.length;
+      if(includeVisuals)visuals.records.push({ isEmpty: false, RawData: JSON.stringify({ loadouts }) });
+      players.records.push({ isEmpty: false, FirstName: player.PFNA, LastName: player.PLNA, Position: position, SchoolYear: year, CharacterBodyType: body, TeamIndex: player.TGID, OverallRating: player.POVR ?? 0, JerseyNum: player.PJEN ?? 0, ...(includeVisuals?{CharacterVisuals:reference(visuals.header.tableId, visualRow)}:{}), RosterPlayerId: player.PGID, PLYR_ASSETNAME: player.PEPS });
     } catch (error) { warnings.push({ playerId: player.PGID, player: `${player.PFNA ?? ''} ${player.PLNA ?? ''}`, reason: error.message }); }
   }
   const rosters = { header: { tableId: 32003 }, records: [] };
+  const teamRows = new Map(teams.records.map(team=>[team.TeamIndex,[]]));
+  players.records.forEach((player,row)=>teamRows.get(player.TeamIndex).push(row));
   for (const team of teams.records) {
-    const rows = players.records.map((player, row) => player.TeamIndex === team.TeamIndex ? row : -1).filter(row => row >= 0), row = rosters.records.length;
+    const rows = teamRows.get(team.TeamIndex), row = rosters.records.length;
     rosters.records.push({ isEmpty: false, arraySize: rows.length, ...Object.fromEntries(rows.map((value, index) => [`Player${index}`, reference(players.header.tableId, value)])) });
     team.Roster = reference(rosters.header.tableId, row);
   }

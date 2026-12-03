@@ -46,14 +46,19 @@ async function execute(action, payload) {
   }
   if (action === 'identity') return readDynastyIdentity(payload.savePath,payload.schemaDirectory??path.dirname(payload.schemaPath));
   if (action === 'prepare') {
-    return preparation.prepare(payload, () => equipmentSettings.read(payload,async()=>{
-    const prepared = await progressRange(0, 80, () => getToolHandler(payload.toolId)?.prepare?.(context) ?? {});
-    toolProgress(82, 'Preparing team options…');
-    const home = await progressRange(82, 94, () => readToolHomeContext(payload.savePath, payload.schemaPath)).catch(() => null);
-    if (!home) return prepared;
-    const controlled = new Map([...(prepared.userControlledTeams ?? []), ...(home.controlledTeams ?? [])].map(team => [team.name ?? team, team]));
-    return {...prepared, userControlledTeams:[...controlled.values()]};
-    },()=>toolProgress(94,'Using current player and team settings…')), {includeFingerprint: true});
+    try {
+      return await preparation.prepare(payload, current => equipmentSettings.read(payload, async () => {
+        const prepared = await progressRange(0, 80, () => getToolHandler(payload.toolId)?.prepare?.({...context, preparation:current}) ?? {});
+        toolProgress(82, 'Preparing team options…');
+        const home = await progressRange(82, 94, () => readToolHomeContext(payload.savePath, payload.schemaPath, current)).catch(() => null);
+        if (!home) return prepared;
+        const controlled = new Map([...(prepared.userControlledTeams ?? []), ...(home.controlledTeams ?? [])].map(team => [team.name ?? team, team]));
+        return {...prepared, userControlledTeams:[...controlled.values()]};
+      }, () => toolProgress(94,'Using current player and team settings…'), current), {includeFingerprint: true});
+    } catch (error) {
+      if (payload.toolId === 'equipment-mapper') clearMapperSession();
+      throw error;
+    }
   }
   if (action === 'run') {
     if (payload.mode === 'apply') preparation.clear();

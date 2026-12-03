@@ -94,3 +94,30 @@ test('preparation and Preview require a refreshed fingerprint after an equal-siz
   assert.equal((await preview({...preparePayload, expectedSaveFingerprint:replaced})).result.mode, 'preview');
   assert.equal(saveFingerprint(savePath), replaced);
 });
+
+test('first tool preparation shares its parsed save with Home and save switching drops old Mapper targets', {
+  timeout: 60000,
+  skip: ![preseason, weekZero].every(file => fs.existsSync(file)),
+}, async t => {
+  const {client, savePath} = fixture(t, 'DYNASTY-FIRST');
+  const secondPath=path.join(path.dirname(savePath),'DYNASTY-SECOND');
+  fs.copyFileSync(weekZero,secondPath);
+  const progress=[];
+  const first=await client.request('prepare',{savePath,schemaPath,toolId:'equipment-patcher'},update=>progress.push(update));
+  assert.equal(progress.filter(update=>update.message==='Reading save data…').length,1);
+  assert.ok(!progress.some(update=>update.message==='Reading dynasty information…'),'Home uses the tool parse');
+  const beforeSwitch=await client.request('prepare',{savePath,schemaPath,toolId:'equipment-mapper',options:{mods:{confirmed:true}}});
+  assert.equal(beforeSwitch.fingerprint,first.preparedSaveFingerprint);
+  assert.deepEqual(await mapperQuery(client,savePath,beforeSwitch),{current:true});
+
+  const selected=await client.request('snapshot',{savePath:secondPath,schemaDirectory:schemas,activate:true});
+  assert.equal(selected.fingerprint,saveFingerprint(weekZero));
+  assert.notEqual(selected.fingerprint,first.preparedSaveFingerprint);
+  assert.deepEqual(await mapperQuery(client,savePath,beforeSwitch),{current:false});
+  const newProgress=[];
+  const next=await client.request('prepare',{savePath:secondPath,schemaPath,toolId:'equipment-patcher',expectedSaveFingerprint:selected.fingerprint},update=>newProgress.push(update));
+  assert.equal(next.preparedSaveFingerprint,selected.fingerprint);
+  assert.ok(!newProgress.some(update=>update.message==='Reading save data…'),'Selected save primes the tool parse');
+  assert.equal(saveFingerprint(savePath),saveFingerprint(preseason));
+  assert.equal(saveFingerprint(secondPath),saveFingerprint(weekZero));
+});

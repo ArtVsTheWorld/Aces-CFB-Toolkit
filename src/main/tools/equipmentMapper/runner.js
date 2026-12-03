@@ -40,13 +40,13 @@ export function mapperSources(loaded){
   }
   return sources;
 }
-export async function prepareEquipmentMapper({savePath,schemaPath,options={}}){
-  const mods=normalizeMapperMods(options.mods), fingerprint=saveFingerprint(savePath);
-  const key=JSON.stringify([path.resolve(savePath),fingerprint,path.resolve(schemaPath),saveFingerprint(schemaPath),mods]);
+export async function prepareEquipmentMapper({savePath,schemaPath,options={},preparation}){
+  const mods=normalizeMapperMods(options.mods), fingerprint=preparation?.fingerprint??saveFingerprint(savePath);
+  const key=JSON.stringify([path.resolve(savePath),fingerprint,path.resolve(schemaPath),preparation?.schemaFingerprint??saveFingerprint(schemaPath),mods]);
   const current=currentMapperPreparation(key);
   if(current)return current;
   const loaded=await loadEquipmentTables(savePath,schemaPath,true,false,{players:PLAYER_PICKER_FIELDS}),players=mapperPlayers(loaded),library=mapperCatalog(mods);
-  if(saveFingerprint(savePath)!==fingerprint)throw new Error('The save changed while reading equipment. Reload Equipment Mapper.');
+  if(!preparation&&saveFingerprint(savePath)!==fingerprint)throw new Error('The save changed while reading equipment. Reload Equipment Mapper.');
   const describe=({rawData,branding,visualRow,teamIndex,...player})=>player;
   const described=players.map(describe);
   const removableAssets=removalCatalog({installedSources:mods}).map(item=>item.value);

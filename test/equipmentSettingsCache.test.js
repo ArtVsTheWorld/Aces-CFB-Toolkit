@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {EquipmentSettingsCache} from '../src/main/services/equipmentSettingsCache.js';
+import {PreparationSession} from '../src/main/services/preparationSession.js';
 
 function fixture(t,limits){
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'equipment-settings-cache-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
@@ -42,4 +43,26 @@ test('overlapping settings reads keep exact byte accounting and remain cacheable
 
 test('clearing settings while a read is running cannot repopulate a discarded cache',async t=>{
  const {payload,cache}=fixture(t);let finish;const pending=cache.read(payload,()=>new Promise(resolve=>finish=resolve));cache.clear();finish({old:true});await pending;assert.equal(cache.entries.size,0);assert.equal(cache.bytes,0);assert.deepEqual(await cache.read(payload,async()=>({fresh:true})),{fresh:true});
+});
+
+test('worker preparation publishes detached settings only after rechecking both inputs', async t => {
+  const {payload,cache}=fixture(t);
+  const session=new PreparationSession();
+  const prepare=load=>session.prepare(payload,inputs=>cache.read(payload,load,undefined,inputs));
+
+  await assert.rejects(prepare(async()=>{
+    fs.writeFileSync(payload.savePath,'save-b');
+    return {count:1};
+  }),/save changed while preparing/);
+  assert.equal(cache.entries.size,0);
+
+  fs.writeFileSync(payload.savePath,'save-a');
+  await assert.rejects(prepare(async()=>{
+    fs.writeFileSync(payload.schemaPath,'schema-b');
+    return {count:2};
+  }),/schema changed while preparing/);
+  assert.equal(cache.entries.size,0);
+
+  assert.deepEqual(await prepare(async()=>({count:3})),{count:3});
+  assert.deepEqual(await prepare(()=>{throw Error('Expected a verified cache hit');}),{count:3});
 });

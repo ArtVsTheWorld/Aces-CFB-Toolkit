@@ -2,7 +2,7 @@
 // franchise tables. Only corroborated roster tags are writable here.
 import fs from 'node:fs';import path from 'node:path';import zlib from 'node:zlib';import {randomUUID} from 'node:crypto';import {isDeepStrictEqual} from 'node:util';
 import {isRosterContainer,unpackRosterContainer,packRosterContainer,encodeRosterTdf} from '../equipment/rosterCodec.js';
-import {decodeRosterTdf} from '../equipment/rosterTdf.js';import {decodeRosterDonors} from '../equipment/donorSource.js';
+import {decodeRosterTdf} from '../equipment/rosterTdf.js';import {projectRosterDonors} from '../equipment/donorSource.js';
 import {equipmentItem,itemBrand} from '../equipment/catalog.js';import {WRITE_FIELDS} from './contract.js';
 import {createBackup} from '../../services/files.js';import {saveFingerprint} from '../jersey/planStore.js';
 import {NULL_CITY_REFERENCE} from './homeCities.js';
@@ -10,16 +10,34 @@ export const ROSTER_FIELD_TAGS=Object.freeze({Position:'PPOS',FirstName:'PFNA',L
 const enums=JSON.parse(fs.readFileSync(new URL('../equipment/rosterEnums.json',import.meta.url)));
 const ref=(id,row)=>id.toString(2).padStart(15,'0')+row.toString(2).padStart(17,'0');
 export function rosterFile(savePath){const fd=fs.openSync(savePath,'r'),header=Buffer.alloc(80);try{fs.readSync(fd,header,0,80,0);}finally{fs.closeSync(fd);}return isRosterContainer(header);}
-export function loadRosterGenerationSource(savePath,schemaPath){
- const bytes=fs.readFileSync(savePath),container=unpackRosterContainer(bytes),data=container.document.value,loaded=decodeRosterDonors(bytes);
- // Synthetic references are table references, never high-bit asset IDs.
- loaded.players.header.tableId=10000;loaded.teams.header.tableId=10001;loaded.visuals.header.tableId=10002;loaded.rosters.header.tableId=10003;
- loaded.players.records.forEach((record,row)=>record.CharacterVisuals=ref(10002,row));loaded.teams.records.forEach((record,row)=>record.Roster=ref(10003,row));for(const roster of loaded.rosters.records)for(let i=0;i<roster.arraySize;i++)roster['Player'+i]=ref(10000,parseInt(roster['Player'+i].slice(15),2));
+export function loadRosterGenerationSource(savePath,schemaPath,{settingsOnly=false}={}){
+ const container=unpackRosterContainer(fs.readFileSync(savePath)),data=container.document.value;
+ const loaded=projectRosterDonors(data,{includeVisuals:!settingsOnly});
  if(loaded.warnings.length)throw new Error(`This roster contains ${loaded.warnings.length} unsupported player/equipment records. No players will be silently omitted. First issue: ${loaded.warnings[0].player}: ${loaded.warnings[0].reason}.`);
  const schema=JSON.parse(zlib.gunzipSync(fs.readFileSync(schemaPath))).schemas.find(table=>table.name==='Player'),columns=new Map(schema.attributes.map(field=>[field.name,field])),maps={};
  for(const [name,column]of columns)if(column.enum){const members=column.enum._members.filter(member=>!/_$/.test(member._name));maps[name]={decode:new Map(members.map(member=>[member._value,member._name])),encode:new Map(members.map(member=>[member._name,member._value]))};}
  const decode=(field,value)=>columns.get(field)?.type==='bool'?Boolean(value):maps[field]?.decode.get(value)??value;
- const originalById=new Map(data.PLAY.map(player=>[player.PGID,player])),blobMap=data.BLOB.BLOB.find(entry=>(entry.OTID??0)===0).BLBM,blobs=new Map(blobMap),visualDocuments=new Map();
+ const originalById=new Map(data.PLAY.map(player=>[player.PGID,player])),originalTeams=new Map(data.TEAM.map(team=>[team.TGID,team]));
+ for(const team of loaded.teams.records){
+   const asset=originalTeams.get(team.TeamIndex).TUAN??'';
+   team.AssetName=asset;team.UniformAssetName=asset;
+ }
+ if(settingsOnly){
+   // Scope and ratings summary need the same decoded identity and roster links,
+   // but no write adapter, typed appearance documents or regenerated body layers.
+   for(const player of loaded.players.records){
+     const source=originalById.get(player.RosterPlayerId);
+     for(const field of ['Position','OverallRating']){
+       const tag=ROSTER_FIELD_TAGS[field];
+       if(container.document.types.has('$.PLAY[].'+tag))player[field]=decode(field,source[tag]??0);
+     }
+   }
+   return {kind:'roster',savePath,players:loaded.players,teams:loaded.teams,rosters:loaded.rosters};
+ }
+ // Synthetic references are table references, never high-bit asset IDs.
+ loaded.players.header.tableId=10000;loaded.teams.header.tableId=10001;loaded.visuals.header.tableId=10002;loaded.rosters.header.tableId=10003;
+ loaded.players.records.forEach((record,row)=>record.CharacterVisuals=ref(10002,row));loaded.teams.records.forEach((record,row)=>record.Roster=ref(10003,row));for(const roster of loaded.rosters.records)for(let i=0;i<roster.arraySize;i++)roster['Player'+i]=ref(10000,parseInt(roster['Player'+i].slice(15),2));
+ const blobMap=data.BLOB.BLOB.find(entry=>(entry.OTID??0)===0).BLBM,blobs=new Map(blobMap),visualDocuments=new Map();
  const defaultValue=field=>{const column=columns.get(field);if(column?.type==='bool')return false;if(column?.enum){const name=String(column.default??'').split(':').at(-1);return maps[field]?.encode.has(name)?name:maps[field]?.decode.get(0)??'None';}return column?.type==='string'?'':Number(column?.default)||0;};
  const available=new Set(['GenericHeadAssetName','CharacterBodyType']);
  loaded.players.records.forEach((record,row)=>{
@@ -34,7 +52,7 @@ export function loadRosterGenerationSource(savePath,schemaPath){
  loaded.players.offsetTable=WRITE_FIELDS.map(name=>({name}));
  for(const table of [loaded.players,loaded.visuals,loaded.teams,loaded.rosters]){table.name=table===loaded.rosters?'Player[]':table===loaded.players?'Player':table===loaded.teams?'Team':'CharacterVisuals';table.readRecords=async()=>{};}
  const bodyAssets=new Map(),visualTypes=new Map();for(const document of visualDocuments.values()){for(const [key,value]of document.types)if(!visualTypes.has(key))visualTypes.set(key,value);const v=document.value.CHVI;for(const loadout of v.LOUT??[])if(loadout.LDCT===5)for(const pin of loadout.PINS??[])if(/^(Standard|Thin|Muscular|Heavy|Lean)_BodyType$/.test(pin.ITAN??''))bodyAssets.set(v.BTYP??0,pin);}
- for(const team of loaded.teams.records){const original=data.TEAM.find(record=>record.TGID===team.TeamIndex);team.AssetName=original.TUAN??'';team.UniformAssetName=original.TUAN??'';const counts=new Map();for(const record of loaded.players.records.filter(p=>p.TeamIndex===team.TeamIndex)){const raw=JSON.parse(loaded.visuals.records[parseInt(record.CharacterVisuals.slice(15),2)].RawData);for(const e of raw.loadouts.flatMap(l=>l.loadoutElements))if(/^(Left|Right)Shoe$/.test(e.slotType)){const brand=itemBrand(equipmentItem(e.itemAssetName));if(brand)counts.set(brand,(counts.get(brand)??0)+1);}}team.TeamApparel=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]??'';team.DesiredTeamCaptains=loaded.players.records.filter(p=>p.TeamIndex===team.TeamIndex&&p.PLYR_ISCAPTAIN).length||4;}
+ for(const team of loaded.teams.records){const counts=new Map();for(const record of loaded.players.records.filter(p=>p.TeamIndex===team.TeamIndex)){const raw=JSON.parse(loaded.visuals.records[parseInt(record.CharacterVisuals.slice(15),2)].RawData);for(const e of raw.loadouts.flatMap(l=>l.loadoutElements))if(/^(Left|Right)Shoe$/.test(e.slotType)){const brand=itemBrand(equipmentItem(e.itemAssetName));if(brand)counts.set(brand,(counts.get(brand)??0)+1);}}team.TeamApparel=[...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]??'';team.DesiredTeamCaptains=loaded.players.records.filter(p=>p.TeamIndex===team.TeamIndex&&p.PLYR_ISCAPTAIN).length||4;}
  return {...loaded,kind:'roster',savePath,container,data,columns,maps,available,originalById,blobMap,visualDocuments,visualTypes,bodyAssets,franchise:{tables:[loaded.players,loaded.visuals,loaded.teams,loaded.rosters]}};
 }
 export const ROSTER_FORMAT_NOTES=['Play Now roster file: only fields with verified roster mappings are written. This includes hometown and state. Nearest city, recruiting pipelines, skill caps, ability packages, NIL, and dynasty history have no verified roster mapping.'];

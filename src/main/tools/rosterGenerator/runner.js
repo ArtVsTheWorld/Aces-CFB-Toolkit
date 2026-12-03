@@ -41,7 +41,7 @@ import {mulberry32} from '../longSnap/core.js';
 
 import {rosterFile,loadRosterGenerationSource,saveRosterGeneration,buildRosterGenerationCandidate,ROSTER_WARNINGS,ROSTER_FORMAT_NOTES} from './rosterSource.js';
 const loadGenerationSource=async(savePath,schemaPath,visuals=true,fields={})=>{
-  if(rosterFile(savePath))return loadRosterGenerationSource(savePath,schemaPath);
+  if(rosterFile(savePath))return loadRosterGenerationSource(savePath,schemaPath,{settingsOnly:!visuals});
   const loaded=await loadEquipmentTables(savePath,schemaPath,visuals,false,{players:ROSTER_GENERATION_PLAYER_FIELDS,...fields});
   const rtgPlayers=verifiedRtgPlayerRows(loaded,TOOL_NAME);
   if(rtgPlayers.size)loaded.kind="road-to-glory";

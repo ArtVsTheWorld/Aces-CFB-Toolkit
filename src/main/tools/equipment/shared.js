@@ -10,6 +10,7 @@ import { isVisualOverflowStorage } from "./visualStorage.js";
 import { teamBackgroundColor } from "../../services/teamColors.js";
 import {assertEquipmentAssetWrites} from "./assetWriteSafety.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
+import {memoForPreparation} from '../../services/preparationSession.js';
 
 import {matchesSkinTone} from "../playerSkinTone.js";
 
@@ -63,6 +64,10 @@ export function buildTeamApparel(records) {
   return map;
 }
 export function buildRosterPlayerApparel(players, teams, rosters) {
+  return memoForPreparation(teams?.records, 'roster-player-apparel', () => rosterPlayerApparel(players,teams,rosters),
+    apparel => new Map(apparel));
+}
+function rosterPlayerApparel(players, teams, rosters) {
   const brands = new Map(), playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId);
   if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return brands;
   for (const team of teams?.records ?? []) {
@@ -90,24 +95,36 @@ export function equipmentTeamColors(records) {
   }
   return result;
 }
-export function buildRosterPlayerRows(players, teams, rosters) { const rows = new Set(), playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId); if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return rows; for (const team of teams?.records ?? []) { if (!team || team.isEmpty) continue; const rosterRef = parseRef(sf(team, "Roster")); if (!rosterRef || rosterRef.tableId !== rosterTableId) continue; const roster = rosters.records[rosterRef.row]; if (!roster || roster.isEmpty) continue; const size = Number.isInteger(Number(roster.arraySize)) ? Number(roster.arraySize) : Object.keys(roster._fields ?? {}).length; for (let index = 0; index < size; index += 1) { const playerRef = parseRef(sf(roster, `Player${index}`)); if (playerRef?.tableId === playerTableId) rows.add(playerRef.row); } } return rows; }
+export function buildRosterPlayerRows(players, teams, rosters) {
+  const index = rosterPlayerIndex(players, teams, rosters);
+  return new Set(index.rows);
+}
 export function buildRosterTeamNames(players, teams, rosters, activeRows) {
-  const names = new Map(), playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId);
-  if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return names;
+  const index = rosterPlayerIndex(players, teams, rosters);
+  if (activeRows) for (const row of index.rows) activeRows.add(row);
+  return new Map(index.names);
+}
+function rosterPlayerIndex(players, teams, rosters) {
+  return memoForPreparation(teams?.records, 'roster-player-index', () => buildRosterPlayerIndex(players,teams,rosters));
+}
+function buildRosterPlayerIndex(players, teams, rosters) {
+  const names = new Map(), rows = new Set();
+  const playerTableId = Number(players?.header?.tableId), rosterTableId = Number(rosters?.header?.tableId);
+  if (!Number.isInteger(playerTableId) || !Number.isInteger(rosterTableId)) return {names, rows};
   for (const team of teams?.records ?? []) {
     if (!team || team.isEmpty) continue;
     const name = String(sf(team, "DisplayName") || sf(team, "LongName") || sf(team, "ShortName") || "").trim(), rosterRef = parseRef(sf(team, "Roster"));
-    if ((!name && !activeRows) || rosterRef?.tableId !== rosterTableId) continue;
+    if (rosterRef?.tableId !== rosterTableId) continue;
     const roster = rosters.records[rosterRef.row]; if (!roster || roster.isEmpty) continue;
     const size = Number.isInteger(Number(roster.arraySize)) ? Number(roster.arraySize) : Object.keys(roster._fields ?? {}).length;
     for (let index = 0; index < size; index++) {
       const playerRef = parseRef(sf(roster, `Player${index}`)); if (playerRef?.tableId !== playerTableId) continue;
-      activeRows?.add(playerRef.row);
+      rows.add(playerRef.row);
       if (!name) continue;
       names.set(playerRef.row, names.has(playerRef.row) && names.get(playerRef.row) !== name ? null : name);
     }
   }
-  return names;
+  return {names, rows};
 }
 export function snapshotVisualRawData(records) { return new Map(records.map((record, row) => [row, record && !record.isEmpty && !isVisualOverflowStorage(record) ? sf(record, "RawData") : undefined])); }
 export function splitList(value) { return Array.isArray(value) ? value.map(String).map(v => v.trim()).filter(Boolean) : String(value ?? "").split(",").map(v => v.trim()).filter(Boolean); }

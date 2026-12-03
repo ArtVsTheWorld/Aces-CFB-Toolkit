@@ -3,6 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {runRosterGenerator,prepareRosterGenerator} from '../src/main/tools/rosterGenerator/runner.js';import {loadEquipmentTables} from '../src/main/tools/equipment/shared.js';import {loadRosterGenerationSource} from '../src/main/tools/rosterGenerator/rosterSource.js';import {saveFingerprint,searchPlanRows} from '../src/main/tools/jersey/planStore.js';import {writeCsv} from '../src/main/services/files.js';
 import Talent from '../src/shared/rosterTalent.cjs';
 import {displayPosition} from '../src/shared/localization.js';
+import {positionGroup} from '../src/shared/positionGroups.js';
 const schemaPath=path.resolve('resources/engine-data/C27_486_6.gz'),dynasty=path.resolve('../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEPRESZN'),roster='C:/Users/Art/Documents/EA SPORTS College Football 27/saves/ROSTER-Official';
 for(const [kind,fixture]of [['dynasty',dynasty],['roster',roster]])test('native schemes: '+kind+' composition, exact Apply/reopen and non-target preservation',{timeout:240000,skip:!fs.existsSync(fixture)},async t=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'cfb-native-roster-'));t.after(()=>{if(path.dirname(directory)!==path.resolve(os.tmpdir())||!path.basename(directory).startsWith('cfb-native-roster-'))throw Error('Unsafe cleanup');fs.rmSync(directory,{recursive:true,force:true});});
@@ -11,6 +12,13 @@ for(const [kind,fixture]of [['dynasty',dynasty],['roster',roster]])test('native 
  const options={teams:['LSU'],preset:'building-blocks',offensiveScheme:'OFF_OPTION',defensiveScheme:'DEF_BASE3_4',rosterMakeup:'scheme',requirementsSource:'saved',talentMix:'offense',talentShares:Talent.presetShares({QB:12,WR:40,OL:3,DT:15,'K/P':2},'offense')};
  if(kind==='dynasty'){options.teams.push('Navy');options.teamConfigurations={Navy:{preset:'competitive',offensiveScheme:'auto',defensiveScheme:'auto',rosterMakeup:'preserve',requirementsSource:'saved'}};}
  const preview=await runRosterGenerator({...context,mode:'preview',options});assert.equal(preview.details.canApply,true,JSON.stringify(preview.details.blocking));assert.equal(saveFingerprint(savePath),hash);const rows=searchPlanRows(preview.planId,'',1000).changes;assert.equal(rows.length,85*options.teams.length);
+ if(kind==='roster'){
+   const team=prepared.teams.find(entry=>entry.name==='LSU'),positions={};
+   for(const row of rows){const position=positionGroup(row.before.Position);positions[position]=(positions[position]??0)+1;}
+   assert.deepEqual(team.positionCounts,positions,'Settings use the same original positions as the full Preview adapter');
+   assert.equal(team.rosterSize,rows.length);
+   assert.equal(team.averageOverall,rows.reduce((total,row)=>total+row.before.OverallRating,0)/rows.length);
+ }
  for(const row of rows){assert.equal(row.originalPosition,displayPosition(row.before.Position));assert.equal(row.positionChanged,displayPosition(row.before.Position)!==displayPosition(row.fields.Position));}
  assert.ok(preview.details.warnings.every(note=>!/average across your roster|Long-snap and dealbreaker fixes|named-scheme tuning will be used|native scheme counts are available|Ranked by natural position/.test(note)));
  const eaCount=preview.details.teams.reduce((n,t)=>n+t.originalEaReplacements,0),eaWarnings=preview.details.warnings.filter(note=>note.includes('original EA roster players will be replaced'));
