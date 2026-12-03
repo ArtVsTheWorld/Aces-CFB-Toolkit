@@ -7,7 +7,7 @@ import { completePlan, saveFingerprint, storePlan, takePlan } from "../jersey/pl
 import { parseRef, sf } from "./openSave.js";
 import { installVisualsWriteSafety, saveEquipmentCandidate, snapshotVisualsForVerification } from "./visualsSafety.js";
 import { isVisualOverflowStorage } from "./visualStorage.js";
-import { teamBackgroundColor } from "../../services/teamColors.js";
+import { accessorySwatches } from "./teamAccessoryColors.js";
 import {assertEquipmentAssetWrites} from "./assetWriteSafety.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
 import {memoForPreparation} from '../../services/preparationSession.js';
@@ -30,7 +30,7 @@ export function validateEquipmentSeason(record) {
 // limited read separate from the full tables used by every Preview and Apply.
 export const EQUIPMENT_SETTINGS_FIELDS=Object.freeze({
   players:Object.freeze(['FirstName','LastName','Position','SchoolYear','RedshirtStatus','CharacterBodyType','CharacterVisuals','TeamIndex','OverallRating','JerseyNum','JerseyNumber','PLYR_ASSETNAME','PresentationId']),
-  teams:Object.freeze(['TeamIndex','DisplayName','LongName','ShortName','TeamApparel','Roster',...['','2'].flatMap(suffix=>['R','G','B'].map(channel=>'TEAM_BACKGROUNDCOLOR'+channel+suffix))]),
+  teams:Object.freeze(['TeamIndex','DisplayName','LongName','ShortName','TeamApparel','Roster','AssetName','UniformAssetName','IsTeamBuilder',...['','2'].flatMap(suffix=>['R','G','B'].map(channel=>'TEAM_BACKGROUNDCOLOR'+channel+suffix))]),
   seasonInfo:Object.freeze(['CurrentWeekType','CurrentWeek','PostSeasonNumWeeks'])
 });
 export const loadEquipmentSettingsTables=(savePath,schemaPath,visuals=true)=>loadEquipmentTables(savePath,schemaPath,visuals,true,EQUIPMENT_SETTINGS_FIELDS);
@@ -91,7 +91,7 @@ export function equipmentTeamColors(records) {
   for (const record of records) {
     if (!record || record.isEmpty) continue;
     const name = String(sf(record, "DisplayName") || sf(record, "LongName") || sf(record, "ShortName") || "").trim().toLowerCase();
-    if (name) result[name] = { primary: teamBackgroundColor(record), secondary: teamBackgroundColor(record, "2") };
+    if (name) result[name] = accessorySwatches(record);
   }
   return result;
 }
@@ -129,7 +129,7 @@ function buildRosterPlayerIndex(players, teams, rosters) {
 export function snapshotVisualRawData(records) { return new Map(records.map((record, row) => [row, record && !record.isEmpty && !isVisualOverflowStorage(record) ? sf(record, "RawData") : undefined])); }
 export function splitList(value) { return Array.isArray(value) ? value.map(String).map(v => v.trim()).filter(Boolean) : String(value ?? "").split(",").map(v => v.trim()).filter(Boolean); }
 export function validateSeed(value) { const seed = Number(value); if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("Random seed must be a whole number from 0 through 4,294,967,295."); return seed; }
-export function makeEligible(options, names, includedIndexes, skinToneOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String(names.get(teamIndex) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
+export function makeEligible(options, names, includedIndexes, skinToneOf, rosterTeamOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String((rosterTeamOf ? rosterTeamOf(record) : names.get(teamIndex)) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
 export function cacheEquipmentPlan(plan) {
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) {
     throw Error('The Active Save changed during Preview. Run Preview again.');

@@ -4,6 +4,7 @@ import { enforceEquipmentCompatibility, relaxedTeeNeckwearConflict } from './com
 import { isArmTape, isWristTape, legLayerColorVariant, recolorPlayerAccessories } from './recolor.js';
 import SecondaryAccessoryTheme from '../../../../shared/secondaryAccessoryTheme.cjs';
 import { isRecolorableBalaclava } from './balaclavaColors.js';
+import { accessoryColorSlot, neutralAccessorySlots } from '../teamAccessoryColors.js';
 
 const allowedAccents = {
   white: ['primary', 'secondary'],
@@ -103,7 +104,13 @@ export function createAccessoryThemeRecolorer(options = {}) {
     return null;
   }
 
-  return (loadouts, mainColor, tapeColor, tapeSlots, random, explicitItems = new Set()) => {
+  return (loadouts, mainChoice, tapeChoice, tapeSlots, random, explicitItems = new Set(), palette) => {
+    const neutrals = neutralAccessorySlots(palette);
+    const mainColor = accessoryColorSlot(mainChoice,neutrals);
+    const appearance = color => neutrals[color] ?? color;
+    const mainAppearance = appearance(mainColor);
+    const tapeColor = accessoryColorSlot(tapeChoice,neutrals);
+    const tapeSlotColors = Object.fromEntries(Object.entries(tapeSlots).map(([slot,color])=>[slot,accessoryColorSlot(color,neutrals)]));
     const pieces = loadouts.flatMap((loadout, index) => loadout.loadoutElements
       .filter(element => typeof element?.itemAssetName === 'string')
       .map(element => ({ loadout: index, element, slot: slotOf(element), original: element.itemAssetName })));
@@ -128,7 +135,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
       pairs.push(pair);
       for (const piece of pair.pieces) coupled.add(piece.element);
     }
-    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlots, options, new Set([...coupled, ...chosen, ...pairedSleeves]));
+    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlotColors, options, new Set([...coupled, ...chosen, ...pairedSleeves]),mainAppearance);
 
     for (const pair of pairs) {
       const colors = Object.keys(allowedAccents);
@@ -172,9 +179,11 @@ export function createAccessoryThemeRecolorer(options = {}) {
         wornGroups.get(group).push(piece);
       }
     }
-    if (wornGroups.size && random() * 100 < settings.chance) {
-      const palette = allowedAccents[mainColor];
-      const color = palette[pickIndex(palette.length, random)];
+    const accentChoices = [...new Set(allowedAccents[mainAppearance].map(color=>accessoryColorSlot(color,neutrals)))]
+      .filter(color=>appearance(color)!=='black' && appearance(color)!==mainAppearance &&
+        (mainAppearance!=='black' || appearance(color)!=='white'));
+    if (wornGroups.size && random() * 100 < settings.chance && accentChoices.length) {
+      const color = accentChoices[pickIndex(accentChoices.length, random)];
       const candidates = [];
       for (const [id, pieces] of wornGroups) {
         if (pieces.some(piece => chosen.has(piece.element))) continue;
@@ -210,7 +219,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
     }
     const unmatchedPairs = pairs.filter(pair => !pair.matched).map(pair =>
       evidence(pair.pieces.map(piece => ({ ...piece, asset: piece.original }))));
-    return { replacements, theme: { mainColor, accentColor, groups: Object.fromEntries(groups), unmatchedPairs, pairingChanges, sleeveNotes, edits } };
+    return { replacements, tapeColor, tapeSlotColors, theme: { mainColor, accentColor, groups: Object.fromEntries(groups), unmatchedPairs, pairingChanges, sleeveNotes, edits } };
   };
 }
 

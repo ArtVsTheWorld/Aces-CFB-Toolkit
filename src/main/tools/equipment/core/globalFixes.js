@@ -545,7 +545,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
     if (typeof team !== 'string' || !recolorTeams.every(name => name === team)) {
       return {changed:false,cleatChanges:[]};
     }
-    const theme = unlockedColorTheme === 'team' ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(team, accessoryTeamColors))
+    const palette = options.accessoryPalettes?.[team.trim().toLowerCase()];
+    const theme = unlockedColorTheme === 'team' ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(team, accessoryTeamColors, palette))
       : unlockedColorTheme === 'weighted' ? rollAccessoryColorTheme(recolorRng, colorWeights)
       : unlockedColorTheme === 'random' ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)] : unlockedColorTheme;
     const tapeColor = (options.tapeColorMode ?? 'accessory') === 'accessory' ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(team, tapeColors));
@@ -553,7 +554,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       ? defaultTeamTapeSlotColors(team) : {};
     const accentRandom = mulberry32((seed ^ 0xACCE5705 ^ visualsRow) >>> 0);
     const explicitItems = options.explicitRecolorItemsByVisual?.get(visualsRow);
-    const { replacements, theme: reviewedTheme } = recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom, explicitItems);
+    const { replacements, tapeColor:appliedTapeColor, tapeSlotColors:appliedTapeSlots, theme:reviewedTheme } =
+      recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom, explicitItems, palette);
     for (const player of players) accessoryThemeChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {
       team, visualsRow, theme: reviewedTheme,
     }));
@@ -563,8 +565,8 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       const oldItem = [...replacements.keys()].map(item => equipmentDisplayName(item,names)).join(', ');
       const newItem = [...replacements.values()].map(item => equipmentDisplayName(item,names)).join(', ');
       for (const player of players) unlockedRecolorChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {
-        team, oldItem, newItem, colorTheme:theme, tapeColor,
-        ...(Object.keys(tapeSlotColors).length ? {tapeSlotColors} : {}), displayValues:true
+        team, oldItem, newItem, colorTheme:reviewedTheme.mainColor, tapeColor:appliedTapeColor,
+        ...(Object.keys(appliedTapeSlots).length ? {tapeSlotColors:appliedTapeSlots} : {}), displayValues:true
       }));
     }
     // Explicit cleat colors take priority over the regional tape colors.
