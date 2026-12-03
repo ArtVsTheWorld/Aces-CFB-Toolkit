@@ -30,6 +30,23 @@ test('page transport preserves the original objects, summary, safety flags and r
   const schedule={...result,resultKind:'automatic-force-win'};assert.equal(pagePlanResult(schedule),schedule,'Schedule decisions retain their existing full review');
 });
 
+test('Equipment Reset searches the entire plan in live and saved reviews', () => {
+  const changes = Array.from({ length: 1201 }, (_, row) => ({
+    row, team: 'LSU', player: row === 1200 ? 'Deep Reset Match' : `Player ${row}`
+  }));
+  const result = { resultKind: 'equipment-reset', details: { changes: changes.slice(0, 100), totalPreviewRows: changes.length } };
+  result.planId = storePlan({ result, previewRows: changes });
+
+  const initial = pagePlanResult(result);
+  const live = searchPlanRows(result.planId, 'Deep Reset Match', 100);
+  const saved = pages.page(pages.createIndex(snapshotPlanRows(result.planId)), { query: 'Deep Reset Match' });
+  assert.equal(initial.details.changes.length, 100);
+  assert.equal(initial.details.totalMatches, 1201);
+  assert.equal(live.totalMatches, 1);
+  assert.deepEqual(live.changes, [changes[1200]]);
+  assert.deepEqual(saved.changes, live.changes);
+});
+
 test('Overall sorts the filtered result before paging, keeping unavailable ratings last', () => {
   const changes = [
     { row: 4, team: 'LSU', player: 'A', overall: 81 },

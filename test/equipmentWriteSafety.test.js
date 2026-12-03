@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes, createHash } from "node:crypto";
 import { installVisualsWriteSafety, verifyVisualSnapshot, snapshotVisualsForVerification, saveEquipmentCandidate } from "../src/main/tools/equipment/visualsSafety.js";
-import { loadEquipmentTables, snapshotVisualRawData } from "../src/main/tools/equipment/shared.js";
+import { cacheEquipmentPlan, loadEquipmentTables, snapshotVisualRawData } from "../src/main/tools/equipment/shared.js";
+import { saveFingerprint, takePlan } from "../src/main/tools/jersey/planStore.js";
 import { normalizeEquipmentOptions } from "../src/main/tools/equipment/runner.js";
 import { EQUIPMENT_ITEMS, mouthpieceColorVariants } from "../src/main/tools/equipment/catalog.js";
 import { randomizeExistingMouthpieceColors, applyGlobalEquipmentFixes } from "../src/main/tools/equipment/core/globalFixes.js";
@@ -22,6 +23,21 @@ function mockTable({ full = false, encoder = value => Buffer.from(value), overfl
   installVisualsWriteSafety(table);
   return { table, encode: value => fields[0].strategy.setUnformattedValueFromFormatted(JSON.stringify(value), null, 64, {}) };
 }
+
+test("equipment Preview only stores a plan with its original save and donor fingerprints", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "toolkit-equipment-fingerprint-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const savePath = path.join(directory, "DYNASTY-ACTIVE"), donorPath = path.join(directory, "DYNASTY-DONOR");
+  fs.writeFileSync(savePath, "original active");
+  fs.writeFileSync(donorPath, "original donor");
+  const original = saveFingerprint(savePath);
+  const plan = { savePath, saveFingerprint: original, donorSource: { path: donorPath, fingerprint: saveFingerprint(donorPath) }, assignments: [] };
+  assert.equal(takePlan(cacheEquipmentPlan(plan)).saveFingerprint, original);
+  fs.writeFileSync(donorPath, "changed donor");
+  assert.throws(() => cacheEquipmentPlan(plan), /donor file changed during Preview/);
+  fs.writeFileSync(savePath, "changed active");
+  assert.throws(() => cacheEquipmentPlan(plan), /Active Save changed during Preview/);
+});
 
 test("visuals guard rejects silent truncation when overflow storage is full", () => {
   const { encode } = mockTable({ full: true });

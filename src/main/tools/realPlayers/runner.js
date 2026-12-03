@@ -19,7 +19,7 @@ import { APPEARANCE_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_F
 import { STOCK_GENERIC_HEADS, stockGenericPortraitId } from '../rosterGenerator/appearanceHeads.js';
 import { builtInPortraitFields, loadUniquePortraits } from '../rosterGenerator/appearancePortraits.js';
 import { HEALTHY_FIELDS, ROSTER_HOME_FIELDS } from '../rosterGenerator/playerState.js';
-import { NIL_FIELDS } from '../rosterGenerator/nilBudget.js';
+import { OFFENSE, DEFENSE } from '../jersey/shared.js';
 import { NULL_CITY_REFERENCE, observedHomeReference, portableObservedCityReference } from '../rosterGenerator/homeCities.js';
 import { PRESENTATION_RANGE, presentationAssetName, rosterPresentations } from '../rosterGenerator/presentation.js';
 import { snapshotProtectedPlayers, verifyProtectedPlayers } from '../rosterGenerator/safety.js';
@@ -50,7 +50,7 @@ const uniquePortraits = loadUniquePortraits();
 const bundledDonorName = 'Crew’s Roster Update';
 const bundledDonorPath = fileURLToPath(new URL('../../data/crew-real-players.json.gz', import.meta.url));
 const donorFields = [...new Set([...sourceFields, 'Position', 'TeamIndex', 'PresentationId', 'PLYR_ASSETNAME',
-  'GenericHeadAssetName', 'PLYR_GENERICHEAD', 'PLYR_COMMENT'])];
+  'GenericHeadAssetName', 'PLYR_GENERICHEAD', 'PLYR_COMMENT', 'JerseyNum'])];
 const legacyHeadTone = code => Number(/^([1-8])_[A-Z0-9_]+$/.exec(String(code ?? ''))?.[1]);
 
 function checkedDynastyPath(file) {
@@ -186,6 +186,24 @@ function existingPlayerProposal(entry, match, identity, scan) {
   return { item, fields, original: read(player, Object.keys(fields)), row };
 }
 
+const jerseyNumber = value => Number.isInteger(value) && value >= 0 && value <= 99;
+const oppositeSides = (a, b) => OFFENSE.has(a) && DEFENSE.has(b) || DEFENSE.has(a) && OFFENSE.has(b);
+
+export function replacementJersey(donor, slot, team, claims) {
+  const preferred = sf(donor, 'JerseyNum'), current = sf(slot.player, 'JerseyNum');
+  if (!jerseyNumber(preferred)) return { number: current, note: 'The donor jersey number could not be verified.' };
+  if (preferred === current) return { number: current };
+  const occupied = new Map(team.players.filter(other => other.row !== slot.row && sf(other.player, 'JerseyNum') === preferred)
+    .map(({ row, player }) => [row, sf(player, 'Position')]));
+  for (const [row, position] of claims.get(preferred) ?? []) if (row !== slot.row) occupied.set(row, position);
+  if (occupied.size > 1 || [...occupied.values()].some(position => !oppositeSides(position, sf(donor, 'Position')))) {
+    return { number: current, note: `Crew’s #${preferred} is already claimed. Kept the outgoing player’s number.` };
+  }
+  if (!claims.has(preferred)) claims.set(preferred, new Map());
+  claims.get(preferred).set(slot.row, sf(donor, 'Position'));
+  return { number: preferred };
+}
+
 function chooseAppearance(player, identity, tone, row) {
   if (!STOCK_GENERIC_HEADS[tone]?.length) return null;
   const head = sf(player, 'GenericHeadAssetName');
@@ -281,7 +299,7 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
   const presentationValues = new Set(loaded.players.records.filter(record => record && !record.isEmpty).map(record => sf(record, 'PresentationId')));
   destinationSlots(loaded, target);
   const proposals = [], rows = [];
-  const usedAtPosition = new Map();
+  const usedAtPosition = new Map(), teamJerseyClaims = new Map();
   const existingScan = { preseason, fbs, importExistingRatings, target, source, donorNames };
   let alreadyPresent = 0;
   for (const entry of sources.sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.row - b.row)) {
@@ -371,9 +389,11 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     const originalPresentation = sf(slot.player, 'PresentationId');
     const permanent = rosterPresentations([{ row: slot.row, original: { PresentationId: originalPresentation } }], row, presentationValues).get(slot.row);
     presentationValues.add(permanent);
+    if (!teamJerseyClaims.has(teamTarget.key)) teamJerseyClaims.set(teamTarget.key, new Map());
+    const jersey = replacementJersey(player, slot, teamTarget, teamJerseyClaims.get(teamTarget.key));
     Object.assign(fields, {
       ...HEALTHY_FIELDS, ExperiencePoints: 0, SkillPoints: 0, PLYR_ISCAPTAIN: false, CaptainsPatch: 'None',
-      ...Object.fromEntries(NIL_FIELDS.map(field => [field, 0])),
+      JerseyNum: jersey.number,
       IsNIL: false, Position: pos, GenericHeadAssetName: appearance.head, NearestCity: entry.nearestCity,
       ...builtInPortraitFields(appearance.portrait), PresentationId: permanent,
       PLYR_ASSETNAME: importedRealPlayerAsset(fields.FirstName, fields.LastName, permanent),
@@ -384,7 +404,12 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     delete updatedLook.jerseyName;
     if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
     item.appearance = appearance.description;
-    item.nilCost = 0;
+    item.nilCost = sf(slot.player, 'CurrentNILCompensation');
+    item.baseNilValue = sf(slot.player, 'BaseNILValue');
+    item.outgoingJersey = sf(slot.player, 'JerseyNum');
+    item.incomingJersey = jersey.number;
+    item.donorJersey = sf(player, 'JerseyNum');
+    if (jersey.note) item.jerseyNote = jersey.note;
     item.replaces = playerName(slot.player);
     item.outgoingOverall = donorOverall(slot.player);
     item.outgoingArchetype = sf(slot.player, 'PlayerType');
@@ -407,10 +432,10 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
 function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
     headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance',
-      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost'],
+      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost', 'InheritedBaseNILValue', 'OutgoingJersey', 'ImportedJersey', 'CrewJersey', 'JerseyNote'],
     rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
       row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '', row.action ?? '',
-      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '']) };
+      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '', row.baseNilValue ?? '', row.outgoingJersey ?? '', row.incomingJersey ?? '', row.donorJersey ?? '', row.jerseyNote ?? '']) };
 }
 
 async function preview(context) {

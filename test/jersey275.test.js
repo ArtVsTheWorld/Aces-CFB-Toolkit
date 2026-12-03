@@ -66,13 +66,12 @@ for (const [mode, run] of [['Standard', standard], ['No Duplicates', unique]]) {
     assert.equal(locked.JerseyNum, 11);
   });
 
-  test(mode + ' starts blocking West Virginia #5 after the 2026 season and preserves Jaden Bray', () => {
-    for (const [season, expected] of [[{},false], [{year:2026, offseason:false},false], [{year:2026, offseason:true},true],
-      [{year:2027, offseason:false},true]]) {
-      assert.equal(getRetiredNumbers('West Virginia', {}, season).has(5), expected);
+  test(mode + ' keeps West Virginia #5 available and preserves Jaden Bray', () => {
+    for (const season of [{}, {year:2026, offseason:false}, {year:2026, offseason:true}, {year:2027, offseason:false}]) {
+      assert.equal(getRetiredNumbers('West Virginia', {}, season).has(5), false);
       const generic = player('QB', 5, 'Replacement');
       run([generic], 'West Virginia', {season});
-      assert.equal(generic.JerseyNum === 5, !expected);
+      assert.equal(generic.JerseyNum, 5);
       const bray = player('WR', 5, 'Jaden', { LastName: 'Bray' });
       run([bray], 'West Virginia', {season});
       assert.equal(bray.JerseyNum, 5);

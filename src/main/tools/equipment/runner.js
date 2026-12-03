@@ -127,6 +127,7 @@ function visualAudit(row, players, oldRaw, newRaw) {
 
 async function analyze(context, freshman) {
   const toolId = freshman ? FRESHMAN_ID : PATCHER_ID;
+  const fingerprint = saveFingerprint(context.savePath);
   const options = normalize(context.options, freshman);
   const loaded = await loadEquipmentTables(context.savePath, context.schemaPath);
   const skinToneOf = options.skinToneGroups.length ? playerSkinToneReader(loaded.visuals) : undefined;
@@ -334,7 +335,7 @@ async function analyze(context, freshman) {
     details
   };
   return { ...result, planId: cacheEquipmentPlan({
-    dnaRecipients:freshman ? [...new Set(fullPreviewRows.map(row=>String(row.row)))] : null, randomizerTracking: tracking ? {...tracking,keys:fullPreviewRows.map(row=>playerKeys.get(loaded.players.records[row.row])).filter(Boolean)} : null, donorSource: freshman && options.donorSave ? { path: options.donorSave, fingerprint: options.donorFingerprint } : null, toolId, toolName: names[toolId], savePath: loaded.savePath, assignments, previewRows: fullPreviewRows, report, result, needsVisuals: true }) };
+    dnaRecipients:freshman ? [...new Set(fullPreviewRows.map(row=>String(row.row)))] : null, randomizerTracking: tracking ? {...tracking,keys:fullPreviewRows.map(row=>playerKeys.get(loaded.players.records[row.row])).filter(Boolean)} : null, donorSource: freshman && options.donorSave ? { path: options.donorSave, fingerprint: options.donorFingerprint } : null, toolId, toolName: names[toolId], savePath: loaded.savePath, saveFingerprint: fingerprint, assignments, previewRows: fullPreviewRows, report, result, needsVisuals: true }) };
 }
 export async function runFreshmanEquipment(context) {
   if(context.mode==='preview')return analyze(context,true);

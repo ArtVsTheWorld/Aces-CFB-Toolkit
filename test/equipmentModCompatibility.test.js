@@ -9,6 +9,7 @@ import { buildTeamApparel, buildRosterPlayerApparel } from "../src/main/tools/eq
 import { normalizeEquipmentOptions } from "../src/main/tools/equipment/runner.js";
 import { summarizeVisualChanges } from "../src/main/tools/equipment/preview.js";
 import { brandedEquipmentItems } from "../src/main/tools/equipment/catalog.js";
+import installedSources from "../src/shared/installedEquipmentSources.cjs";
 
 const inventory = JSON.parse(fs.readFileSync(new URL("../src/main/tools/equipment/equipmentModInventory.json", import.meta.url), "utf8"));
 const offline = JSON.parse(fs.readFileSync(new URL("../src/main/tools/equipment/equipmentOfflineInventory.json", import.meta.url), "utf8"));
@@ -213,14 +214,30 @@ test("enabled catalogs leave original EA recipients and selected donors protecte
   assert.equal(changed.changes.length, 1); assert.deepEqual(f.visuals[1], before[1]);
 });
 
-test("GUI mod toggles, warnings, help, and option serialization stay explicit and default-off", () => {
-  const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
-  assert.ok(!renderer.includes('"Expanded Equipment Pool"')); assert.ok(renderer.includes('"Equipment Options"'));
-  assert.match(renderer, /optionalPass\("equipment-raw-accessories", "RAW Accessories Equipment Pool"/);
-  assert.match(renderer, /usingRawAccessoriesMod: Boolean\(document.querySelector\(freshman \? "#equipment-raw-accessories" : "#patcher-uses-raw"\)\?\.checked\)/);
+test("the shared Installed Mods picker excludes retired gear and preserves legacy preset requirements", () => {
+  const preferences = fs.readFileSync(new URL("../src/renderer/focused-preferences.js", import.meta.url), "utf8");
   const patcher = fs.readFileSync(new URL("../src/renderer/equipment-patcher.js", import.meta.url), "utf8");
-  assert.match(patcher, /\{id:'patcher-uses-raw',title:[^\n]+\},/);
-  assert.match(patcher, /<input type="checkbox" id="\$\{id\}"\$\{disabled\?' disabled':''\}>/);
-  assert.match(renderer, /Requires RAW Accessories v3\.2\.1\+ by Delonte RAW/); assert.match(renderer, /Custom facepaint does not need to be worn by a donor/);
-  assert.ok(!renderer.includes("eligible donors must already wear it"));
+  assert.match(preferences, /for \(const \{ key, name, help, version \} of ToolkitInstalledEquipmentSources\.sources\)/);
+  assert.match(preferences, /Use Base Game Only & Continue/);
+  assert.match(patcher, /installedSourceSummaryMarkup\(/);
+
+  assert.deepEqual(installedSources.sources.map(source => source.key), ["unlocked", "ace", "specter", "realTattoos"]);
+  assert.equal(installedSources.setupStatus().confirmed, false);
+  const baseGame = installedSources.confirmSetup({});
+  assert.ok(Object.values(baseGame).every(value => value === false));
+  assert.equal(installedSources.setupStatus(baseGame).confirmed, true);
+  const previous = installedSources.setupStatus({ unlocked: true, raw: true });
+  assert.equal(previous.active.unlocked, true);
+  assert.deepEqual(previous.removed, ["raw"]);
+  assert.equal(previous.confirmed, false);
+
+  const toolId = "equipment-patcher";
+  const legacy = { values: { "patcher-uses-raw": true, "fix-helmet": true } };
+  const requirements = installedSources.presetRequirements(toolId, legacy);
+  assert.deepEqual(requirements, { raw: true });
+  assert.match(installedSources.requirementMessages(requirements, baseGame)[0], /RAW Accessories is unavailable/);
+  assert.throws(() => installedSources.previewOptions(toolId, { usingRawAccessoriesMod: true }, baseGame), /RAW Accessories is unavailable/);
+  const revised = installedSources.omitRetiredPresetSources(toolId, legacy, requirements);
+  assert.deepEqual(installedSources.presetCompatibleValues(toolId, revised), { "fix-helmet": true });
+  assert.equal(legacy.values["patcher-uses-raw"], true);
 });

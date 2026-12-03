@@ -528,10 +528,10 @@ export function runRenumberEngine(teamGroups, teamNames, {
   enableRetiredNumbers = false,
   enablePromotions = true,
   customRetired = {}, customTraditions = [], promotionChances = {},
-  random = Math.random, season
+  random = Math.random
 } = {}) {
   const stats = createStats();
-  if (enableRetiredNumbers) applyRetiredNumberRules(teamGroups, teamNames, customRetired, season);
+  if (enableRetiredNumbers) applyRetiredNumberRules(teamGroups, teamNames, customRetired);
   for (const [teamIndex, team] of teamGroups) {
     const teamName = teamNames.get(teamIndex);
     const reserved = enableTeamRules || enableRetiredNumbers ? getBuiltInReservedNumbers(teamName) : new Set();

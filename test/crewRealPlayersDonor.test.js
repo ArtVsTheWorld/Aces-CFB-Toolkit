@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { REAL_PLAYERS_PROFILE_FIELDS } from '../src/main/tools/realPlayers/runner.js';
+import { REAL_PLAYERS_PROFILE_FIELDS, replacementJersey } from '../src/main/tools/realPlayers/runner.js';
 import { RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS } from '../src/main/tools/rosterGenerator/contract.js';
 
 test('bundled Crew player reference is complete and excludes donor NIL and save-local pointers', () => {
@@ -17,6 +17,7 @@ test('bundled Crew player reference is complete and excludes donor NIL and save-
   const longstreet = entries.find(entry => entry.player.FirstName === 'Husan' && entry.player.LastName === 'Longstreet');
   const manning = entries.find(entry => entry.player.FirstName === 'Arch' && entry.player.LastName === 'Manning');
   assert.ok(longstreet?.player.PLYR_HOME_TOWN);
+  assert.ok(Number.isInteger(longstreet.player.JerseyNum));
   assert.ok(longstreet?.skinTone >= 1 && longstreet.skinTone <= 8);
   assert.match(longstreet.player.PLYR_GENERICHEAD, new RegExp('^' + longstreet.skinTone + '_'));
   assert.equal(manning?.player.OverallRating, 89);
@@ -25,4 +26,19 @@ test('bundled Crew player reference is complete and excludes donor NIL and save-
     ...PHYSICAL_FIELDS,...MENTAL_FIELDS,...MENTAL_RANK_FIELDS];
   assert.deepEqual(new Set(REAL_PLAYERS_PROFILE_FIELDS),new Set(fields));
   assert.ok(fields.every(field => Object.hasOwn(manning.player, field)));
+});
+
+test('a replacement uses the Crew jersey number when it fits the existing team and reviewed claims', () => {
+  const slot = {row:1, player:{JerseyNum:7,Position:'QB'}};
+  const donor = {JerseyNum:8,Position:'QB'};
+  const defense = {row:2, player:{JerseyNum:8,Position:'CB'}};
+  const teammate = {row:3, player:{JerseyNum:8,Position:'WR'}};
+  const team = players => ({players:[slot,...players]});
+  assert.deepEqual(replacementJersey(donor,slot,team([]),new Map()),{number:8});
+  assert.deepEqual(replacementJersey(donor,slot,team([defense]),new Map()),{number:8});
+  assert.equal(replacementJersey(donor,slot,team([teammate]),new Map()).number,7);
+  assert.equal(replacementJersey(donor,slot,team([defense,teammate]),new Map()).number,7);
+  assert.equal(replacementJersey(donor,slot,team([]),new Map([[8,new Map([[4,'WR']])]])).number,7);
+  assert.equal(replacementJersey({JerseyNum:100,Position:'QB'},slot,team([]),new Map()).number,7);
+  assert.deepEqual(replacementJersey({JerseyNum:7,Position:'QB'},slot,team([]),new Map()),{number:7});
 });

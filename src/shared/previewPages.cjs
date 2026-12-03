@@ -2,7 +2,7 @@
   const PAGE_SIZE=100,FIELDS=['team','position','classYear'];
   // Commentary final review uses local paging. Real Players and Force Win own
   // their filters and need all rows when History opens them.
-  const KINDS=new Set(['equipment-quickstart','freshman-equipment','equipment-patcher','equipment-mapper','jersey-renumber','jersey-no-duplicates','team-boost','roster-generator','dealbreaker-fixer','long-snap','nil-toggle','player-dna','white-helmet-fix']);
+  const KINDS=new Set(['equipment-quickstart','freshman-equipment','equipment-reset','equipment-patcher','equipment-mapper','jersey-renumber','jersey-no-duplicates','team-boost','roster-generator','dealbreaker-fixer','long-snap','nil-toggle','player-dna','white-helmet-fix']);
   const supports=kind=>KINDS.has(kind);
   const ownsReviewList=kind=>kind==='real-players'||kind==='automatic-force-win';
   function compare(a,b){return Number(b.changed===true)-Number(a.changed===true)||String(a.team??'').localeCompare(String(b.team??''))||String(a.player??'').localeCompare(String(b.player??''))||String(a.position??'').localeCompare(String(b.position??''))||String(a.type??'').localeCompare(String(b.type??''));}

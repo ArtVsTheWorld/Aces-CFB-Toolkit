@@ -153,11 +153,11 @@ export function runNoDuplicatesRoster(roster, teamName, {
   enableRetiredNumbers = true,
   enablePromotions = true,
   customRetired = {}, customTraditions = [], promotionChances = {},
-  random = Math.random, season
+  random = Math.random
 } = {}) {
   if (roster.length > 100) throw new Error(`${teamName} has ${roster.length} rostered players but only 100 jersey numbers exist.`);
   applyPromotionSettings(roster, promotionChances, random);
-  const retired = enableRetiredNumbers ? getRetiredNumbers(teamName, customRetired, season) : new Set();
+  const retired = enableRetiredNumbers ? getRetiredNumbers(teamName, customRetired) : new Set();
   const reserved = enableTeamRules || enableRetiredNumbers ? getBuiltInReservedNumbers(teamName) : new Set();
   const blocked = new Set([...retired, ...reserved]);
   const locked = player => player.userNumberLocked || isProtectedBrayAssignment(teamName, player);

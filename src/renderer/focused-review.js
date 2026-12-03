@@ -40,9 +40,14 @@ function reviewPlayerLabel(row) {
   return row.player ?? row.name ?? row.matchup ?? 'Unnamed record';
 }
 
+function reviewClassLabel(value) {
+  if (!/^(?:TRUE |RS )?(?:FRESHMAN|SOPHOMORE|JUNIOR|SENIOR)$/u.test(value ?? '')) return value;
+  return value.replace(/^TRUE /, '').toLowerCase().replace(/\b\w/g, character => character.toUpperCase()).replace(/^Rs /, 'RS ');
+}
+
 function reviewPlayerMeta(row) {
   if (row.week != null) return 'Week ' + row.week + ' · ' + forceDecisionTitle(row);
-  return [row.team, row.position && localizedPosition(row.position), row.classYear].filter(Boolean).join(' · ');
+  return [row.team, row.position && localizedPosition(row.position), reviewClassLabel(row.classYear)].filter(Boolean).join(' · ');
 }
 
 function reviewEquipmentEdits(row, fix) {
@@ -182,20 +187,21 @@ function focusedReviewScope(output, result, page, view) {
     button.hidden = false;
     button.textContent = count ? `Apply to ${reviewNumber(count)} Player${count === 1 ? '' : 's'}` : 'Apply';
     title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(count)} will change`;
-    note.textContent = 'A backup will be created.';
-    if (result.resultKind === 'roster-generator') note.textContent += ' This replaces players on the selected teams' +
+    note.textContent = count && !blocking ? 'A backup will be created.' : '';
+    if (result.resultKind === 'roster-generator' && count && !blocking) note.textContent += ' This replaces players on the selected teams' +
       (result.details.statisticsReset ? ' and resets their season and career stats.' : '.');
     if (view.real?.enabled) {
       const breakdown = realReviewCounts(view.real);
       button.textContent = breakdown.length === 1 ? `Apply ${breakdown[0]}` : 'Apply Selected Changes';
       title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(view.real.chosen.size)} selected across all teams`;
-      note.textContent = [...breakdown,'A backup will be created.'].join(' · ');
+      note.textContent = blocking ? '' : breakdown.length ? [...breakdown,'A backup will be created.'].join(' · ') : 'Select a player change to apply.';
       button.disabled = !view.real.chosen.size;
     }
     if (view.schedule?.enabled) {
       const games = view.schedule.games.filter(game => game.affected && !view.schedule.omitted.has(game.row)).length;
       title.textContent = `${reviewNumber(page.totalMatches)} visible · ${reviewNumber(games)} will change`;
       button.textContent = `Apply to ${reviewNumber(games)} Game${games === 1 ? '' : 's'}`;
+      note.textContent = games && !blocking ? 'A backup will be created.' : '';
       button.disabled = !games;
     }
     bar.hidden = false;
@@ -230,7 +236,7 @@ function mountFocusedReview(output, result, archive) {
     totalPreviewRows: details.totalPreviewRows, previewPage: details.previewPage
   };
   const hasAttention = !(view.mapper?.pending && view.mapper.enabled) &&
-    (result.mode !== 'preview' || status.tone !== 'neutral' || details.canApply === false);
+    (result.mode !== 'preview' || status.tone !== 'neutral' || details.canApply === false || details.totalPreviewRows === 0);
   const saveName = escapeHtml(reviewSaveName(archive?.entry.inputPath ?? result.savePath));
   const heading = escapeHtml(focusedReviewHeadings[result.resultKind]);
   const date = archive ? escapeHtml(formatDate(archive.entry.timestamp)) : '';
@@ -336,7 +342,8 @@ function mountFocusedReview(output, result, archive) {
       nextFocus.focus({preventScroll:true});
     }
     const fix = fixes.find(item => item.type === view.filters.fix);
-    root.querySelector('[data-fr-tally]').textContent = `${reviewNumber(page.totalMatches)} matching ${view.schedule ? 'games' : 'players'}${fix ? ` · ${reviewNumber(fix.players)} affected by this fix` : ''}`;
+    const subject = view.schedule ? 'game' : 'player';
+    root.querySelector('[data-fr-tally]').textContent = `${reviewNumber(page.totalMatches)} matching ${subject}${page.totalMatches === 1 ? '' : 's'}${fix ? ` · ${reviewNumber(fix.players)} affected by this fix` : ''}`;
     const chips = root.querySelector('[data-fr-chips]');
     const selectedFacets = [...root.querySelectorAll('[data-fr-facet]:not([data-fr-facet="week"])')]
       .filter(field => field.value).map(field => field.selectedOptions[0]?.textContent);

@@ -1,3 +1,7 @@
+function reviewPitchLabel(value) {
+  return !value || /^Invalid_?$/i.test(value) ? 'None' : String(value).replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
+}
+
 function playerComparison(row, result) {
   const edit = (label, before, after) => ({label,before,after});
   const fieldValue = (key,value) => value == null || value === '' ? null : realPlayerProfileValue(key,value);
@@ -10,10 +14,12 @@ function playerComparison(row, result) {
       edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.outgoingOverall),displayRating(row.overall)),
       ...(row.outgoingArchetype != null || row.archetype != null ? [edit('Archetype',fieldValue('PlayerType',row.outgoingArchetype),fieldValue('PlayerType',row.archetype))] : []),
       ...(row.appearance ? [edit('Appearance',null,row.appearance)] : []),
-      ...(row.nilCost === 0 ? [edit('NIL cost',null,'$0')] : [])
+      ...(row.incomingJersey != null ? [edit('Jersey',row.outgoingJersey == null ? null : '#' + row.outgoingJersey,'#' + row.incomingJersey)] : []),
+      ...(row.nilCost != null ? [edit('NIL compensation',row.incomingJersey == null ? null : row.nilCost,row.nilCost)] : []),
+      ...(row.baseNilValue != null ? [edit('Base NIL value',row.baseNilValue,row.baseNilValue)] : [])
     ] : action === 'ratings' ? (row.ratingChanges ?? []).map(rating) :
       action === 'protect' ? [edit('EA player protection','Off','On')] : [];
-    return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>${edits.length ?
+    return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>${row.jerseyNote ? `<p class="focused-review-reason">${escapeHtml(row.jerseyNote)}</p>` : ''}${edits.length ?
       reviewComparison(edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}`;
   }
   if (kind === 'player-dna') {
@@ -47,7 +53,7 @@ function playerComparison(row, result) {
   }
   if (kind === 'dealbreaker-fixer') {
     return `<p class="focused-review-reason">${escapeHtml(displayRatingText(row.context))}</p>${reviewComparison([
-      edit('Dealbreaker',row.currentValue,row.proposedValue),edit('Ideal pitch',row.currentPitch ?? 'None',row.proposedPitch ?? 'None')
+      edit('Dealbreaker',row.currentValue,row.proposedValue),edit('Ideal pitch',reviewPitchLabel(row.currentPitch),reviewPitchLabel(row.proposedPitch))
     ])}`;
   }
   return `<p class="focused-review-reason">${escapeHtml([row.reason ?? 'Allocation rule',row.identity?.label,row.fallback ? 'Fallback allocation' : ''].filter(Boolean).join(' · '))}</p>

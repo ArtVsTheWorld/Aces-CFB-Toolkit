@@ -3,35 +3,27 @@ import { openCfb27Save, readTables, PLAYER_TABLE_UID, TEAM_TABLE_UID, availableT
 import { isBuiltInFcsTeam } from "./core/teamEligibility.js";
 import { getRetiredNumbers, getBuiltInReservedNumbers } from './core/retiredNumbers.js';
 import { JERSEY_PERSONALITIES } from './personalities.js';
-import { SEASON_INFO_TABLE_UID } from '../equipment/shared.js';
-import { sf } from '../equipment/openSave.js';
 
 export const FRANCHISE_USER_TABLE_UID = 3429237668;
 export const OFFENSE = new Set(["QB", "HB", "FB", "WR", "TE", "LT", "LG", "C", "RG", "RT"]);
 export const DEFENSE = new Set(["LE", "RE", "DT", "LOLB", "MLB", "ROLB", "EDGE", "CB", "FS", "SS"]);
 export const SPECIALISTS = new Set(["K", "P"]);
 
-export async function loadJerseyTables(savePath, schemaPath, { franchiseUsers = false, includeSeason = false, fields = {} } = {}) {
+export async function loadJerseyTables(savePath, schemaPath, { franchiseUsers = false, fields = {} } = {}) {
   const opened = await openCfb27Save(savePath, schemaPath);
   const ids = {
     players: PLAYER_TABLE_UID,
     teams: TEAM_TABLE_UID,
-    ...(franchiseUsers ? { franchiseUsers: FRANCHISE_USER_TABLE_UID } : {}),
-    ...(includeSeason ? { seasonInfo: SEASON_INFO_TABLE_UID } : {})
+    ...(franchiseUsers ? { franchiseUsers: FRANCHISE_USER_TABLE_UID } : {})
   };
-  const tables = await readTables(opened.franchise, ids, includeSeason ? {
-    ...fields, seasonInfo: ['CurrentSeasonYear', 'CurrentWeekType']
-  } : fields);
-  const record = tables.seasonInfo?.records.find(candidate => candidate && !candidate.isEmpty);
-  const season = { year: sf(record, 'CurrentSeasonYear'), offseason: sf(record, 'CurrentWeekType') === 'OffSeason' };
-  return { ...opened, ...tables, season };
+  return { ...opened, ...(await readTables(opened.franchise, ids, fields)) };
 }
 export function jerseyTeams(records) { return availableTeams(records.filter(team => team && !team.isEmpty && !isBuiltInFcsTeam(team))); }
-export function jerseyConfigurationCatalog(records, season) {
+export function jerseyConfigurationCatalog(records) {
   const teams = jerseyTeams(records);
   return {
     promotionChances: DEFAULT_PROMOTION_CHANCES, personalities: JERSEY_PERSONALITIES,
-    retiredNumbers: Object.fromEntries(teams.map(({ name }) => [name, [...getRetiredNumbers(name, {}, season)]])),
+    retiredNumbers: Object.fromEntries(teams.map(({ name }) => [name, [...getRetiredNumbers(name)]])),
     reservedTraditions: Object.fromEntries(teams.map(({ name }) => [name, [...getBuiltInReservedNumbers(name)]]).filter(([, numbers]) => numbers.length))
   };
 }

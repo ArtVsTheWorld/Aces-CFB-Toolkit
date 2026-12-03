@@ -80,17 +80,14 @@ export const RETIRED_NUMBER_RULES = [
 export const normalizeJerseyTeamName = value => String(value ?? "").normalize("NFKD")
     .replace(/[\p{Mark}ʻ’']/gu, "").trim().toLowerCase();
 
-export function getRetiredNumbers(teamName, customRetired = {}, season = {}) {
+export function getRetiredNumbers(teamName, customRetired = {}) {
     const normalized = normalizeJerseyTeamName(teamName);
     const override = Object.keys(customRetired).find(name => normalizeJerseyTeamName(name) === normalized);
     if (override !== undefined) return new Set(customRetired[override]);
     const rule = RETIRED_NUMBER_RULES.find(candidate =>
         candidate.teamNames.some(alias => normalizeJerseyTeamName(alias) === normalized)
     );
-    const numbers = new Set(rule?.numbers ?? []);
-    if (normalized === "west virginia" &&
-        (Number(season.year) > 2026 || Number(season.year) === 2026 && season.offseason === true)) numbers.add(5);
-    return numbers;
+    return new Set(rule?.numbers ?? []);
 }
 
 export function getBuiltInReservedNumbers(teamName) {
@@ -106,9 +103,9 @@ export function isProtectedBrayAssignment(teamName, player) {
         /^bray$/i.test(String(player.LastName ?? "").trim()) && Number(player.JerseyNum) === 5;
 }
 
-export function applyRetiredNumberRules(teamGroups, teamNames, customRetired = {}, season) {
+export function applyRetiredNumberRules(teamGroups, teamNames, customRetired = {}) {
     for (const [teamIndex, team] of teamGroups) {
-        const retiredNumbers = getRetiredNumbers(teamNames.get(teamIndex), customRetired, season);
+        const retiredNumbers = getRetiredNumbers(teamNames.get(teamIndex), customRetired);
         for (const player of [...team.offense, ...team.defense, ...(team.specialists ?? [])]) player.retiredNumbers = retiredNumbers;
     }
 }

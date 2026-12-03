@@ -114,8 +114,14 @@ export function splitList(value) { return Array.isArray(value) ? value.map(Strin
 export function validateSeed(value) { const seed = Number(value); if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("Random seed must be a whole number from 0 through 4,294,967,295."); return seed; }
 export function makeEligible(options, names, includedIndexes, skinToneOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String(names.get(teamIndex) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
 export function cacheEquipmentPlan(plan) {
+  if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) {
+    throw Error('The Active Save changed during Preview. Run Preview again.');
+  }
+  if (plan.donorSource && saveFingerprint(plan.donorSource.path) !== plan.donorSource.fingerprint) {
+    throw Error('The donor file changed during Preview. Reload it and run Preview again.');
+  }
   assertEquipmentAssetWrites(plan.assignments);
-  return storePlan({ ...plan, saveFingerprint: saveFingerprint(plan.savePath) });
+  return storePlan(plan);
 }
 export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath, reports }) {
   const plan = takePlan(options?.planId);

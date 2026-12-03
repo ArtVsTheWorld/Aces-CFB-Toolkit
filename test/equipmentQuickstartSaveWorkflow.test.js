@@ -12,6 +12,7 @@ import {parseCsv} from '../src/main/services/reportAudit.js';
 import {prepareEquipmentQuickstart,quickstartSettings,runEquipmentQuickstart} from '../src/main/tools/equipmentQuickstart/runner.js';
 import {buildRosterTeamNames,loadEquipmentTables,snapshotVisualRawData} from '../src/main/tools/equipment/shared.js';
 import {sf} from '../src/main/tools/equipment/openSave.js';
+import { STANDARD_LOWEST_JERSEYS } from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import {takePlan} from '../src/main/tools/jersey/planStore.js';
 
 const fixture=path.resolve('../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEPRESZN');
@@ -31,8 +32,21 @@ test('Quickstart has one exact backed-up write, protects EA players and tracks o
   const preview=await runEquipmentQuickstart({...context,mode:'preview',options:{unlocked:true,raw:true,gameday:true}});
   assert.equal(hash(savePath),sourceHash);assert.equal(memory.snapshot(dynastyId).keys.size,0);
   const plan=takePlan(preview.planId),rows=plan.previewRows;
-  assert.ok(rows.some(row=>['K','P'].includes(row.position)),'Specialists included in the donor-only workflow');
-  for(const row of rows.filter(row=>['K','P'].includes(row.position))){assert.ok(Object.values(row.modPoolAdditions).every(changes=>changes.length===0),'No specialist mod pool additions');assert.ok(!Object.hasOwn(row,'noDrip'),'No internal profile exposed');}
+  for (const position of ['K','P']) {
+    const specialists=rows.filter(row=>row.position===position);
+    assert.ok(specialists.length,position+' is included in the donor workflow');
+    for (const row of specialists) {
+      for (const [source,changes] of Object.entries(row.modPoolAdditions)) {
+        if (position==='K' && source==='unlocked') {
+          for (const change of changes) {
+            assert.deepEqual(change.slots,['OuterShirt']);
+            assert.ok(STANDARD_LOWEST_JERSEYS.includes(change.newItem),'Only Unlocked Lowest Jerseys can be added for kickers');
+          }
+        } else assert.equal(changes.length,0,position+' cannot add gear from '+source);
+      }
+      assert.ok(!Object.hasOwn(row,'noDrip'),'No internal profile exposed');
+    }
+  }
   assert.ok(rows.length>100);assert.equal(rows.length+preview.details.skipped,prepared.newPlayers);
   assert.ok(rows.every(row=>!isOriginalEaPlayer(before.players.records[row.row])));
   assert.ok(rows.every(row=>!Object.hasOwn(row,'newRaw')&&!Object.hasOwn(row,'oldRaw')),'large raw gear is kept in the CSV, not IPC preview');

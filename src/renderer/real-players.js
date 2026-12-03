@@ -20,7 +20,7 @@ function realPlayersPage(tool) {
         <span><strong id="real-players-ratings-label">Import Ratings for Existing Real Players</strong><small id="real-players-ratings-description">Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
         <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
       </label>
-      <p class="real-players-replacement-note muted">Replacements use a verified EA fictional player on the same team and at the same position. Imported players have zero NIL cost.</p>`)}
+      <p class="real-players-replacement-note muted">Replacements use a verified EA fictional player on the same team and at the same position. Replacements inherit the outgoing player’s NIL values and use the Crew jersey number when available.</p>`)}
       <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
     </div>
     <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-real-players-setup-status>Review eligible changes before applying them.</span><button type="button" class="button" id="preview">Preview Imports</button></footer>

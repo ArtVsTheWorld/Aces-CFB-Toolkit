@@ -133,7 +133,8 @@ test("team logos cover Middle Tennessee aliases and use the supplied TeamBuilder
 
 test("Dealbreaker preview lists only actual changes and explains None-floor protection", () => {
   const runner = fs.readFileSync(new URL("../src/main/tools/dealbreaker/runner.js", import.meta.url), "utf8");
-  assert.match(runner, /const changedRows = rows\.filter\(row => row\.currentStoredValue !== row\.proposedStoredValue\)/);
+  assert.match(runner, /const changedRows = rows\.filter\(row => row\.currentStoredValue !== row\.proposedStoredValue \|\| row\.oldPitch !== row\.newPitch\)/);
+  assert.match(runner, /canApply: assignments\.length > 0/);
   assert.match(runner, /totalPreviewRows: changedRows\.length, changes: changedRows\.slice/);
   assert.match(runner, /previewRows: changedRows/);
   assert.match(renderer, /The None minimum protected existing players/);

@@ -28,7 +28,7 @@ export function attachJerseyLocks(records, names, options, noDuplicates = false,
     const number = Number(player.JerseyNum), team = names.get(Number(player.TeamIndex));
     const identity = options.lockIdentities?.[row];
     if (identity && (identity.name !== `${player.FirstName} ${player.LastName}` || identity.team !== team)) throw new Error('A locked player changed since these settings were saved. Choose player number locks again before Preview.');
-    if (options.enableRetiredNumbers && !isProtectedBrayAssignment(team, player) && getRetiredNumbers(team, options.customRetired, options.season).has(number)) throw new Error(`${player.FirstName} ${player.LastName}: #${number} is both locked and retired. Remove one rule.`);
+    if (options.enableRetiredNumbers && !isProtectedBrayAssignment(team, player) && getRetiredNumbers(team, options.customRetired).has(number)) throw new Error(`${player.FirstName} ${player.LastName}: #${number} is both locked and retired. Remove one rule.`);
     const side = noDuplicates ? 'team' : OFFENSE.has(player.Position) ? 'offense' : 'defense';
     const key = `${player.TeamIndex}|${side}|${number}`;
     if (held.has(key)) throw new Error(`${team}: two protected players have #${number} on the same ${side}. Resolve the locks before Preview.`);
@@ -36,7 +36,7 @@ export function attachJerseyLocks(records, names, options, noDuplicates = false,
   }
   for (const rule of options.customTraditions) {
     const name = rule.teamNames[0]; if (![...names.values()].includes(name)) throw new Error(`Custom tradition team ${name} is not in this save.`);
-    if (options.enableRetiredNumbers && getRetiredNumbers(name, options.customRetired, options.season).has(rule.number)) throw new Error(`${name}: #${rule.number} is both a tradition and retired.`);
+    if (options.enableRetiredNumbers && getRetiredNumbers(name, options.customRetired).has(rule.number)) throw new Error(`${name}: #${rule.number} is both a tradition and retired.`);
     if (records.some(record => record?.userNumberLocked && names.get(Number(record.TeamIndex)) === name && Number(record.JerseyNum) === rule.number)) throw new Error(`${name}: #${rule.number} is locked to a player and reserved by a tradition. Remove one rule.`);
     if (!noDuplicates && originalEaProtectionEnabled(options) && options.enableTeamRules !== false) {
       const protectedHolder = records.find(record => record && !record.isEmpty && isOriginalEaPlayer(record) && names.get(Number(record.TeamIndex)) === name && Number(record.JerseyNum) === rule.number && (!rule.side || (OFFENSE.has(record.Position) ? 'offense' : 'defense') === rule.side));
