@@ -42,7 +42,7 @@ export function modPoolDefinitions(options) {
       ['noseTape162', 'AEA Nose Tape', /^FaceMarks_Ace_NoseTape_/, 1],
       ['xenithBackplate', 'Xenith Backplate', /^Backplate_Ace_XenithWhite$/, 1],
       ['lowLogoSocks', 'Low Socks with Logo Sweatbands', /^Gear_Socks_Ace_LowLogoSweatbands/, 1],
-      ['teamLogoHeadbands', 'Team Logo Headbands', /^GuardianCap_Ace_TeamLogoHeadband_/, 1]
+      ['teamLogoHeadbands', 'Team Logo Headbands', /^GuardianCap_Ace_TeamLogoHeadband_/, 3]
     ]) {
       const items = ACE_162_ITEMS.filter(item => pattern.test(item.itemName)).map(item => equipmentItem(item.itemName));
       variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName) }));
