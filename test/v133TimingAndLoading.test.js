@@ -19,6 +19,7 @@ test("asynchronous tool loading panels are gated behind an Active Save", () => {
 });
 
 test("Help recommends Team Boost and explains the Long Snap maintenance pause", () => {
-  assert.match(renderer, /Team Boost is recommended after training results, but can technically be run anytime/);
-  assert.match(renderer, /A reported game issue links nonzero Long Snap ratings to field-goal accuracy/);
+  const help = fs.readFileSync(new URL("../src/renderer/help-library.js", import.meta.url), "utf8");
+  assert.match(help, /run Team Boost after training results/);
+  assert.match(help, /Long Snap Fixer is temporarily hidden.*field-goal accuracy/);
 });

@@ -287,9 +287,10 @@ test("leg tattoos use both tattoo slots, preserve socks, and retain bare legs", 
 
 test("tattoo option is user-visible, off by default, and included in review/help text", () => {
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
+  const help = fs.readFileSync(new URL("../src/renderer/help-library.js", import.meta.url), "utf8");
   assert.match(renderer, /optionalPass\("fix-unlocked-tattoos", "Add Tattoos"/);
   assert.match(renderer, /id="unlocked-tattoo-cap"[^>]+value="30"/);
-  assert.match(renderer, /Existing sleeves and tattoos are preserved/);
-  assert.match(renderer, /Each team is capped separately/);
+  assert.match(help, /Add Tattoos preserves existing sleeves and tattoos/);
+  assert.match(help, /Each team is capped separately/);
   assert.match(renderer, /Requires CFB27 Unlocked/);
 });

@@ -13,7 +13,8 @@ const ToolkitHelp = (() => {
       ['Equipment Patcher', [
         'Use Choose Fixes to pick passes, then Adjust beside any pass to change its settings. Preview Fixes shows their combined result.',
         'Helmet Repair Only preserves allowed combinations. Balance All also moves existing gear toward your position targets. Visor and mouthpiece passes can add gear or update equipped items. Uniform passes cover pants, jerseys, undershirts, socks, and fit.',
-        'Recolor Accessories controls main colors, accents, and tape. Add Tattoos preserves existing tattoos, and Clear Tattoos is a separate pass. Fill to Frequency works toward a target using eligible openings. Chance mode rolls separately for each eligible player.'
+        'Recolor Accessories controls main colors, accents, and tape. Match Player Accessory Color makes tape follow the player’s accessory color. Add Tattoos preserves existing sleeves and tattoos. Each team is capped separately, and Clear Tattoos is a separate pass.',
+        'Fill to Frequency works toward a target using eligible openings. Chance mode rolls separately for each eligible player.'
       ]],
       ['Equipment Mapper', [
         'Assign, Replace, or Remove lets you target an exact item, then narrow by team, position, or individual player. Queue several rules to preview together.',
@@ -56,7 +57,7 @@ const ToolkitHelp = (() => {
       ]],
       ['Team Boost', [
         'Raise or lower selected ratings. Choose all players or players above or below their position-room average, then choose a position-aware rating set or specific attributes.',
-        'Use a positive range to raise ratings or a negative range to lower them. Position Ranges lets you give one group a different adjustment.'
+        'Use a positive range to raise ratings or a negative range to lower them. Position Ranges lets you give one group a different adjustment. For preseason balancing, run Team Boost after training results.'
       ]],
       ['Dealbreaker Fixer', [
         'Edit Mix sets the starting odds. None is a minimum share of players without dealbreakers. Raising it leaves existing dealbreakers in place.',
@@ -80,7 +81,8 @@ const ToolkitHelp = (() => {
       ]],
       ['History & Settings', [
         'History starts on This Dynasty. Switch to All Dynasties to see other saves. Each run can show its saved review, report, backup details, and file location. Export for Discord creates a ZIP with local paths removed.',
-        'Settings controls the theme, text size, colors, artwork, installed mods, and in-app ratings display. CSV exports keep the numeric ratings. The interactive tutorial can be replayed from this page.'
+        'Settings controls the theme, text size, colors, artwork, installed mods, and in-app ratings display. CSV exports keep the numeric ratings. The interactive tutorial can be replayed from this page.',
+        'Long Snap Fixer is temporarily hidden while a reported connection between nonzero Long Snap ratings and field-goal accuracy is investigated.'
       ]]
     ]]
   ];
