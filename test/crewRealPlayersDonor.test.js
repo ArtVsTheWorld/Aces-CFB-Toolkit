@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { REAL_PLAYERS_PROFILE_FIELDS, replacementJersey } from '../src/main/tools/realPlayers/runner.js';
+import { projectStockOutfits, withStockOutfits } from '../src/main/tools/realPlayers/stockOutfits.js';
 import { RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS } from '../src/main/tools/rosterGenerator/contract.js';
 
 test('bundled Crew player reference is complete and excludes donor NIL and save-local pointers', () => {
   const snapshot = JSON.parse(gunzipSync(fs.readFileSync(new URL('../src/main/data/crew-real-players.json.gz', import.meta.url))));
   assert.equal(snapshot.teams.length, 138);
+  assert.equal(snapshot.version, 2);
   const entries = snapshot.teams.flatMap(team => team.players);
   assert.equal(entries.length, snapshot.playerCount);
   assert.equal(snapshot.playerCount, 11730);
@@ -18,6 +20,8 @@ test('bundled Crew player reference is complete and excludes donor NIL and save-
   const manning = entries.find(entry => entry.player.FirstName === 'Arch' && entry.player.LastName === 'Manning');
   assert.ok(longstreet?.player.PLYR_HOME_TOWN);
   assert.ok(Number.isInteger(longstreet.player.JerseyNum));
+  assert.equal(longstreet.stockOutfits[0].items.length, 31);
+  assert.equal(longstreet.stockOutfits[0].excluded, 0);
   assert.ok(longstreet?.skinTone >= 1 && longstreet.skinTone <= 8);
   assert.match(longstreet.player.PLYR_GENERICHEAD, new RegExp('^' + longstreet.skinTone + '_'));
   assert.equal(manning?.player.OverallRating, 89);
@@ -26,6 +30,32 @@ test('bundled Crew player reference is complete and excludes donor NIL and save-
     ...PHYSICAL_FIELDS,...MENTAL_FIELDS,...MENTAL_RANK_FIELDS];
   assert.deepEqual(new Set(REAL_PLAYERS_PROFILE_FIELDS),new Set(fields));
   assert.ok(fields.every(field => Object.hasOwn(manning.player, field)));
+});
+
+test('stock equipment copies the donor outfit and excludes tattoos, unknown items and wrong slots', () => {
+  const vanilla = [
+    { slotType: 'OuterShirt', itemAssetName: 'Gear_JerseyStyle_SleeveTight' },
+    { slotType: 'InnerSocks', itemAssetName: 'Gear_Socks_Low' }
+  ];
+  const tattoo = { slotType: 'LeftArmTattoo', itemAssetName: 'ArmTattoo_Custom' };
+  const onField = loadoutElements => ({ loadoutType: 'PlayerOnField', loadoutElements });
+  const donor = projectStockOutfits({ loadouts: [onField([
+    ...vanilla, tattoo, { slotType: 'InnerSocks', itemAssetName: 'NewModSocks' },
+    { slotType: 'HeadWear', itemAssetName: vanilla[1].itemAssetName }
+  ])] });
+  assert.deepEqual(donor, [{ items: vanilla, excluded: 3, excludedSlots: ['HeadWear'] }]);
+  const target = {
+    loadouts: [onField([{ slotType: 'CharacterBodyType', itemAssetName: 'RetainedBody' }]),
+      { loadoutType: 'Base', loadoutElements: [tattoo] }]
+  };
+  const result = withStockOutfits(target, donor, 'QB');
+  assert.equal(result.summary, 'Crew base-game equipment');
+  assert.match(result.note, /3 unsupported equipment entries skipped/);
+  assert.deepEqual(result.loadouts[1].loadoutElements, []);
+  assert.ok(result.loadouts[0].loadoutElements.some(item => item.itemAssetName === vanilla[1].itemAssetName));
+  assert.ok(result.loadouts[0].loadoutElements.some(item => item.slotType === 'CharacterBodyType'));
+  assert.ok(!result.loadouts[0].loadoutElements.some(item => item.itemAssetName === 'NewModSocks'));
+  assert.equal(target.loadouts[1].loadoutElements.length, 1);
 });
 
 test('a replacement uses the Crew jersey number when it fits the existing team and reviewed claims', () => {

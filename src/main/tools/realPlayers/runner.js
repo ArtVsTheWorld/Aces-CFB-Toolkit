@@ -10,7 +10,9 @@ import { validatePickedSaveName } from '../../services/savePicker.js';
 import { toolProgress } from '../../services/toolProgress.js';
 import { displayPosition } from '../../../shared/localization.js';
 import { loadEquipmentTables, snapshotVisualRawData } from '../equipment/shared.js';
+import { assertEquipmentAssetWrites } from '../equipment/assetWriteSafety.js';
 import { parseRef, sf } from '../equipment/openSave.js';
+import { equipmentPreviewChanges } from '../equipment/preview.js';
 import { readVisualStorage } from '../equipment/visualStorage.js';
 import { saveEquipmentCandidate, snapshotVisualsForVerification } from '../equipment/visualsSafety.js';
 import { completePlan, saveFingerprint, storePlan, takePlan } from '../jersey/planStore.js';
@@ -26,6 +28,7 @@ import { snapshotProtectedPlayers, verifyProtectedPlayers } from '../rosterGener
 import { readGenerationPlayerStrings, releaseGenerationSource } from '../rosterGenerator/sourceFields.js';
 import { planRosterStatisticsReset } from '../rosterGenerator/statistics.js';
 import { loadFbsRoster, normalizedRosterName, rosterNameParts, verifyFbsRosterPlayer } from './fbsRoster.js';
+import { projectStockOutfits, withStockOutfits } from './stockOutfits.js';
 
 const toolId = 'real-players', toolName = 'Real Players';
 const stockHeads = new Set(Object.values(STOCK_GENERIC_HEADS).flat());
@@ -237,15 +240,15 @@ function destinationSlots(loaded, index) {
       if (typeof raw !== 'string') return [];
       let looks;
       try { looks = JSON.parse(raw); } catch { return []; }
-      if (!looks?.loadouts?.some(loadout => loadout?.loadoutType === 'PlayerOnField')) return [];
+    const onField = Array.isArray(looks?.loadouts) ? looks.loadouts.filter(loadout => loadout?.loadoutType === 'PlayerOnField') : [];
+    if (!onField.length || onField.some(loadout => !Array.isArray(loadout.loadoutElements))) return [];
       return [{ ...entry, visualRow: appearance.row, raw, looks }];
     }).sort((a, b) => Number(sf(a.player, 'OverallRating')) - Number(sf(b.player, 'OverallRating')) || a.row - b.row);
   }
 }
 
-// Store only the roster facts needed to validate and import players. The
-// distributable reference never contains Crew's save, budgets, franchise users,
-// equipment, schedules, statistics, or donor-local roster pointers.
+// The distributable reference carries verified roster fields and stock outfit
+// elements. Donor-local links and the remainder of the dynasty stay in the save.
 export async function projectRealPlayersDonor(file, schemaPath) {
   const donorPath = checkedDynastyPath(file);
   const sourceSha256 = saveFingerprint(donorPath);
@@ -260,22 +263,34 @@ export async function projectRealPlayersDonor(file, schemaPath) {
       const fields = read(player, donorFields);
       const home = { town: fields.PLYR_HOME_TOWN, state: fields.PLYR_HOME_STATE };
       const identity = donorIdentity(player);
+      const verified = verifyFbsRosterPlayer(fbs, team.key, fields.FirstName, fields.LastName, fields.Position).verified;
+      let stockOutfits = [];
+      if (verified && !identity?.blocked && !isVerifiedEaFiller(player)) {
+        const link = parseRef(sf(player, 'CharacterVisuals'));
+        const record = link?.tableId === loaded.visuals.header.tableId && loaded.visuals.records[link.row];
+        if (record && !record.isEmpty) {
+          let visuals;
+          try { visuals = JSON.parse(readVisualStorage(record)); } catch { /* Offer stock fallback for unreadable donor equipment. */ }
+          if (visuals) stockOutfits = projectStockOutfits(visuals);
+        }
+      }
       // A native city row reference is valid only inside its source dynasty.
       const nearestCity = await portableObservedCityReference(loaded.franchise, sf(player, 'NearestCity')) ??
         observedHomeReference(home) ?? NULL_CITY_REFERENCE;
-      return { row, player: fields, identity, skinTone: skinToneOf(player), nearestCity, memberships: memberships.get(row) };
+      return { row, player: fields, identity, skinTone: skinToneOf(player), nearestCity, memberships: memberships.get(row),
+        ...(stockOutfits.length ? { stockOutfits } : {}) };
     }))
   })));
   if (saveFingerprint(donorPath) !== sourceSha256) throw Error('The donor file changed while building its roster reference.');
   return {
-    version: 1, sourceSha256,
+    version: 2, sourceSha256,
     playerCount: projectedTeams.reduce((total, team) => total + team.players.length, 0), teams: projectedTeams
   };
 }
 
 function donorIndex(snapshot, bundled = false) {
   const {teams, playerCount, version, sourceSha256} = snapshot;
-  const valid = version === 1 && /^[a-f0-9]{64}$/.test(sourceSha256) && Array.isArray(teams) && teams.length > 0 &&
+  const valid = version === 2 && /^[a-f0-9]{64}$/.test(sourceSha256) && Array.isArray(teams) && teams.length > 0 &&
     playerCount === teams.reduce((n, team) => n + (team.players?.length ?? 0), 0) &&
     teams.every(team => typeof team.key === 'string' && Number.isInteger(team.teamIndex) &&
       Array.isArray(team.players) && team.players.every(entry => Number.isInteger(entry.row) && entry.player &&
@@ -399,11 +414,14 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
       PLYR_ASSETNAME: importedRealPlayerAsset(fields.FirstName, fields.LastName, permanent),
       PLYR_COMMENT: identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
     });
-    const updatedLook = { ...slot.looks, skinTone: tone, loadouts: slot.looks.loadouts.filter(loadout => loadout?.loadoutType !== 'Head') };
+    const gear = withStockOutfits(slot.looks, entry.stockOutfits, pos);
+    const updatedLook = { ...slot.looks, skinTone: tone, loadouts: gear.loadouts };
     delete updatedLook.bodyType;
     delete updatedLook.jerseyName;
     if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
     item.appearance = appearance.description;
+    item.equipment = gear.summary;
+    if (gear.note) item.equipmentNote = gear.note;
     item.nilCost = sf(slot.player, 'CurrentNILCompensation');
     item.baseNilValue = sf(slot.player, 'BaseNILValue');
     item.outgoingJersey = sf(slot.player, 'JerseyNum');
@@ -419,8 +437,9 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     item.action = 'replace';
     item.recommended = useCount < slots.length;
     const original = read(slot.player, Object.keys(fields));
-    proposals.push({ item, fields, original, row: slot.row, visualRow: slot.visualRow,
-      beforeRaw: slot.raw, raw: JSON.stringify(updatedLook) });
+    const raw = JSON.stringify(updatedLook);
+    item.equipmentChanges = equipmentPreviewChanges(slot.raw, raw);
+    proposals.push({ item, fields, original, row: slot.row, visualRow: slot.visualRow, beforeRaw: slot.raw, raw });
   }
   rows.sort((a, b) => Number(Boolean(b.available)) - Number(Boolean(a.available)) ||
     Number(b.action === 'replace') - Number(a.action === 'replace') ||
@@ -432,10 +451,12 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
 function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
     headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance',
-      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost', 'InheritedBaseNILValue', 'OutgoingJersey', 'ImportedJersey', 'CrewJersey', 'JerseyNote'],
+      'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost', 'InheritedBaseNILValue', 'OutgoingJersey', 'ImportedJersey', 'CrewJersey', 'JerseyNote',
+      'EquipmentSource', 'EquipmentNote', 'EquipmentChanges'],
     rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
       row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '', row.action ?? '',
-      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '', row.baseNilValue ?? '', row.outgoingJersey ?? '', row.incomingJersey ?? '', row.donorJersey ?? '', row.jerseyNote ?? '']) };
+      row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '', row.baseNilValue ?? '', row.outgoingJersey ?? '', row.incomingJersey ?? '', row.donorJersey ?? '', row.jerseyNote ?? '',
+      row.equipment ?? '', row.equipmentNote ?? '', row.equipmentChanges?.length ? JSON.stringify(row.equipmentChanges) : '']) };
 }
 
 async function preview(context) {
@@ -508,6 +529,7 @@ async function apply(context) {
   const before = snapshotVisualsForVerification(loaded.visuals, snapshotVisualRawData(loaded.visuals.records));
   const assignments = replacements.map(proposal => ({ table: 'visuals', row: proposal.visualRow, field: 'RawData',
     oldValue: proposal.beforeRaw, newValue: proposal.raw }));
+  assertEquipmentAssetWrites(assignments);
   for (const proposal of selected) {
     const player = loaded.players.records[proposal.row];
     if (!isDeepStrictEqual(read(player, Object.keys(proposal.original)), proposal.original) ||

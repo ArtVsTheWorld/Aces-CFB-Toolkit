@@ -14,13 +14,17 @@ function playerComparison(row, result) {
       edit('Player',row.replaces,row.player), edit('Overall',displayRating(row.outgoingOverall),displayRating(row.overall)),
       ...(row.outgoingArchetype != null || row.archetype != null ? [edit('Archetype',fieldValue('PlayerType',row.outgoingArchetype),fieldValue('PlayerType',row.archetype))] : []),
       ...(row.appearance ? [edit('Appearance',null,row.appearance)] : []),
+      ...(row.equipment ? [edit('Equipment',null,row.equipment)] : []),
       ...(row.incomingJersey != null ? [edit('Jersey',row.outgoingJersey == null ? null : '#' + row.outgoingJersey,'#' + row.incomingJersey)] : []),
       ...(row.nilCost != null ? [edit('NIL compensation',row.incomingJersey == null ? null : row.nilCost,row.nilCost)] : []),
       ...(row.baseNilValue != null ? [edit('Base NIL value',row.baseNilValue,row.baseNilValue)] : [])
     ] : action === 'ratings' ? (row.ratingChanges ?? []).map(rating) :
       action === 'protect' ? [edit('EA player protection','Off','On')] : [];
-    return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>${row.jerseyNote ? `<p class="focused-review-reason">${escapeHtml(row.jerseyNote)}</p>` : ''}${edits.length ?
-      reviewComparison(edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}`;
+    const gear = row.equipmentChanges?.length ? `<details class="focused-review-extra"><summary>Equipment Changes</summary>
+      <div>${reviewComparison(row.equipmentChanges.map(change => edit(change.type, change.currentValue, change.proposedValue)), ['Outgoing','Incoming'])}</div></details>` : '';
+    return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>
+      ${[row.jerseyNote, row.equipmentNote].filter(Boolean).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}
+      ${edits.length ? reviewComparison(edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}${gear}`;
   }
   if (kind === 'player-dna') {
     return `${reviewComparison((row.changes ?? []).map(change => edit(change.label,change.before,change.after)))}
