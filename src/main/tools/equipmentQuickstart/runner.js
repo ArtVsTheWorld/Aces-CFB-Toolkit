@@ -17,7 +17,7 @@ import {DEFAULT_CUTOFF_PANTS_CAPS} from '../equipment/core/unlockedUniforms.js';
 import {quickstartCutoffAudit} from './cutoffAudit.js';
 import {collectEquipmentDonors,patchFreshmanEquipment,randomizerLowestEntries,mulberry32} from '../equipment/core/patcher.js';
 import {applyGlobalEquipmentFixes,omitUnwornLowestCoverage} from '../equipment/core/globalFixes.js';
-import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan} from '../equipment/shared.js';
+import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan,equipmentTeamColors} from '../equipment/shared.js';
 import {equipmentPreviewChanges,summarizeVisualChanges,limitEquipmentPreview} from '../equipment/preview.js';
 import {sf} from '../equipment/openSave.js';
 import {displayPosition} from '../../../shared/localization.js';
@@ -147,7 +147,7 @@ async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,inclu
 }
 // One finishing policy for Quickstart and newly generated rosters. Callers own
 // their eligibility/memory; this function only updates the supplied visual drafts.
-export function finishQuickstartEquipment({players,visuals,visualsTableId,settings,changes,seed,rosterRows,processedRows=new Set(changes.map(change=>change.target.row)),teamNames,recolorTeamNames=teamNames,fcsTeamIndexes=new Set(),donorRows=new Set(),dynastyId,originalVisuals,runCorrections=action=>action()}){
+export function finishQuickstartEquipment({players,visuals,visualsTableId,settings,changes,seed,rosterRows,processedRows=new Set(changes.map(change=>change.target.row)),teamNames,recolorTeamNames=teamNames,accessoryPalettes,fcsTeamIndexes=new Set(),donorRows=new Set(),dynastyId,originalVisuals,runCorrections=action=>action()}){
   const recordRows=new Map(players.map((record,row)=>[record,row]));
   const nonSpecialist=record=>!['K','P'].includes(String(sf(record,'Position')).toUpperCase());
   const explicitRecolorItemsByVisual = new Map();
@@ -159,7 +159,7 @@ export function finishQuickstartEquipment({players,visuals,visualsTableId,settin
       if (items.length) explicitRecolorItemsByVisual.set(change.visualsRow, new Set(items));
     }
   }
-  const fixes=runCorrections(()=>applyGlobalEquipmentFixes(players,visuals,visualsTableId,{...settings.patcher,deferAccessoryRecolor:true,explicitRecolorItemsByVisual,quickstartTapeDefaults:true,canAddVisor:quickstartVisorFits,teamNames,recolorTeamNames,fcsTeamIndexes,activePlayerRows:rosterRows,uniformPopulationEligible:nonSpecialist,eligiblePlayer:record=>processedRows.has(recordRows.get(record))&&nonSpecialist(record)}));
+  const fixes=runCorrections(()=>applyGlobalEquipmentFixes(players,visuals,visualsTableId,{...settings.patcher,deferAccessoryRecolor:true,explicitRecolorItemsByVisual,quickstartTapeDefaults:true,canAddVisor:quickstartVisorFits,teamNames,recolorTeamNames,accessoryPalettes,fcsTeamIndexes,activePlayerRows:rosterRows,uniformPopulationEligible:nonSpecialist,eligiblePlayer:record=>processedRows.has(recordRows.get(record))&&nonSpecialist(record)}));
   applyQuickstartSpecialistCutoff({players,visuals,visualsTableId,settings,rosterRows,processedRows,teamNames,fcsTeamIndexes},fixes);
   simplifyQuickstartAccessories({changes,visuals,originalVisuals,seed});
   applyQuickstartSleeveStyling({changes,players,visuals,visualsTableId,dynastyId,donorRows,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,unlocked:settings.mods.unlocked,raw:settings.mods.raw,ace:settings.mods.ace,patcherLowestEntries:fixes.lowestEntries});
@@ -201,7 +201,8 @@ async function preview(context){
   const recordRows=new Map(loaded.players.records.map((record,row)=>[record,row]));
   const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:donor?.players.records ?? loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
   const processed=new Set(randomized.changes.map(change=>change.target.row));
-  let {fixes,qbGlovePopulation}=finishQuickstartEquipment({players:loaded.players.records,visuals:loaded.visuals.records,visualsTableId:loaded.visuals.header.tableId,settings:{...settings,patcher:{...settings.patcher,deferLowestMidriff:true}},changes:randomized.changes,seed,rosterRows:s.roster,processedRows:processed,teamNames,recolorTeamNames:buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters),fcsTeamIndexes:fcs,donorRows:s.donorRows,dynastyId:s.snapshot.dynastyId,originalVisuals:before,runCorrections:action=>progressRange(55,82,action)});
+  const recolorTeamNames=buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters);
+  let {fixes,qbGlovePopulation}=finishQuickstartEquipment({players:loaded.players.records,visuals:loaded.visuals.records,visualsTableId:loaded.visuals.header.tableId,settings:{...settings,patcher:{...settings.patcher,deferLowestMidriff:true}},changes:randomized.changes,seed,rosterRows:s.roster,processedRows:processed,teamNames,recolorTeamNames,accessoryPalettes:equipmentTeamColors(loaded.teams.records),fcsTeamIndexes:fcs,donorRows:s.donorRows,dynastyId:s.snapshot.dynastyId,originalVisuals:before,runCorrections:action=>progressRange(55,82,action)});
   const limitHanging=()=>limitQuickstartHangingMouthpieces({players:loaded.players.records,visuals:loaded.visuals.records,
     visualsTableId:loaded.visuals.header.tableId,changes:randomized.changes,rosterRows:s.roster,originalVisuals:before,seed,settings});
   let hangingMouthpiecePopulation=limitHanging();
@@ -254,7 +255,7 @@ async function preview(context){
       }
     }
     if(newRaw!==oldRaw)assignments.push({table:'visuals',row:change.visualsRow,field:'RawData',oldValue:oldRaw,newValue:newRaw});
-    rows.push({row:change.target.row,team:change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,...(accessoryTheme ? {accessoryTheme} : {}),currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:previewChanges,visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
+    rows.push({row:change.target.row,team:recolorTeamNames.get(change.target.row)??change.target.team,player:change.target.firstName+' '+change.target.lastName,position:displayPosition(change.target.position),classYear:change.target.classYear,redshirtStatus:change.target.redshirtStatus,overall:change.target.overall,...(accessoryTheme ? {accessoryTheme} : {}),currentValue:change.crossPositionMixed?'Cross-position mix':change.mixed?'Multiple donors':'Single donor',proposedValue:'Quickstart equipment',donor:change.donorUses.map(use=>`${use.donor.firstName} ${use.donor.lastName} (${use.donor.team}) — ${use.group}`).join('; '),donorUses:change.donorUses,facePaint:(change.facePaint??[]).map(item=>({...item,displayName:equipmentDisplayValue(item.asset,displayContext)})),brandAssignments:displayBrands(change.brandAssignments),brandCorrections:displayBrands(change.brandCorrections),modPoolAdditions:{vanilla:change.vanillaChanges??[],unlocked:change.unlockedChanges??[],raw:change.rawChanges??[],eljax:change.equipmentTruckChanges??[],...(settings.mods.ace?{ace:change.aceChanges??[]}: {}),...(settings.mods.specter?{specter:change.specterChanges??[]}: {})},changes:previewChanges,visualRow:change.visualsRow,oldRaw,newRaw,fallbackNotes:change.fallbackNotes??[]});
   }
   rows.sort((a,b)=>a.team.localeCompare(b.team)||a.player.localeCompare(b.player)||a.row-b.row);
   sortVisualAssignments(assignments,storage.assignments);

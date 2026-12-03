@@ -602,6 +602,7 @@ body.experimental-ui {
 .tape-team-row { display: grid; grid-template-columns: minmax(125px, 1.8fr) repeat(4, minmax(64px, 1fr)) 118px; align-items: center; gap: 8px; margin: 0; padding: 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
 .tape-team-row img { width: 28px; height: 28px; object-fit: contain; }
 .tape-team-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.tape-team-name small { display: block; }
 .tape-weight label { font-size: 10px; margin: 0 0 3px; display: flex; align-items: center; gap: 4px; }
 .tape-weight input { margin: 0; padding: 5px; min-width: 0; width: 100%; }
 .tape-weight .input-suffix { gap: 2px; }

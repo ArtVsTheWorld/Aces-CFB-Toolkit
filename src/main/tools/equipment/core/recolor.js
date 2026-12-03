@@ -1,4 +1,5 @@
 import { equipmentTags, equipmentColorVariant, recolorEquipmentItem, isRawJamoItem, rawStockOriginal } from "../catalog.js";
+import { accessoryColorSlot, neutralAccessorySlots } from "../teamAccessoryColors.js";
 
 // The recolor pass supports known mod families automatically. Pool toggles
 // decide which new items may be generated, never how worn items are recolored.
@@ -24,7 +25,28 @@ for (const [names, values] of [
 export function defaultTeamTapeWeights(name) { return { ...(TAPE_DEFAULTS.get(key(name)) ?? DEFAULT_TAPE_COLOR_WEIGHTS) }; }
 const WHITE_ACCESSORY_TEAMS = new Set(["Alabama", "Alabama Crimson Tide", "Bama", "Georgia", "Georgia Bulldogs", "UGA", "Nebraska", "Nebraska Cornhuskers", "Penn State", "Penn St", "Penn State Nittany Lions", "USC", "Southern California", "USC Trojans"].map(key));
 const NORTH_CAROLINA_TEAMS=new Set(['North Carolina','North Carolina Tar Heels','UNC','UNC Tar Heels','N. Carolina'].map(key));
-export function defaultTeamAccessoryWeights(name) { return NORTH_CAROLINA_TEAMS.has(key(name)) ? {white:90,black:0,primary:10,secondary:0} : WHITE_ACCESSORY_TEAMS.has(key(name)) ? { ...DEFAULT_TAPE_COLOR_WEIGHTS } : defaultTeamTapeWeights(name); }
+export function defaultTeamAccessoryWeights(name, palette) {
+  const neutrals = neutralAccessorySlots(palette);
+  const {primary,secondary} = neutrals;
+  let weights;
+  if (palette?.source === 'teambuilder') {
+    if (primary === 'black') return {white:0,black:0,primary:90,secondary:10};
+    weights = secondary === 'black' ? {white:80,black:0,primary:10,secondary:10}
+      : {white:75,black:5,primary:10,secondary:10};
+  } else if (NORTH_CAROLINA_TEAMS.has(key(name))) {
+    weights = {white:90,black:0,primary:10,secondary:0};
+  } else {
+    weights = WHITE_ACCESSORY_TEAMS.has(key(name)) ? {...DEFAULT_TAPE_COLOR_WEIGHTS} : defaultTeamTapeWeights(name);
+  }
+  for (const color of ['black','white']) {
+    const slot = accessoryColorSlot(color,neutrals);
+    if (slot !== color) {
+      weights[slot] += weights[color];
+      weights[color] = 0;
+    }
+  }
+  return weights;
+}
 export function defaultTeamTapeSlotColors(name) { return WHITE_ACCESSORY_TEAMS.has(key(name)) ? { LeftWristWear:"white", RightWristWear:"white", LeftSpat:"black", RightSpat:"black" } : {}; }
 // Legacy callers may still request a single color; use the most likely default.
 export function defaultTeamTapeColor(name) { return Object.entries(defaultTeamTapeWeights(name)).sort((a, b) => b[1] - a[1])[0][0]; }
@@ -54,9 +76,9 @@ export function normalizeTeamAccessoryColors(value = {}) {
   try { return normalizeTeamTapeColors(value); }
   catch (error) { throw new Error(error.message.replaceAll("Tape color", "Accessory color").replaceAll("Tape Color", "Accessory Color")); }
 }
-export function teamAccessoryWeights(name, overrides = {}) {
+export function teamAccessoryWeights(name, overrides = {}, palette) {
   const team = String(name ?? "").trim().toLowerCase();
-  return Object.hasOwn(overrides, team) ? normalizeTeamAccessoryColors({ [team]: overrides[team] })[team] : defaultTeamAccessoryWeights(name);
+  return Object.hasOwn(overrides, team) ? normalizeTeamAccessoryColors({ [team]: overrides[team] })[team] : defaultTeamAccessoryWeights(name,palette);
 }
 export function teamTapeWeights(name, overrides = {}) { const team = String(name ?? "").trim().toLowerCase(); return Object.hasOwn(overrides, team) ? normalizeTeamTapeColors({ [team]: overrides[team] })[team] : defaultTeamTapeWeights(name); }
 export function teamTapeColor(name, overrides = {}) { return Object.entries(teamTapeWeights(name, overrides)).sort((a, b) => b[1] - a[1])[0][0]; }
@@ -85,7 +107,7 @@ export function legLayerColorVariant(asset, color, options) {
   if (unlockedVariant && (options?.installedSources?.unlocked ?? options?.usingUnlockedMod) !== true) return null;
   return equipmentColorVariant(unlockedVariant ?? asset, color, options);
 }
-export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}, protectedElements) {
+export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}, protectedElements, towelColor = theme) {
   const options = {usingRawAccessoriesMod:context.usingRawAccessoriesMod===true,usingAceEquipmentMod:context.usingAceEquipmentMod===true};
   const replacements = new Map();
   for (const loadout of loadouts) for (const element of loadout.loadoutElements) {
@@ -93,7 +115,7 @@ export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotCol
     if (slot === "MouthWear" || protectedElements?.has(element)) continue;
     const stock = options.usingRawAccessoriesMod ? rawStockOriginal(oldItem) : oldItem;
     const jamo = options.usingRawAccessoriesMod && isRawJamoItem(oldItem);
-    const newItem = slot === "Towel" ? recolorEquipmentItem(oldItem, theme, context)
+    const newItem = slot === "Towel" ? recolorEquipmentItem(oldItem, towelColor, context)
       : slot === "InnerPants" ? legLayerColorVariant(oldItem, theme, context) ?? oldItem
       : !jamo && (["LeftSpat", "RightSpat"].includes(slot) || isWristTape(stock, slot) || isArmTape(stock, slot))
       ? recolorTapeItem(oldItem, tapeSlotColors[slot] ?? tapeColor, slot, options) : recolorEquipmentItem(oldItem, theme, options);

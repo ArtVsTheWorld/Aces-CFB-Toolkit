@@ -52,12 +52,12 @@ test("primary and secondary use the existing catalog variants for only the exist
   }
 });
 
-test("save team colors combine RGB fields without swapping Michigan navy and Houston red", () => {
+test("unverified equipment teams fall back to their save RGB fields in order", () => {
   const record = (name, primary, secondary) => Object.fromEntries([["DisplayName", name], ...["R", "G", "B"].flatMap((channel, index) => [[`TEAM_BACKGROUNDCOLOR${channel}`, primary[index]], [`TEAM_BACKGROUNDCOLOR${channel}2`, secondary[index]]])]);
   const colors = equipmentTeamColors([record("Michigan", [9, 31, 64], [240, 195, 25]), record("Houston", [200, 16, 46], [255, 255, 255]), { DisplayName: "Unknown" }]);
-  assert.deepEqual(colors.michigan, { primary: "#091f40", secondary: "#f0c319" });
-  assert.deepEqual(colors.houston, { primary: "#c8102e", secondary: "#ffffff" });
-  assert.deepEqual(colors.unknown, { primary: null, secondary: null });
+  assert.deepEqual(colors.michigan, { primary: "#091f40", secondary: "#f0c319", source: "save-fallback" });
+  assert.deepEqual(colors.houston, { primary: "#c8102e", secondary: "#ffffff", source: "save-fallback" });
+  assert.deepEqual(colors.unknown, { primary: null, secondary: null, source: "save-fallback" });
 });
 
 test("weighted colors respect each interval and validate a complete percentage mix", () => {
