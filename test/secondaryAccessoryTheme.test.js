@@ -291,7 +291,8 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
   const scope = { includedTeams: ['LSU'], protectOriginalEaPlayers: false,
     secondaryAccessoryTheme: { enabled: true, chance: 100, weights: { gloves:5, legs:0, elbow:0 } } };
   const tools = [
-    ['PATCHER', runEquipmentPatcher, { ...scope, usingUnlockedMod: true, unlockedRecolorFix: true, unlockedColorTheme: 'white' }],
+    ['PATCHER', runEquipmentPatcher, { ...scope, includedTeams:['Vanderbilt'], usingUnlockedMod: true, unlockedRecolorFix: true,
+      unlockedColorTheme: 'weighted', accessoryColorWeights:{white:50,black:50,primary:0,secondary:0} }],
     ['QUICKSTART', runEquipmentQuickstart, { ...scope, unlocked: true }],
   ];
   for (const [name, run, options] of tools) {
@@ -308,6 +309,8 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
     const plan = takePlan(review.planId);
     const themes = plan.previewRows.filter(row => row.accessoryTheme?.accentColor);
     assert.ok(themes.length > 0, name + ' must show accents in Preview');
+    if(name==='PATCHER') assert.ok(themes.every(row=>row.team==='Vanderbilt'&&
+      row.accessoryTheme.mainColor==='primary'&&row.accessoryTheme.accentColor==='secondary'));
     assert.ok(themes.every(row => row.accessoryTheme.groups.length >= 1 && row.accessoryTheme.groups.length <= 3));
     assert.ok(themes.every(row => row.accessoryTheme.groups.every(group => !['Leg base layer','Elbow accessories'].includes(group))));
     const reviewed = new Map(plan.assignments.map(change => [change.row, change.newValue]));

@@ -61,9 +61,10 @@ function secondaryAccessoryThemeMarkup(prefix, enabled = false) {
   const id = prefix + '-secondary-accessory';
   return `<div class="configuration-stack" data-secondary-accessory-theme>
     <label class="check-row"><input type="checkbox" id="${id}-enabled" data-secondary-accessory-enabled ${enabled ? 'checked' : ''}><strong>Secondary Accessory Theme</strong></label>
+    <p class="muted" data-secondary-accessory-fixed-note hidden>Choose a color mix to use a secondary theme.</p>
     <div class="configuration-stack" data-secondary-accessory-settings ${enabled ? '' : 'hidden'}>
       <label>Chance per player <span class="input-suffix"><input class="input" id="${id}-chance" type="number" min="0" max="100" step="1" value="${SecondaryAccessoryTheme.defaultChance}"><span>%</span></span></label>
-      <p class="muted" id="${id}-weight-help">Higher weights are picked more often. Set a group to 0 to skip it. Up to three compatible groups share one accent color.</p>
+      <p class="muted" id="${id}-weight-help">The accent comes from the active color mix. Higher group weights are picked more often. Set a group to 0 to skip it. Up to three compatible groups share one accent color.</p>
       <div class="compact-grid" role="group" aria-label="Accessory group weights" aria-describedby="${id}-weight-help">
         ${Object.entries(SecondaryAccessoryTheme.defaultWeights).map(([group, weight]) => `<label class="secondary-accessory-weight"><span>${escapeHtml(SecondaryAccessoryTheme.groups[group])}</span><input class="input" id="${id}-weight-${group}" type="number" min="0" max="${Number.MAX_SAFE_INTEGER}" step="1" value="${weight}" required aria-label="${escapeHtml(SecondaryAccessoryTheme.groups[group])} weight"></label>`).join('')}
       </div>
@@ -72,9 +73,18 @@ function secondaryAccessoryThemeMarkup(prefix, enabled = false) {
 }
 
 function syncSecondaryAccessoryTheme(root) {
+  const mix = accessoryThemeUsesMix(root);
   for (const section of root.querySelectorAll('[data-secondary-accessory-theme]')) {
-    section.querySelector('[data-secondary-accessory-settings]').hidden = !section.querySelector('[data-secondary-accessory-enabled]').checked;
+    const enabled = section.querySelector('[data-secondary-accessory-enabled]');
+    enabled.disabled = !mix;
+    section.querySelector('[data-secondary-accessory-fixed-note]').hidden = mix;
+    section.querySelector('[data-secondary-accessory-settings]').hidden = !mix || !enabled.checked;
   }
+}
+
+function accessoryThemeUsesMix(root) {
+  const mode = configurationRead(root, 'unlocked-color-theme')?.value;
+  return !mode || ['team', 'weighted', 'random'].includes(mode);
 }
 
 function secondaryAccessoryThemeOptions(root, prefix) {
@@ -82,7 +92,7 @@ function secondaryAccessoryThemeOptions(root, prefix) {
   const enabled = read('enabled').checked;
   const number = (id, fallback) => {
     const control = read(id);
-    return !enabled && (!Number.isFinite(control.valueAsNumber) || !control.checkValidity()) ? fallback : control.valueAsNumber;
+    return (!enabled || !accessoryThemeUsesMix(root)) && (!Number.isFinite(control.valueAsNumber) || !control.checkValidity()) ? fallback : control.valueAsNumber;
   };
   return {
     enabled,

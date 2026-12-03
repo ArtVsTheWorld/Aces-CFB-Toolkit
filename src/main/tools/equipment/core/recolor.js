@@ -6,6 +6,7 @@ import { accessoryColorSlot, neutralAccessorySlots } from "../teamAccessoryColor
 export const ACCESSORY_RECOLOR_CONTEXT = Object.freeze({usingRawAccessoriesMod:true});
 
 export const DEFAULT_ACCESSORY_COLOR_WEIGHTS = Object.freeze({ white: 65, black: 20, primary: 10, secondary: 5 });
+export const EVEN_ACCESSORY_COLOR_WEIGHTS = Object.freeze({ white: 25, black: 25, primary: 25, secondary: 25 });
 export const DEFAULT_TAPE_COLOR_WEIGHTS = Object.freeze({ white: 95, black: 5, primary: 0, secondary: 0 });
 const STOCK_LEG_COLOR_FAMILIES = new Map([
   ["gearlegbase_socks_under_both", "GearLegBase_Socks_Under_Both_White"],
@@ -25,11 +26,34 @@ for (const [names, values] of [
 export function defaultTeamTapeWeights(name) { return { ...(TAPE_DEFAULTS.get(key(name)) ?? DEFAULT_TAPE_COLOR_WEIGHTS) }; }
 const WHITE_ACCESSORY_TEAMS = new Set(["Alabama", "Alabama Crimson Tide", "Bama", "Georgia", "Georgia Bulldogs", "UGA", "Nebraska", "Nebraska Cornhuskers", "Penn State", "Penn St", "Penn State Nittany Lions", "USC", "Southern California", "USC Trojans"].map(key));
 const NORTH_CAROLINA_TEAMS=new Set(['North Carolina','North Carolina Tar Heels','UNC','UNC Tar Heels','N. Carolina'].map(key));
+const STOCK_ACCESSORY_OVERRIDES = {
+  georga: {white:60, black:0, primary:40, secondary:0},
+  lsutigers: {white:0, black:0, primary:90, secondary:10},
+  ncarol: {white:0, black:0, primary:60, secondary:40},
+  oklast: {white:0, black:40, primary:40, secondary:20},
+  vander: {white:0, black:0, primary:50, secondary:50},
+};
+const STOCK_LIGHT_ACCENT_OVERRIDES = new Set(['northw','troyst','jvst']);
+
+function stockAccessoryWeights(palette, {primary, secondary}) {
+  const {stockAsset} = palette;
+  if (Object.hasOwn(STOCK_ACCESSORY_OVERRIDES, stockAsset)) return {...STOCK_ACCESSORY_OVERRIDES[stockAsset]};
+  if (primary === 'black') return {white:10, black:0, primary:70, secondary:20};
+  if (primary === 'white') return {white:0, black:5, primary:80, secondary:15};
+  if (secondary === 'white') return {white:0, black:10, primary:25, secondary:65};
+  if (secondary === 'black') return STOCK_LIGHT_ACCENT_OVERRIDES.has(stockAsset)
+    ? {white:60, black:0, primary:30, secondary:10}
+    : {white:20, black:0, primary:40, secondary:40};
+  return {white:55, black:5, primary:20, secondary:20};
+}
+
 export function defaultTeamAccessoryWeights(name, palette) {
   const neutrals = neutralAccessorySlots(palette);
   const {primary,secondary} = neutrals;
   let weights;
-  if (palette?.source === 'teambuilder') {
+  if (palette?.source === 'stock-home') {
+    weights = stockAccessoryWeights(palette, neutrals);
+  } else if (palette?.source === 'teambuilder') {
     if (primary === 'black') return {white:0,black:0,primary:90,secondary:10};
     weights = secondary === 'black' ? {white:80,black:0,primary:10,secondary:10}
       : {white:75,black:5,primary:10,secondary:10};

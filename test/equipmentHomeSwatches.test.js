@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import {teamBackgroundColor} from '../src/main/services/teamColors.js';
 import {normalizeEquipmentOptions} from '../src/main/tools/equipment/runner.js';
 import {equipmentTeamColors,makeEligible} from '../src/main/tools/equipment/shared.js';
-import {accessoryNeutral} from '../src/main/tools/equipment/teamAccessoryColors.js';
+import {accessoryNeutral,accessorySwatches} from '../src/main/tools/equipment/teamAccessoryColors.js';
+import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 import {defaultTeamAccessoryWeights,teamAccessoryWeights} from '../src/main/tools/equipment/core/recolor.js';
 import {createAccessoryThemeRecolorer} from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
 
@@ -15,7 +16,7 @@ const stock = (index, asset, name, extra) => ({
   TEAM_BACKGROUNDCOLORR2:4, TEAM_BACKGROUNDCOLORG2:5, TEAM_BACKGROUNDCOLORB2:6,
   ...extra,
 });
-const home = (primary,secondary) => ({primary,secondary,source:'stock-home'});
+const home = (primary,secondary,stockAsset) => ({primary,secondary,source:'stock-home',stockAsset});
 const save = source => ({primary:'#010203',secondary:'#040506',source});
 
 test('equipment swatches cross-check stock uniform identity and retain save colors for custom and unknown teams', () => {
@@ -30,11 +31,11 @@ test('equipment swatches cross-check stock uniform identity and retain save colo
     stock(29,'GEORGA','Mismatched Uniform',{UniformAssetName:'UNC'}),
   ];
   assert.deepEqual(equipmentTeamColors(records),{
-    'north carolina':home('#d1d1e0','#6992c7'), georgia:home('#28282c','#b71e2e'),
-    'kennesaw state':home('#28282c','#f89205'), oregon:home('#00723e','#edae07'),
-    'iowa state':home('#812b34','#f0b20d'), marshall:home('#258051','#28282c'),
-    'air force':home('#284a90','#84878f'), 'fcs west':home('#b2506a','#28282c'),
-    'fcs northwest':home('#282e42','#d1d1e0'), 'replaced akron':save('teambuilder'),
+    'north carolina':home('#d1d1e0','#6992c7','ncarol'), georgia:home('#28282c','#b71e2e','georga'),
+    'kennesaw state':home('#28282c','#f89205','kenn'), oregon:home('#00723e','#edae07','ducks'),
+    'iowa state':home('#812b34','#f0b20d','iowast'), marshall:home('#258051','#28282c','marsha'),
+    'air force':home('#284a90','#84878f','airfor'), 'fcs west':home('#b2506a','#28282c','fcsw'),
+    'fcs northwest':home('#282e42','#d1d1e0','fcsnw'), 'replaced akron':save('teambuilder'),
     'missing stock identity':save('save-fallback'), 'mismatched stock index':save('save-fallback'),
     'mismatched uniform':save('save-fallback'),
   });
@@ -95,6 +96,20 @@ test('Patcher uses the current roster team when a player record still names a pr
   assert.deepEqual([current,transferIn,transferOut].map(eligible),[true,true,false]);
 });
 
+test('verified stock exceptions and every stock default category use the approved percentages',()=>{
+  for (const [index,asset,white,primary,secondary,black] of [
+    [29,'GEORGA',60,40,0,0], [43,'lsutigers',0,90,10,0], [60,'NCAROL',0,60,40,0],
+    [70,'OKLAST',0,40,20,40], [104,'VANDER',0,50,50,0],
+    [65,'NORTHW',60,30,10,0], [122,'TROYST',60,30,10,0], [129,'JVST',60,30,10,0],
+    [133,'KENN',10,70,20,0], [2,'ALBAMA',0,80,15,5], [14,'BUFFAL',0,25,65,10],
+    [44,'MARSHA',20,40,40,0], [72,'ducks',55,20,20,5],
+    [255,'FCSNW',0,25,65,10], [255,'FCSW',20,40,40,0], [255,'FCSE',55,20,20,5],
+  ]) {
+    const palette=accessorySwatches(stock(index,asset,'Player-facing team name'));
+    assert.deepEqual(defaultTeamAccessoryWeights('Player-facing team name',palette),{white,black,primary,secondary},asset);
+  }
+});
+
 test('Recolor routes fixed and tape neutrals and keeps near-neutral slots out of invalid accent draws',()=>{
   const sleeve='GearArmSleeve_Quarter_sleeveLongUnderarmor_normal_';
   const wrist='GearWrist_wristTapedLite_';
@@ -117,5 +132,60 @@ test('Recolor routes fixed and tape neutrals and keeps near-neutral slots out of
   assert.equal(unc.theme.accentColor,'primary');
   const muted=accent(outfit(),'black','white',{},()=>0,undefined,home('#28282c','#d1d1e0'));
   assert.equal(muted.theme.mainColor,'primary');
-  assert.equal(muted.theme.accentColor,null);
+  assert.equal(muted.theme.accentColor,'secondary');
+});
+
+test('the pass uses only active mix colors, leaves fixed themes unaccented, and allows Vanderbilt charcoal only over its white Primary',()=>{
+  const sleeve='GearArmSleeve_Quarter_sleeveLongUnderarmor_normal_';
+  const run=(name,index,asset,mode,weights,seed=0)=>{
+    const palette=accessorySwatches(stock(index,asset,name));
+    const players=Array.from({length:65},(_,row)=>({
+      TeamIndex:index,FirstName:'Test',LastName:String(row),Position:'WR',
+      CharacterVisuals:(10).toString(2).padStart(15,'0')+row.toString(2).padStart(17,'0'),
+    }));
+    const visuals=players.map(()=>({RawData:JSON.stringify({loadouts:[{loadoutType:'PlayerOnField',
+      loadoutElements:[{slotType:'LeftArmWear',itemAssetName:sleeve+'White'}]}]})}));
+    const {accessoryThemeChanges}=applyGlobalEquipmentFixes(players,visuals,10,{
+      unlockedRecolorFix:true,usingUnlockedMod:true,unlockedColorTheme:mode,seed,
+      accessoryColorWeights:weights,teamAccessoryColors:mode==='team'&&weights?{[name.toLowerCase()]:weights}:undefined,
+      accessoryPalettes:{[name.toLowerCase()]:palette},teamNames:new Map([[index,name]]),
+      secondaryAccessoryTheme:{enabled:true,chance:100,groups:['sleeves']},
+    });
+    assert.equal(accessoryThemeChanges.length,players.length);
+    return new Set(accessoryThemeChanges.map(({theme})=>theme.mainColor+'/'+theme.accentColor));
+  };
+  assert.deepEqual(run('Georgia',29,'GEORGA','team'),new Set(['white/null','primary/white']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','team'),new Set(['primary/secondary','secondary/null']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','team',{white:100,black:0,primary:0,secondary:0}),new Set(['primary/null']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','weighted',{white:50,black:50,primary:0,secondary:0}),
+    new Set(['primary/secondary','secondary/null']));
+  assert.deepEqual(run('Oregon',72,'ducks','weighted',{white:50,black:0,primary:50,secondary:0}),
+    new Set(['white/primary','primary/white']));
+  assert.deepEqual(run('Alabama',2,'ALBAMA','weighted',{white:50,black:50,primary:0,secondary:0}),
+    new Set(['primary/null','black/null']));
+  assert.deepEqual(run('Georgia',29,'GEORGA','black'),new Set(['primary/null']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','white'),new Set(['primary/null']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','primary'),new Set(['primary/null']));
+  assert.deepEqual(run('Vanderbilt',104,'VANDER','secondary'),new Set(['secondary/null']));
+  const even=run('Oregon',72,'ducks','random');
+  assert.ok(even.has('primary/white')&&even.has('primary/secondary'));
+  assert.ok([...even].every(theme=>!theme.endsWith('/black')&&theme!=='black/white'));
+});
+
+test('the Patcher control keeps the saved accent toggle while a fixed color disables it',()=>{
+  const enabled={checked:true}, settings={}, note={}, mode={value:'weighted'};
+  const fields={'[data-secondary-accessory-enabled]':enabled,'[data-secondary-accessory-settings]':settings,
+    '[data-secondary-accessory-fixed-note]':note};
+  const root={querySelectorAll:()=>[{querySelector:selector=>fields[selector]}]};
+  const scope=vm.createContext({configurationRead:()=>mode});
+  const source=fs.readFileSync(new URL('../src/renderer/equipment-pass-settings.js',import.meta.url),'utf8');
+  vm.runInContext(source,scope);
+  scope.syncSecondaryAccessoryTheme(root);
+  assert.deepEqual([enabled.disabled,settings.hidden,note.hidden],[false,false,true]);
+  mode.value='black';
+  scope.syncSecondaryAccessoryTheme(root);
+  assert.deepEqual([enabled.disabled,settings.hidden,note.hidden,enabled.checked],[true,true,false,true]);
+  mode.value='team';
+  scope.syncSecondaryAccessoryTheme(root);
+  assert.deepEqual([enabled.disabled,settings.hidden,note.hidden,enabled.checked],[false,false,true,true]);
 });
