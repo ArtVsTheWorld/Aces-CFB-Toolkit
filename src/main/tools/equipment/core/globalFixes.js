@@ -6,7 +6,7 @@ import { shuffledFrequencyCandidates } from './frequency.js';
 import { helmetPopulationAudit } from "./helmetPopulation.js";
 import { parseRef, sf } from "../openSave.js";
 import { EQUIPMENT_COLOR_THEMES, equipmentDisplayName, isInvalidMouthpieceAsset, mouthpieceColorVariants, UNLOCKED_POOLS, UNLOCKED_ROLLED_HOODIE } from "../catalog.js";
-import { ACCESSORY_RECOLOR_CONTEXT, normalizeAccessoryColorWeights, normalizeTeamTapeColors, normalizeTeamAccessoryColors, teamAccessoryWeights, rollAccessoryColorTheme, teamTapeWeights, defaultTeamTapeSlotColors } from "./recolor.js";
+import { ACCESSORY_RECOLOR_CONTEXT, EVEN_ACCESSORY_COLOR_WEIGHTS, normalizeAccessoryColorWeights, normalizeTeamTapeColors, normalizeTeamAccessoryColors, teamAccessoryWeights, rollAccessoryColorTheme, teamTapeWeights, defaultTeamTapeSlotColors } from "./recolor.js";
 import { createAccessoryThemeRecolorer } from './secondaryAccessoryTheme.js';
 import { mulberry32, preferLowestCompressionTee } from "./patcher.js";
 import { enforceArmSleeveCompatibility, enforceMouthpieceCompatibility, equippedMask } from "./compatibility.js";
@@ -546,16 +546,18 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       return {changed:false,cleatChanges:[]};
     }
     const palette = options.accessoryPalettes?.[team.trim().toLowerCase()];
-    const theme = unlockedColorTheme === 'team' ? rollAccessoryColorTheme(recolorRng, teamAccessoryWeights(team, accessoryTeamColors, palette))
-      : unlockedColorTheme === 'weighted' ? rollAccessoryColorTheme(recolorRng, colorWeights)
-      : unlockedColorTheme === 'random' ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)] : unlockedColorTheme;
+    const accentWeights = unlockedColorTheme === 'team' ? teamAccessoryWeights(team, accessoryTeamColors, palette)
+      : unlockedColorTheme === 'weighted' ? colorWeights
+      : unlockedColorTheme === 'random' ? EVEN_ACCESSORY_COLOR_WEIGHTS : null;
+    const theme = unlockedColorTheme === 'random' ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)]
+      : accentWeights ? rollAccessoryColorTheme(recolorRng, accentWeights) : unlockedColorTheme;
     const tapeColor = (options.tapeColorMode ?? 'accessory') === 'accessory' ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(team, tapeColors));
     const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? 'accessory') === 'accessory'
       ? defaultTeamTapeSlotColors(team) : {};
     const accentRandom = mulberry32((seed ^ 0xACCE5705 ^ visualsRow) >>> 0);
     const explicitItems = options.explicitRecolorItemsByVisual?.get(visualsRow);
     const { replacements, tapeColor:appliedTapeColor, tapeSlotColors:appliedTapeSlots, theme:reviewedTheme } =
-      recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom, explicitItems, palette);
+      recolorTheme(loadouts, theme, tapeColor, tapeSlotColors, accentRandom, explicitItems, palette, accentWeights);
     for (const player of players) accessoryThemeChanges.push(playerLogInfo(player, teamNames, fcsTeamIndexes, {
       team, visualsRow, theme: reviewedTheme,
     }));

@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { equipmentColorVariant, equipmentDisplayName, equipmentItem, isRawJamoItem, rawStockOriginal } from '../catalog.js';
 import { enforceEquipmentCompatibility, relaxedTeeNeckwearConflict } from './compatibility.js';
-import { isArmTape, isWristTape, legLayerColorVariant, recolorPlayerAccessories } from './recolor.js';
+import { EVEN_ACCESSORY_COLOR_WEIGHTS, isArmTape, isWristTape, legLayerColorVariant, recolorPlayerAccessories } from './recolor.js';
 import SecondaryAccessoryTheme from '../../../../shared/secondaryAccessoryTheme.cjs';
 import { isRecolorableBalaclava } from './balaclavaColors.js';
 import { accessoryColorSlot, neutralAccessorySlots } from '../teamAccessoryColors.js';
@@ -104,7 +104,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
     return null;
   }
 
-  return (loadouts, mainChoice, tapeChoice, tapeSlots, random, explicitItems = new Set(), palette) => {
+  return (loadouts, mainChoice, tapeChoice, tapeSlots, random, explicitItems = new Set(), palette, accentWeights = EVEN_ACCESSORY_COLOR_WEIGHTS) => {
     const neutrals = neutralAccessorySlots(palette);
     const mainColor = accessoryColorSlot(mainChoice,neutrals);
     const appearance = color => neutrals[color] ?? color;
@@ -170,7 +170,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
     const groups = new Map();
     let accentColor = null;
     const wornGroups = new Map();
-    if (settings.enabled && settings.chance > 0) {
+    if (accentWeights && settings.enabled && settings.chance > 0) {
       for (const piece of pieces) {
         if (!worn(piece.original)) continue;
         const group = coupled.has(piece.element) ? 'undershirt' : groupOf(piece);
@@ -179,10 +179,8 @@ export function createAccessoryThemeRecolorer(options = {}) {
         wornGroups.get(group).push(piece);
       }
     }
-    const accentChoices = [...new Set(allowedAccents[mainAppearance].map(color=>accessoryColorSlot(color,neutrals)))]
-      .filter(color=>appearance(color)!=='black' && appearance(color)!==mainAppearance &&
-        (mainAppearance!=='black' || appearance(color)!=='white'));
-    if (wornGroups.size && random() * 100 < settings.chance && accentChoices.length) {
+    const accentChoices = wornGroups.size ? availableAccentColors(mainColor, palette, neutrals, accentWeights) : [];
+    if (accentChoices.length && random() * 100 < settings.chance) {
       const color = accentChoices[pickIndex(accentChoices.length, random)];
       const candidates = [];
       for (const [id, pieces] of wornGroups) {
@@ -221,6 +219,27 @@ export function createAccessoryThemeRecolorer(options = {}) {
       evidence(pair.pieces.map(piece => ({ ...piece, asset: piece.original }))));
     return { replacements, tapeColor, tapeSlotColors, theme: { mainColor, accentColor, groups: Object.fromEntries(groups), unmatchedPairs, pairingChanges, sleeveNotes, edits } };
   };
+}
+
+function availableAccentColors(mainColor, palette, neutrals, weights) {
+  const appearance = color => neutrals[color] ?? color;
+  const shade = color => neutrals[color] ?? palette?.[color]?.toLowerCase() ?? color;
+  const mainAppearance = appearance(mainColor);
+  const positiveSlots = new Set(Object.entries(weights)
+    .filter(([, weight]) => weight > 0).map(([color]) => accessoryColorSlot(color, neutrals)));
+  const options = [...allowedAccents[mainAppearance]];
+  const vanderbiltCharcoal = palette?.stockAsset === 'vander' && mainColor === 'primary' &&
+    neutrals.primary === 'white' && neutrals.secondary === 'black';
+  if (mainAppearance === 'black' && neutrals.primary === 'black') options.push('white');
+  const shades = new Set([shade(mainColor)]);
+  return options.map(color => accessoryColorSlot(color, neutrals)).filter(color => {
+    const visibleShade = shade(color);
+    if (!positiveSlots.has(color) || shades.has(visibleShade) ||
+        (mainAppearance === 'black' && appearance(color) === 'white' && neutrals.primary !== 'black') ||
+        (appearance(color) === 'black' && !(vanderbiltCharcoal && color === 'secondary'))) return false;
+    shades.add(visibleShade);
+    return true;
+  });
 }
 
 // Later fixes can remove gear. Describe only accent groups and unmatched

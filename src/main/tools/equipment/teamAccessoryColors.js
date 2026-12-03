@@ -49,7 +49,7 @@ export function accessorySwatches(record) {
   const team = normalizeAsset(sf(record, 'AssetName'));
   const stock = stockHomeColors.get(uniform || team);
   if (!teamBuilder && stock?.index === Number(sf(record, 'TeamIndex')) && (!uniform || !team || uniform === team)) {
-    return {primary:stock.primary,secondary:stock.secondary,source:'stock-home'};
+    return {primary:stock.primary,secondary:stock.secondary,source:'stock-home',stockAsset:uniform || team};
   }
   return {
     primary:teamBackgroundColor(record),
