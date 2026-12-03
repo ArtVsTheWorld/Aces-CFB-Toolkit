@@ -2,13 +2,14 @@ import { equipmentDisplayName, equipmentItem, mouthpieceDisplayValue } from "./c
 
 import { aceItem } from "./aceInventory.js";
 import { specterItem } from "./specterInventory.js";
+import MapperEditor from "../../../shared/mapperEditor.cjs";
 
 const equipmentSource = (asset, options) => specterItem(asset) ? "Specter’s Helmets & Visors" : options?.usingAceEquipmentMod && aceItem(asset) ? "Ace’s Equipment Additions" : undefined;
 
 export const MAX_EQUIPMENT_PREVIEW_ROWS = 1000;
 
 const SLOT_LABELS = Object.freeze({ HeadWear: "Helmet", FaceMask: "Facemask", FaceWear: "Face Covering", FacePaint: "Facepaint", MouthWear: "Mouthpiece", NeckWear: "Turtleneck", Neckpad: "Neckwear", InnerShirt: "Undershirt", OuterShirt: "Jersey", OuterPants: "Pants", InnerPants: "Leg Base Layer", InnerSocks: "Socks", WaistWear: "Waist Gear", WaistWearOverride: "Handwarmer Position", LeftArmWear: "Left Arm Sleeve", RightArmWear: "Right Arm Sleeve", LeftElbowWear: "Left Elbow Gear", RightElbowWear: "Right Elbow Gear", LeftHandWear: "Left Glove / Hand Gear", RightHandWear: "Right Glove / Hand Gear", LeftShoe: "Left Cleat", RightShoe: "Right Cleat", LeftThighWear: "Left Thigh Pad", RightThighWear: "Right Thigh Pad" });
-const gearLabel = (asset, slot, options) => { const label = slot === "MouthWear" ? mouthpieceDisplayValue(asset, options) : equipmentDisplayName(asset, options); return label === asset && /(?:^|_)None$/i.test(asset) ? "None" : label; };
+const gearLabel = (asset, slot, options) => { const label = slot === "MouthWear" ? mouthpieceDisplayValue(asset, options) : equipmentDisplayName(asset, options); return label === asset && MapperEditor.nonePlaceholder(asset) ? "None" : label; };
 
 // Presentation only. Exact saved IDs and complete blobs stay in the CSV audit.
 export function equipmentPreviewChanges(beforeRaw, afterRaw, options, removals = []) {
@@ -27,7 +28,7 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options, removals =
           slot = knownSlots?.length === 1 ? knownSlots[0] : "Equipment";
         }
         const ordinal = (slots.get(slot) ?? 0) + 1;
-        if (!/(?:^|_)None$/i.test(asset)) slots.set(slot, ordinal);
+        if (!MapperEditor.nonePlaceholder(asset)) slots.set(slot, ordinal);
         entries.set(JSON.stringify([identity, number, slot, ordinal]), { slot, asset });
       }
     }
@@ -38,7 +39,7 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options, removals =
     for (const key of new Set([...before.keys(), ...after.keys()])) {
       const oldItem = before.get(key), newItem = after.get(key);
       if (oldItem?.asset === newItem?.asset) continue;
-      if ((!oldItem && /(?:^|_)None$/i.test(newItem?.asset)) || (!newItem && /(?:^|_)None$/i.test(oldItem?.asset))) continue;
+      if ((!oldItem && MapperEditor.nonePlaceholder(newItem?.asset)) || (!newItem && MapperEditor.nonePlaceholder(oldItem?.asset))) continue;
       const slot = newItem?.slot ?? oldItem.slot;
       const currentSource = equipmentSource(oldItem?.asset,options), proposedSource = equipmentSource(newItem?.asset,options);
       const type = (slot === "NeckWear" && (currentSource || proposedSource) ? "Neckwear" : SLOT_LABELS[slot]) ?? slot.replace(/([a-z])([A-Z])/g, "$1 $2");

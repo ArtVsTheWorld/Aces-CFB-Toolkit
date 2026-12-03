@@ -5,8 +5,9 @@ import { prepareVisualWrite, tryPreparedVisualWrite } from './visualStorage.js';
 import { toolProgressCount } from '../../services/toolProgress.js';
 import { allowRareMidriffs } from './core/lowestJerseyFit.js';
 import { applyLowestPromotion, lowestHoodieAllowance, makeLowestHoodiePlan } from './core/lowestHoodies.js';
+import MapperEditor from '../../../shared/mapperEditor.cjs';
 
-export const isNonePlaceholder = element => typeof element?.itemAssetName === 'string' && /(?:^|_)None$/i.test(element.itemAssetName);
+export const isNonePlaceholder = element => MapperEditor.nonePlaceholder(element?.itemAssetName);
 export function removeNonePlaceholders(parsed, protectTattoos = false) {
   let removed = 0;
   for (const loadout of parsed?.loadouts ?? []) {

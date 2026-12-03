@@ -23,7 +23,7 @@ export function mapperMatches(elements,source,rule,resolution,sameColorFamily){
     return entries.every(element=>MapperEditor.emptyAsset(element.itemAssetName,source.slot))?[source.slot]:[];
   }
   if(source.categorySelection)return elements.filter(element=>element?.slotType===source.slot&&source.memberAssets.some(asset=>identity(asset)===identity(element.itemAssetName))).map(element=>element.slotType);
-  if(source&&/(?:^|_)None$/i.test(source.asset)&&!elements.some(element=>element.slotType===source.slot)){
+  if(MapperEditor.nonePlaceholder(source.asset)&&!elements.some(element=>element.slotType===source.slot)){
     const implicit={slotType:source.slot,itemAssetName:source.asset};
     if(rule.matchMode!=='exact'||mapperDigest({element:implicit,context:mapperContext(elements,source.slot,resolution)})===source.id)return [source.slot];
   }

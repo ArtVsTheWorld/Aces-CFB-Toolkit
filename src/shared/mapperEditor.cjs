@@ -25,7 +25,10 @@
   function retiredRuleMessage(rule){
     return ruleIds(rule).map(id=>retiredItemMessage(id)||rule.unavailableEquipmentChoices?.[id]).find(value=>typeof value==='string'&&value)??'';
   }
-  const emptyAsset=(asset,slot)=>!asset||/(?:^|_)None$/i.test(asset)||
+  // The AEA print ends in "_none", just like a native empty-slot asset.
+  const nonePlaceholder=asset=>typeof asset==='string'&&/(?:^|_)None$/i.test(asset)&&
+    asset.toLowerCase()!=='facemarks_ace_nosetape_fear_none';
+  const emptyAsset=(asset,slot)=>!asset||nonePlaceholder(asset)||
     slot==='FaceWear'&&asset==='FaceGear_BalaclavaNone'||
     slot==='WaistWear'&&asset==='waistband_none_v36'||
     /^(Left|Right)LegTattoo$/.test(slot)&&asset==='LegTattoo_TEST';
@@ -122,5 +125,5 @@
     return {operation,sentence:operation+color+(wearing.length?(rule.wearingConditions?.length?', only when wearing ':`, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `)+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'')+'.',filters,
       condition:wearing.length?'Only when wearing '+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'',frequency:rule.frequency??rule.replacementCap??100};
   }
-  return Object.freeze({empty,emptyAsset,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,hiddenEquipmentAssignmentMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
+  return Object.freeze({empty,emptyAsset,nonePlaceholder,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,hiddenEquipmentAssignmentMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
 });

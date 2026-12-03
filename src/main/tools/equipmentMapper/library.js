@@ -81,7 +81,7 @@ export function mapperLibrary(players){
   // available for clearing gear or replacing an empty slot in those saves.
   const observedSlots=new Set([...entries.values()].filter(item=>item.copyable).map(item=>item.slot)),emptySlots=new Set();
   for(const known of EQUIPMENT_ITEMS){
-    if(!/(?:^|_)None$/i.test(known.itemName))continue;
+    if(!MapperEditor.nonePlaceholder(known.itemName))continue;
     for(const slot of known.slots){
       if(!observedSlots.has(slot)||emptySlots.has(slot))continue;emptySlots.add(slot);
       const missing=parsed.filter(({raw})=>raw.loadouts.some(loadout=>loadout?.loadoutType==='PlayerOnField'&&Array.isArray(loadout.loadoutElements)&&!loadout.loadoutElements.some(element=>resolveMapperSlot(element,evidence)===slot)));

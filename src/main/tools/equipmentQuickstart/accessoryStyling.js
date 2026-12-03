@@ -1,5 +1,6 @@
 import {mulberry32} from '../equipment/core/patcher.js';
 import {sf} from '../equipment/openSave.js';
+import MapperEditor from '../../../shared/mapperEditor.cjs';
 
 const areaBySlot = {
   Visor: 'visor', FacePaint: 'face paint', MouthWear: 'mouthpiece', Towel: 'towel',
@@ -10,7 +11,7 @@ const optional = [
   ['FacePaint', 'FaceMarks_None'],
   ['Towel', 'Towel_None']
 ];
-const occupied = asset => typeof asset === 'string' && asset.length > 0 && !/(?:^|_)None$/i.test(asset)
+const occupied = asset => typeof asset === 'string' && asset.length > 0 && !MapperEditor.nonePlaceholder(asset)
   && asset !== 'FaceGear_BalaclavaNone';
 const areas = elements => new Set(elements.filter(element => occupied(element?.itemAssetName))
   .map(element => areaBySlot[element.slotType]).filter(Boolean));

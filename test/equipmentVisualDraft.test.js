@@ -6,7 +6,9 @@ import {enforceRelaxedTeeCompatibility,RELAXED_TEE_REPLACEMENTS,RELAXED_TEE_INCO
 import {compatibleSleevelessShirt} from '../src/main/tools/equipment/core/uniformCompatibility.js';
 import {equipmentPreviewChanges} from '../src/main/tools/equipment/preview.js';
 import {mapperLibrary,buildMapperPreview} from '../src/main/tools/equipmentMapper/core.js';
+import {mapperCatalog} from '../src/main/tools/equipmentMapper/catalog.js';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
+import MapperEditor from '../src/shared/mapperEditor.cjs';
 
 const zero='0'.repeat(32),raw=extra=>JSON.stringify({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[]}],...extra});
 function nativeMock(n=4){
@@ -54,6 +56,36 @@ test('shrinking loadouts return their spill rows before growing players are fitt
 test('None cleanup preserves all worn gear, metadata and order, is idempotent, and is absent from displayed equipment changes',()=>{
   const parsed={body:7,loadouts:[{loadoutType:'Base',loadoutElements:[{slotType:'Tattoo',itemAssetName:'ArmTattoo_None'}]},{loadoutType:'PlayerOnField',flag:3,loadoutElements:[{slotType:'LeftArmWear',itemAssetName:'ArmSleeve_None'},{slotType:'LeftArmWear',itemAssetName:'Keep_This',metadata:6},{slotType:'Spats',itemAssetName:'GearSpats_none'},{slotType:'Other',itemAssetName:'None'},{slotType:'Custom',itemAssetName:'NoneSuch_Custom'}]}]};
   const before=JSON.stringify(parsed);assert.equal(removeNonePlaceholders(parsed),4);assert.equal(parsed.loadouts[1].flag,3);assert.deepEqual(parsed.loadouts[1].loadoutElements,[{slotType:'LeftArmWear',itemAssetName:'Keep_This',metadata:6},{slotType:'Custom',itemAssetName:'NoneSuch_Custom'}]);assert.equal(removeNonePlaceholders(parsed),0);assert.deepEqual(equipmentPreviewChanges(before,JSON.stringify(parsed)),[]);
+});
+test('FEAR † NONE is wearable nose tape in Mapper, accepted storage, and the equipment review',()=>{
+  const tape={slotType:'FacePaint',itemAssetName:'FaceMarks_Ace_NoseTape_fear_none'};
+  const catalog=mapperCatalog({confirmed:true,unlocked:true,ace:true});
+  const catalogItem=catalog.items.find(item=>item.asset===tape.itemAssetName);
+  assert.ok(catalogItem?.copyable);
+  assert.equal(MapperEditor.empty(catalogItem),false);
+  assert.ok(catalog.groups.some(group=>group.asset===tape.itemAssetName&&!group.legacyEmpty));
+  const noseTapeRaw=raw({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[tape]}]});
+  const players=[
+    {row:0,visualRow:0,team:'Team',player:'Source',position:'WR',rawData:noseTapeRaw},
+    {row:1,visualRow:1,team:'Team',player:'Target',position:'WR',rawData:raw()},
+  ];
+  const library=mapperLibrary(players);
+  const item=library.items.find(item=>item.asset===tape.itemAssetName);
+  assert.ok(item?.copyable);
+  assert.equal(MapperEditor.empty(item),false);
+  assert.deepEqual(item.wearers,[0]);
+  const result=buildMapperPreview(players,library,[{action:'copy',replacementId:item.id,scope:'selected',
+    playerRows:[1],playerIdentities:[{row:1,player:'Target',team:'Team'}]}]);
+  assert.equal(result.blocked.length,0);
+  const table=nativeMock(),draft=createVisualDraft(table);
+  draft.table.records[1].RawData=result.changes[0].newRawData;
+  const [assignment]=finalizeVisualDraft(draft).assignments;
+  assert.deepEqual(JSON.parse(assignment.newValue),JSON.parse(noseTapeRaw));
+  const options={usingAceEquipmentMod:true};
+  assert.deepEqual(equipmentPreviewChanges(assignment.oldValue,assignment.newValue,options),[{
+    type:'Facepaint',currentValue:'Not Equipped',proposedValue:'Nose Tape FEAR † NONE',proposedSource:'Ace’s Equipment Additions'
+  }]);
+  assert.equal(equipmentPreviewChanges(assignment.newValue,assignment.oldValue,options)[0].currentValue,'Nose Tape FEAR † NONE');
 });
 test('relaxed tee repairs preserve the jersey and keep the stock color when its undershirt fits',()=>{
   for(const jersey of RELAXED_TEE_INCOMPATIBLE_JERSEYS)for(const [tee,replacement]of Object.entries(RELAXED_TEE_REPLACEMENTS)){
