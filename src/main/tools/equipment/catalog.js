@@ -331,6 +331,9 @@ export function equipmentColorVariant(itemName, theme, options, { singleColor = 
   if (doubleSleeveColors(itemName) && options?.restrictDoubleSleeves && !['primary', 'secondary'].includes(theme)) return null;
   if (RETIRED_EQUIPMENT_ITEMS.has(String(itemName ?? ""))) return null;
   if(isRecolorableTowel(itemName))return towelColorVariant(itemName,theme,options);
+  if (/^Gear_Undershirt_HoodieSleeveless$/i.test(itemName)) {
+    return aceActive ? aceColorFamily(UNLOCKED_ROLLED_HOODIE)?.[theme] ?? null : null;
+  }
   if(aceItem(itemName)||itemName===UNLOCKED_ROLLED_HOODIE){
     return aceActive ? aceColorFamily(itemName)?.[theme] ?? (aceItem(itemName)?.themeColors?.includes(theme) ? itemName : null) : null;
   }

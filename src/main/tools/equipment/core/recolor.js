@@ -1,4 +1,4 @@
-import { equipmentTags, recolorEquipmentItem, isRawJamoItem, rawStockOriginal } from "../catalog.js";
+import { equipmentTags, equipmentColorVariant, recolorEquipmentItem, isRawJamoItem, rawStockOriginal } from "../catalog.js";
 
 // The recolor pass supports known mod families automatically. Pool toggles
 // decide which new items may be generated, never how worn items are recolored.
@@ -6,6 +6,11 @@ export const ACCESSORY_RECOLOR_CONTEXT = Object.freeze({usingRawAccessoriesMod:t
 
 export const DEFAULT_ACCESSORY_COLOR_WEIGHTS = Object.freeze({ white: 65, black: 20, primary: 10, secondary: 5 });
 export const DEFAULT_TAPE_COLOR_WEIGHTS = Object.freeze({ white: 95, black: 5, primary: 0, secondary: 0 });
+const STOCK_LEG_COLOR_FAMILIES = new Map([
+  ["gearlegbase_socks_under_both", "GearLegBase_Socks_Under_Both_White"],
+  ["gearlegsbase_leftsleeve", "GearLegsBase_LeftSleeve_White"],
+  ["gearlegsbase_rightsleeve", "GearLegsBase_RightSleeve_White"],
+]);
 const key = name => String(name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const TAPE_DEFAULTS = new Map();
 for (const [names, values] of [
@@ -73,6 +78,13 @@ export function recolorTapeItem(itemName, color, slot, options) {
   if (/^G_WristTaped_Max_/i.test(stock)) return recolorEquipmentItem("GearWrist_wristTapedMax_TeamColor", color, options);
   return recolorEquipmentItem(item, color, options);
 }
+export function legLayerColorVariant(asset, color, options) {
+  // Native saves can use different capitalization. Only the three stock IDs
+  // enter a new family. Already-colored items use their own catalog family.
+  const unlockedVariant = STOCK_LEG_COLOR_FAMILIES.get(String(asset ?? "").toLowerCase());
+  if (unlockedVariant && (options?.installedSources?.unlocked ?? options?.usingUnlockedMod) !== true) return null;
+  return equipmentColorVariant(unlockedVariant ?? asset, color, options);
+}
 export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotColors = {}, context = {}, protectedElements) {
   const options = {usingRawAccessoriesMod:context.usingRawAccessoriesMod===true,usingAceEquipmentMod:context.usingAceEquipmentMod===true};
   const replacements = new Map();
@@ -82,6 +94,7 @@ export function recolorPlayerAccessories(loadouts, theme, tapeColor, tapeSlotCol
     const stock = options.usingRawAccessoriesMod ? rawStockOriginal(oldItem) : oldItem;
     const jamo = options.usingRawAccessoriesMod && isRawJamoItem(oldItem);
     const newItem = slot === "Towel" ? recolorEquipmentItem(oldItem, theme, context)
+      : slot === "InnerPants" ? legLayerColorVariant(oldItem, theme, context) ?? oldItem
       : !jamo && (["LeftSpat", "RightSpat"].includes(slot) || isWristTape(stock, slot) || isArmTape(stock, slot))
       ? recolorTapeItem(oldItem, tapeSlotColors[slot] ?? tapeColor, slot, options) : recolorEquipmentItem(oldItem, theme, options);
     if (newItem !== oldItem) { element.itemAssetName = newItem; replacements.set(oldItem, newItem); }

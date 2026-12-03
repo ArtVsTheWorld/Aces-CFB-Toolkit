@@ -42,6 +42,46 @@ const recolor = (settings, loadouts, main, random, tape = main) => {
 };
 const preview = (theme, loadouts) => accessoryThemePreview(theme, JSON.stringify({ loadouts }));
 
+test('Unlocked main and accent colors map stock leg layers without swapping sides or collapsing Variant 2', () => {
+  const families = [
+    ['GearLegBase_Socks_Under_Both', 'GearLegBase_Socks_Under_Both', ''],
+    ['GearLegsBase_leftsleeve', 'GearLegsBase_LeftSleeve', ''],
+    ['GearLegsBase_rightsleeve', 'GearLegsBase_RightSleeve', ''],
+    ['GearLegBase_Socks_Under_Both_Black2', 'GearLegBase_Socks_Under_Both', '2'],
+  ];
+  const colors = { white:'White', black:'Black', primary:'Primary', secondary:'Secondary' };
+  const mods = { usingUnlockedMod:true };
+  const mainOnly = createAccessoryThemeRecolorer(mods);
+  const legsOnly = { enabled:true, chance:100, groups:['legs'] };
+  const accent = createAccessoryThemeRecolorer({ ...mods, secondaryAccessoryTheme:legsOnly });
+  for (const [original, family, suffix] of families) {
+    for (const asset of new Set([original, original.toLowerCase()])) {
+      for (const [theme, name] of Object.entries(colors)) {
+        const loadouts = [outfit({ InnerPants:asset })];
+        mainOnly(loadouts,theme,theme,{},sequence());
+        assert.equal(get(loadouts[0],'InnerPants'),family+'_'+name+suffix);
+      }
+      for (const [roll, color] of [[0,'primary'], [.99,'secondary']]) {
+        const loadouts = [outfit({ InnerPants:asset })];
+        const { theme } = accent(loadouts,'white','white',{},sequence(0,roll,0,0));
+        assert.deepEqual(preview(theme,loadouts),{ mainColor:'white', accentColor:color, groups:['Leg base layer'] });
+        assert.equal(get(loadouts[0],'InnerPants'),family+'_'+colors[color]+suffix);
+        assert.equal(loadouts[0].loadoutElements[0].keep,'metadata');
+      }
+    }
+  }
+  for (const context of [{}, { usingUnlockedMod:true, installedSources:{ unlocked:false } }]) {
+    const noUnlocked = createAccessoryThemeRecolorer({ ...context, secondaryAccessoryTheme:legsOnly });
+    for (const [asset] of families.slice(0,3)) {
+      const loadouts = [outfit({ InnerPants:asset.toLowerCase() })];
+      const original = structuredClone(loadouts);
+      const { theme } = noUnlocked(loadouts,'white','white',{},sequence(0,0));
+      assert.deepEqual(loadouts,original);
+      assert.deepEqual(preview(theme,loadouts),{ mainColor:'white', accentColor:null, groups:[] });
+    }
+  }
+});
+
 test('Quickstart starts enabled at 30% and Patcher starts disabled with the same chance', () => {
   const quickstart = settings => quickstartSettings({ unlocked: true, secondaryAccessoryTheme: settings }).patcher.secondaryAccessoryTheme;
   const patcher = settings => normalizeEquipmentOptions({ unlockedRecolorFix: true, secondaryAccessoryTheme: settings }, false).secondaryAccessoryTheme;

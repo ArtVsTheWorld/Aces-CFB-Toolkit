@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { equipmentColorVariant, equipmentDisplayName, equipmentItem, isRawJamoItem, rawStockOriginal } from '../catalog.js';
 import { enforceEquipmentCompatibility, relaxedTeeNeckwearConflict } from './compatibility.js';
-import { isArmTape, isWristTape, recolorPlayerAccessories } from './recolor.js';
+import { isArmTape, isWristTape, legLayerColorVariant, recolorPlayerAccessories } from './recolor.js';
 import SecondaryAccessoryTheme from '../../../../shared/secondaryAccessoryTheme.cjs';
 import { isRecolorableBalaclava } from './balaclavaColors.js';
 
@@ -32,7 +32,8 @@ export function createAccessoryThemeRecolorer(options = {}) {
   function variant(piece, color, asset = piece.element.itemAssetName, singleColor = false) {
     const key = [piece.slot, asset, color, singleColor].join('\0');
     if (!variants.has(key)) {
-      const value = equipmentColorVariant(asset, color, options, { singleColor });
+      const value = piece.slot === 'InnerPants' ? legLayerColorVariant(asset, color, options)
+        : equipmentColorVariant(asset, color, options, { singleColor });
       const item = equipmentItem(value, options);
       variants.set(key, item?.origin !== 'unverified' && item?.slots.includes(piece.slot) &&
         item.semantic.colors.includes(color) && (!singleColor || item.semantic.colors.length === 1) ? value : null);

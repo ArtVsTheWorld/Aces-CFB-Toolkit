@@ -72,6 +72,16 @@ test('the mod catalog exposes official names and verified slots only', () => {
 
 test('hoodies share the Unlocked primary and three Ace variants only when Ace is enabled', () => {
   assert.deepEqual(Object.keys(ACE_HOODIE_COLORS).sort(),['black','primary','secondary','white']);
+  const stock = 'Gear_Undershirt_HoodieSleeveless';
+  for (const [color, asset] of Object.entries(ACE_HOODIE_COLORS)) {
+    const layers = [field(element('InnerShirt',stock))];
+    recolorPlayerAccessories(layers,color,color,{},enable);
+    assert.equal(layers[0].loadoutElements[0].itemAssetName,asset);
+    assert.equal(equipmentColorVariant(stock.toLowerCase(),color,enable),asset);
+  }
+  const stockLayers = [field(element('InnerShirt',stock))];
+  recolorPlayerAccessories(stockLayers,'black','black',{},{usingUnlockedMod:true});
+  assert.equal(stockLayers[0].loadoutElements[0].itemAssetName,stock);
   for (const [color,asset] of Object.entries(ACE_HOODIE_COLORS)) assert.equal(equipmentColorVariant(sleeve,color,enable),asset);
   const loadouts=[field(element('InnerShirt',sleeve))];
   recolorPlayerAccessories(loadouts,'black','accessory',null);
