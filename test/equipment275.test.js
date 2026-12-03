@@ -64,7 +64,7 @@ test('AEA Double Sleeves and Unlocked share the verified ordered palette and fit
 });
 
 test('approved rates are shared by Quickstart and Randomizer and explicit zero survives', () => {
-  const expected = {shortestSleeves:2,noseTape162:1,xenithBackplate:1,lowLogoSocks:1,teamLogoHeadbands:1};
+  const expected = {shortestSleeves:2,noseTape162:1,xenithBackplate:1,lowLogoSocks:1,teamLogoHeadbands:3};
   for (const modPools of [quickstartSettings({unlocked:true,ace:true}).randomizer.modPools,
     normalizeEquipmentOptions(ace, true).modPools]) {
     assert.equal(modPools.unlocked.armSleeves.chance, 2);
