@@ -17,9 +17,7 @@ import { readVisualStorage } from '../equipment/visualStorage.js';
 import { saveEquipmentCandidate, snapshotVisualsForVerification } from '../equipment/visualsSafety.js';
 import { completePlan, saveFingerprint, storePlan, takePlan } from '../jersey/planStore.js';
 import { playerSkinToneReader } from '../playerSkinTone.js';
-import { APPEARANCE_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS, STYLE_FIELDS } from '../rosterGenerator/contract.js';
-import { STOCK_GENERIC_HEADS, stockGenericPortraitId } from '../rosterGenerator/appearanceHeads.js';
-import { builtInPortraitFields, loadUniquePortraits } from '../rosterGenerator/appearancePortraits.js';
+import { APPEARANCE_FIELDS, PORTRAIT_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS, STYLE_FIELDS } from '../rosterGenerator/contract.js';
 import { HEALTHY_FIELDS, ROSTER_HOME_FIELDS } from '../rosterGenerator/playerState.js';
 import { OFFENSE, DEFENSE } from '../jersey/shared.js';
 import { NULL_CITY_REFERENCE, observedHomeReference, portableObservedCityReference } from '../rosterGenerator/homeCities.js';
@@ -31,7 +29,6 @@ import { loadFbsRoster, normalizedRosterName, rosterNameParts, verifyFbsRosterPl
 import { projectStockOutfits, withStockOutfits } from './stockOutfits.js';
 
 const toolId = 'real-players', toolName = 'Real Players';
-const stockHeads = new Set(Object.values(STOCK_GENERIC_HEADS).flat());
 const read = (record, fields) => Object.fromEntries(fields.map(field => [field, sf(record, field)]));
 const normalized = normalizedRosterName;
 const playerName = player => [sf(player, 'FirstName'), sf(player, 'LastName')].map(value => String(value ?? '').trim()).join(' ');
@@ -49,12 +46,11 @@ const sourceFields = ['FirstName', 'LastName', 'SchoolYear', 'RedshirtStatus', '
   'Personality', 'RecruitingDealbreaker', 'IdealRecruitingPitch', 'ProspectStarRating',
   ...ROSTER_HOME_FIELDS.filter(field => field !== 'NearestCity'),
   ...APPEARANCE_FIELDS.filter(field => ['Height','Weight','CharacterBodyType'].includes(field))];
-const uniquePortraits = loadUniquePortraits();
 const bundledDonorName = 'Crew’s Roster Update';
 const bundledDonorPath = fileURLToPath(new URL('../../data/crew-real-players.json.gz', import.meta.url));
+const faceFields = ['GenericHeadAssetName', 'PLYR_GENERICHEAD', ...PORTRAIT_FIELDS];
 const donorFields = [...new Set([...sourceFields, 'Position', 'TeamIndex', 'PresentationId', 'PLYR_ASSETNAME',
-  'GenericHeadAssetName', 'PLYR_GENERICHEAD', 'PLYR_COMMENT', 'JerseyNum'])];
-const legacyHeadTone = code => Number(/^([1-8])_[A-Z0-9_]+$/.exec(String(code ?? ''))?.[1]);
+  ...faceFields, 'PLYR_COMMENT', 'JerseyNum'])];
 
 function checkedDynastyPath(file) {
   return validateSavePath(validatePickedSaveName(file, toolId));
@@ -207,18 +203,44 @@ export function replacementJersey(donor, slot, team, claims) {
   return { number: preferred };
 }
 
-function chooseAppearance(player, identity, tone, row) {
-  if (!STOCK_GENERIC_HEADS[tone]?.length) return null;
-  const head = sf(player, 'GenericHeadAssetName');
-  if (!identity.reusedHead && stockHeads.has(head) && STOCK_GENERIC_HEADS[tone].includes(head)) {
-    return { head, portrait: stockGenericPortraitId(head), description: 'Verified base-game head' };
-  }
-  const portrait = uniquePortraits[head];
-  if (!identity.reusedHead && portrait && (identity.official || nameMatchesAsset(player, head))) {
-    return { head, portrait, description: 'Verified base-game face and portrait' };
-  }
-  const pool = STOCK_GENERIC_HEADS[tone], replacement = pool[row % pool.length];
-  return { head: replacement, portrait: stockGenericPortraitId(replacement), description: 'Base-game head matching the donor’s skin tone' };
+const portableHeadAsset = /^(?:Unique|Generic)_[A-Za-z0-9_'-]+$/;
+const headOverride = /^(?:Generic_\d{4}_P_T\d{4}_[A-Z]_[1-8]_[1-4]|Unique_[A-Za-z0-9_-]+)_item$/;
+
+function portableHeadOverride(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  const { slotType, itemAssetName, itemInstanceTag, blends, transforms, ...other } = item;
+  const empty = value => value === undefined || Array.isArray(value) && value.length === 0;
+  return slotType === 'PlusHead' && typeof itemAssetName === 'string' && headOverride.test(itemAssetName) &&
+    (itemInstanceTag === undefined || itemInstanceTag === itemAssetName) &&
+    empty(blends) && empty(transforms) && Object.keys(other).length === 0;
+}
+
+function donorHeadLayers(loadouts) {
+  if (!Array.isArray(loadouts)) return null;
+  const heads = loadouts.filter(layer => layer?.loadoutType === 'Head');
+  if (heads.length === 0) return heads;
+  if (heads.length !== 1) return null;
+  const { loadoutType, loadoutCategory, loadoutElements, ...other } = heads[0];
+  if (loadoutType !== 'Head' || loadoutCategory !== 'Head' || Object.keys(other).length) return null;
+  if (loadoutElements !== undefined && (!Array.isArray(loadoutElements) ||
+      loadoutElements.length > 1 || !loadoutElements.every(portableHeadOverride))) return null;
+  return heads;
+}
+
+export function savedDonorAppearance(entry) {
+  const fields = read(entry.player, faceFields);
+  const { GenericHeadAssetName: head, PLYR_GENERICHEAD: legacy, PLYR_PORTRAIT: portrait,
+    PortraitForceSilhouette: silhouette, PortraitSwappableLibraryPath: library } = fields;
+  const { skinTone } = entry;
+  const headLayers = donorHeadLayers(entry.headLayers);
+  const hasHeadOverride = Boolean(headLayers?.[0]?.loadoutElements?.length);
+  if (!headLayers || !Number.isInteger(skinTone) || skinTone < 1 || skinTone > 8 ||
+      typeof head !== 'string' || (!portableHeadAsset.test(head) && !(head === 'NoHead' && hasHeadOverride)) ||
+      typeof legacy !== 'string' || !/^[A-Za-z0-9_'-]+$/.test(legacy) ||
+      !Number.isInteger(portrait) || portrait < 0 || portrait > 65535 ||
+      typeof silhouette !== 'boolean' || typeof library !== 'string' ||
+      (library !== '' && !/^library_[A-Za-z0-9_]+$/.test(library))) return null;
+  return { fields, headLayers, skinTone };
 }
 
 function destinationSlots(loaded, index) {
@@ -264,33 +286,37 @@ export async function projectRealPlayersDonor(file, schemaPath) {
       const home = { town: fields.PLYR_HOME_TOWN, state: fields.PLYR_HOME_STATE };
       const identity = donorIdentity(player);
       const verified = verifyFbsRosterPlayer(fbs, team.key, fields.FirstName, fields.LastName, fields.Position).verified;
-      let stockOutfits = [];
+      let stockOutfits = [], headLayers = null;
       if (verified && !identity?.blocked && !isVerifiedEaFiller(player)) {
         const link = parseRef(sf(player, 'CharacterVisuals'));
         const record = link?.tableId === loaded.visuals.header.tableId && loaded.visuals.records[link.row];
         if (record && !record.isEmpty) {
           let visuals;
-          try { visuals = JSON.parse(readVisualStorage(record)); } catch { /* Offer stock fallback for unreadable donor equipment. */ }
-          if (visuals) stockOutfits = projectStockOutfits(visuals);
+          try { visuals = JSON.parse(readVisualStorage(record)); } catch { /* An unreadable appearance blocks replacement. */ }
+          if (visuals) {
+            stockOutfits = projectStockOutfits(visuals);
+            headLayers = donorHeadLayers(visuals.loadouts);
+          }
         }
       }
       // A native city row reference is valid only inside its source dynasty.
       const nearestCity = await portableObservedCityReference(loaded.franchise, sf(player, 'NearestCity')) ??
         observedHomeReference(home) ?? NULL_CITY_REFERENCE;
       return { row, player: fields, identity, skinTone: skinToneOf(player), nearestCity, memberships: memberships.get(row),
+        ...(headLayers ? { headLayers } : {}),
         ...(stockOutfits.length ? { stockOutfits } : {}) };
     }))
   })));
   if (saveFingerprint(donorPath) !== sourceSha256) throw Error('The donor file changed while building its roster reference.');
   return {
-    version: 2, sourceSha256,
+    version: 3, sourceSha256,
     playerCount: projectedTeams.reduce((total, team) => total + team.players.length, 0), teams: projectedTeams
   };
 }
 
 function donorIndex(snapshot, bundled = false) {
   const {teams, playerCount, version, sourceSha256} = snapshot;
-  const valid = version === 2 && /^[a-f0-9]{64}$/.test(sourceSha256) && Array.isArray(teams) && teams.length > 0 &&
+  const valid = version === 3 && /^[a-f0-9]{64}$/.test(sourceSha256) && Array.isArray(teams) && teams.length > 0 &&
     playerCount === teams.reduce((n, team) => n + (team.players?.length ?? 0), 0) &&
     teams.every(team => typeof team.key === 'string' && Number.isInteger(team.teamIndex) &&
       Array.isArray(team.players) && team.players.every(entry => Number.isInteger(entry.row) && entry.player &&
@@ -309,8 +335,6 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
   const targetAssets = uniqueMap(targets, entry => sf(entry.player, 'PLYR_ASSETNAME'));
   const targetPresentations = uniqueMap(targets, entry => sf(entry.player, 'PresentationId') || null);
   const donorNames = uniqueMap(sources, entry => nameKey(entry.player));
-  const legacyHeads = new Map(sources.filter(({ player, skinTone }) => legacyHeadTone(player.PLYR_GENERICHEAD) === skinTone)
-    .map(({ player, skinTone }) => [skinTone, player.PLYR_GENERICHEAD]));
   const presentationValues = new Set(loaded.players.records.filter(record => record && !record.isEmpty).map(record => sf(record, 'PresentationId')));
   destinationSlots(loaded, target);
   const proposals = [], rows = [];
@@ -386,21 +410,23 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     }
     // The highest-rated eligible donors get distinct slots. Lower-rated donors can be selected as alternatives.
     const slot = slots[useCount % slots.length];
-    const tone = entry.skinTone, appearance = chooseAppearance(player, identity ?? {}, tone, row);
+    const appearance = savedDonorAppearance(entry);
+    if (!appearance) {
+      item.status = 'Donor likeness unavailable';
+      item.reason = 'The donor’s head, face or portrait data could not be copied safely.';
+      continue;
+    }
     const fields = read(player, sourceFields);
     fields.FirstName = typeof fields.FirstName === 'string' ? fields.FirstName.trim() : '';
     fields.LastName = typeof fields.LastName === 'string' ? fields.LastName.trim() : '';
-    if (!fields.FirstName || !fields.LastName || !appearance || overall === null ||
+    if (!fields.FirstName || !fields.LastName || overall === null ||
         Object.values(fields).some(value => value === undefined) ||
         RATING_FIELDS.some(field => !Number.isInteger(fields[field]) || fields[field] < 0 || fields[field] > 99)) {
       item.status = 'Attributes unavailable';
-      item.reason = 'One or more ratings or the donor’s appearance could not be read safely.';
+      item.reason = 'One or more donor player fields could not be read safely.';
       continue;
     }
     usedAtPosition.set(roomKey, useCount + 1);
-    const donorHead = sf(player, 'PLYR_GENERICHEAD');
-    const legacyHead = legacyHeadTone(donorHead) === tone ? donorHead : legacyHeads.get(tone);
-    if (legacyHead) fields.PLYR_GENERICHEAD = legacyHead;
     const originalPresentation = sf(slot.player, 'PresentationId');
     const permanent = rosterPresentations([{ row: slot.row, original: { PresentationId: originalPresentation } }], row, presentationValues).get(slot.row);
     presentationValues.add(permanent);
@@ -409,17 +435,17 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     Object.assign(fields, {
       ...HEALTHY_FIELDS, ExperiencePoints: 0, SkillPoints: 0, PLYR_ISCAPTAIN: false, CaptainsPatch: 'None',
       JerseyNum: jersey.number,
-      IsNIL: false, Position: pos, GenericHeadAssetName: appearance.head, NearestCity: entry.nearestCity,
-      ...builtInPortraitFields(appearance.portrait), PresentationId: permanent,
+      IsNIL: false, Position: pos, NearestCity: entry.nearestCity,
+      ...appearance.fields, PresentationId: permanent,
       PLYR_ASSETNAME: importedRealPlayerAsset(fields.FirstName, fields.LastName, permanent),
       PLYR_COMMENT: identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
     });
     const gear = withStockOutfits(slot.looks, entry.stockOutfits, pos);
-    const updatedLook = { ...slot.looks, skinTone: tone, loadouts: gear.loadouts };
+    const updatedLook = { ...slot.looks, skinTone: appearance.skinTone, loadouts: [...appearance.headLayers, ...gear.loadouts] };
     delete updatedLook.bodyType;
     delete updatedLook.jerseyName;
-    if (identity?.reusedHead) item.reason += ' The donor uses another player’s face.';
-    item.appearance = appearance.description;
+    item.appearance = 'Donor’s saved head and portrait';
+    item.donorAppearance = { ...appearance.fields, skinTone: appearance.skinTone, headLayers: appearance.headLayers };
     item.equipment = gear.summary;
     if (gear.note) item.equipmentNote = gear.note;
     item.nilCost = sf(slot.player, 'CurrentNILCompensation');
@@ -452,11 +478,12 @@ function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
     headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance',
       'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost', 'InheritedBaseNILValue', 'OutgoingJersey', 'ImportedJersey', 'CrewJersey', 'JerseyNote',
-      'EquipmentSource', 'EquipmentNote', 'EquipmentChanges'],
+      'EquipmentSource', 'EquipmentNote', 'EquipmentChanges', 'DonorAppearance'],
     rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
       row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '', row.action ?? '',
       row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '', row.baseNilValue ?? '', row.outgoingJersey ?? '', row.incomingJersey ?? '', row.donorJersey ?? '', row.jerseyNote ?? '',
-      row.equipment ?? '', row.equipmentNote ?? '', row.equipmentChanges?.length ? JSON.stringify(row.equipmentChanges) : '']) };
+      row.equipment ?? '', row.equipmentNote ?? '', row.equipmentChanges?.length ? JSON.stringify(row.equipmentChanges) : '',
+      row.donorAppearance ? JSON.stringify(row.donorAppearance) : '']) };
 }
 
 async function preview(context) {

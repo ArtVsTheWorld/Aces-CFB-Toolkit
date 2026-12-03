@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { REAL_PLAYERS_PROFILE_FIELDS, replacementJersey } from '../src/main/tools/realPlayers/runner.js';
+import { REAL_PLAYERS_PROFILE_FIELDS, replacementJersey, savedDonorAppearance } from '../src/main/tools/realPlayers/runner.js';
 import { projectStockOutfits, withStockOutfits } from '../src/main/tools/realPlayers/stockOutfits.js';
 import { RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS } from '../src/main/tools/rosterGenerator/contract.js';
 
 test('bundled Crew player reference is complete and excludes donor NIL and save-local pointers', () => {
   const snapshot = JSON.parse(gunzipSync(fs.readFileSync(new URL('../src/main/data/crew-real-players.json.gz', import.meta.url))));
   assert.equal(snapshot.teams.length, 138);
-  assert.equal(snapshot.version, 2);
+  assert.equal(snapshot.version, 3);
   const entries = snapshot.teams.flatMap(team => team.players);
   assert.equal(entries.length, snapshot.playerCount);
   assert.equal(snapshot.playerCount, 11730);
@@ -24,12 +24,29 @@ test('bundled Crew player reference is complete and excludes donor NIL and save-
   assert.equal(longstreet.stockOutfits[0].excluded, 0);
   assert.ok(longstreet?.skinTone >= 1 && longstreet.skinTone <= 8);
   assert.match(longstreet.player.PLYR_GENERICHEAD, new RegExp('^' + longstreet.skinTone + '_'));
+  assert.deepEqual(savedDonorAppearance(longstreet), {
+    fields: { GenericHeadAssetName: 'Unique_EasleyMarques_6040', PLYR_GENERICHEAD: '2_B_N_0010',
+      PLYR_PORTRAIT: 7089, PortraitForceSilhouette: false, PortraitSwappableLibraryPath: 'library_icons_brt' },
+    headLayers: [], skinTone: 2
+  });
   assert.equal(manning?.player.OverallRating, 89);
   assert.equal(manning?.player.PlayerType, 'QB_Scrambler');
   const fields = ['OverallRating','PlayerType','TraitDevelopment',...RATING_FIELDS,...CAP_FIELDS,
     ...PHYSICAL_FIELDS,...MENTAL_FIELDS,...MENTAL_RANK_FIELDS];
   assert.deepEqual(new Set(REAL_PLAYERS_PROFILE_FIELDS),new Set(fields));
   assert.ok(fields.every(field => Object.hasOwn(manning.player, field)));
+});
+
+test('donor appearance retains portable head overrides and rejects unsupported saved data', () => {
+  const asset = 'Generic_0000_P_T0001_A_4_1_item';
+  const headLayers = [{ loadoutType: 'Head', loadoutCategory: 'Head',
+    loadoutElements: [{ slotType: 'PlusHead', itemAssetName: asset, itemInstanceTag: asset }] }];
+  const entry = { skinTone: 4, headLayers,
+    player: { GenericHeadAssetName: 'NoHead', PLYR_GENERICHEAD: 'NoHead',
+      PLYR_PORTRAIT: 4321, PortraitForceSilhouette: false, PortraitSwappableLibraryPath: 'library_icons_brt' } };
+  assert.deepEqual(savedDonorAppearance(entry), { skinTone:4, fields:entry.player, headLayers });
+  assert.equal(savedDonorAppearance({ ...entry, headLayers: [] }), null);
+  assert.equal(savedDonorAppearance({ ...entry, player: { ...entry.player, PortraitSwappableLibraryPath: 'C:/custom' } }), null);
 });
 
 test('stock equipment copies the donor outfit and excludes tattoos, unknown items and wrong slots', () => {
