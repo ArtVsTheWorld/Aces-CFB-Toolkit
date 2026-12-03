@@ -1,0 +1,108 @@
+.toolkit-help {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 1320px);
+  margin-inline: auto;
+  padding: clamp(16px, 3vw, 32px);
+}
+
+.toolkit-help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+
+.toolkit-help :is(h1, h2) {
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.toolkit-help-header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.toolkit-help-header .button {
+  min-height: 44px;
+  white-space: normal;
+}
+
+.toolkit-help-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+.toolkit-help-group,
+.toolkit-help-guide {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.toolkit-help-group {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+
+.toolkit-help-group h2 {
+  padding: 4px 2px;
+  font-size: .83rem;
+  letter-spacing: .035em;
+}
+
+.toolkit-help-topic {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.toolkit-help-topic:hover {
+  border-color: var(--action);
+}
+
+.toolkit-help-topic[aria-pressed="true"] {
+  border-color: var(--action);
+  background: color-mix(in srgb, var(--action) 14%, var(--surface));
+  font-weight: 650;
+}
+
+.toolkit-help-guide {
+  padding: clamp(14px, 2vw, 24px);
+}
+
+.toolkit-help-guide h2 {
+  width: fit-content;
+}
+
+.toolkit-help-guide p {
+  max-width: 84ch;
+  margin: 9px 0 0;
+}
+
+.toolkit-help-guide .toolkit-help-category {
+  margin: 0 0 5px;
+  font-size: .8rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+@media (max-width: 870px) {
+  .toolkit-help-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 455px) {
+  .toolkit-help-groups { grid-template-columns: minmax(0, 1fr); }
+}

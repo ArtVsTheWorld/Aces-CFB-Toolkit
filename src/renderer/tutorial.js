@@ -100,7 +100,7 @@ const ToolkitTutorial = (() => {
     window.removeEventListener('resize', reposition);
     document.removeEventListener('scroll', reposition, true);
     session = undefined;
-    const fallback = document.querySelector('[data-tutorial-launch]');
+    const fallback = document.querySelector('[data-help-tutorial]') ?? document.querySelector('#tool-navigation [data-page="help"]');
     (opener?.isConnected && !opener.closest('[hidden]') ? opener : fallback)?.focus({ preventScroll: true });
   }
 
@@ -177,7 +177,7 @@ const ToolkitTutorial = (() => {
 
   function bind(navigate, getPage) {
     invite.querySelector('[data-tutorial-skip]').addEventListener('click', dismissInvite);
-    for (const launcher of document.querySelectorAll('[data-tutorial-launch], [data-tutorial-open]')) {
+    for (const launcher of document.querySelectorAll('[data-tutorial-open]')) {
       launcher.addEventListener('click', () => open({ navigate, getPage }));
     }
     showInvite();

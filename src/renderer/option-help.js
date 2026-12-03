@@ -79,7 +79,7 @@ function condenseOptionHelp(root = document.body) {
     // messages. Do not replace them, or move essential requirements into help.
     const liveHelp = ["force-profile-description", "force-involvement-description", "force-user-only-help"].includes(note.dataset.configOriginal ?? note.id);
     if (note.hidden || note.id && !liveHelp || note.dataset.optionHelpMoved || [...note.attributes].some(attribute => attribute.name.startsWith("data-") && !["data-option-explanation", "data-config-original", "data-help-for"].includes(attribute.name))) continue;
-    if (note.closest(".standard-preview-workspace,.equipment-preview,.config-presets,.confirmation-editor,.notice,[role='alert'],[role='status'],.help-reference,#run-output,#analysis-output")) continue;
+    if (note.closest(".standard-preview-workspace,.equipment-preview,.config-presets,.confirmation-editor,.notice,[role='alert'],[role='status'],.toolkit-help,#run-output,#analysis-output")) continue;
     if (note.querySelector("input,select,button,a,[id],[data-config-summary]") || /\b(?:warning|save unchanged|entire dynasty|original EA roster players always protected)\b/i.test(note.textContent) || !note.closest('.toggle-card') && /\bcannot\b/i.test(note.textContent)) continue;
     const requirements = [...note.querySelectorAll(".requirement")], copy = note.cloneNode(true);
     copy.querySelectorAll(".requirement").forEach(node => node.remove());
