@@ -10,14 +10,14 @@ import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelCo
 import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
 import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
-import {AXIOM_VISOR_REASON,conflictingFacemask,facemaskPositionAllowed,fitAxiomVisor,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
+import {AXIOM_VISOR_REASON,conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,fitAxiomVisor,helmetModel,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
 const clone=value=>structuredClone(value);
 const active=asset=>asset&&!/(?:^|_)none$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot)=>elements.find(item=>item?.slotType===slot);
 const scopeIndexes=new WeakMap();
 const inScope=(player,rule)=>{if(!scopeIndexes.has(rule))scopeIndexes.set(rule,{teams:new Set(rule.teams??[]),positions:new Set(rule.positions??[]),rows:new Set((rule.playerRows??[]).map(Number))});const s=scopeIndexes.get(rule);return(!s.teams.size||s.teams.has(player.team))&&(!s.positions.size||s.positions.has(player.position))&&(!s.rows.size||s.rows.has(player.row));};
 
-function compatible(elements,changedSlots,player,originalElements,options={}){
+function compatible(elements,changedSlots,player,originalElements,options={},requestedSlots=changedSlots){
   const get=slot=>itemAt(elements,slot)?.itemAssetName;
   for(const slot of changedSlots){
     if(!slot.endsWith('Override')&&!MapperEditor.removalAllowed(slot)&&!active(get(slot)))return {blocking:true,reason:MapperEditor.removalRestriction};
@@ -28,6 +28,13 @@ function compatible(elements,changedSlots,player,originalElements,options={}){
   }
   if(changedSlots.some(slot=>slot==='HeadWear'||slot==='FaceMask')){
     const mask=get('FaceMask'), helmet=get('HeadWear');
+    if(changedSlots.includes('HeadWear')&&!requestedSlots.includes('FaceMask')&&helmetModel(helmet)){
+      const target=equipmentDisplayName(helmet,options);
+      if(!facemaskFitsHelmet(mask,helmet))return {requiresVerifiedFix:true,reason:active(mask)
+        ?`The equipped ${equipmentDisplayName(mask,options)} has no verified fit with ${target}. This helmet change needs a compatible facemask.`
+        :`${target} needs a compatible facemask. This outfit has no equipped facemask.`};
+      if(!facemaskPositionAllowed(mask,[player.position]))return {requiresVerifiedFix:true,reason:`The equipped ${equipmentDisplayName(mask,options)} is limited to offensive linemen. This helmet change needs a facemask allowed for this player’s position.`};
+    }
     if(!facemaskPositionAllowed(mask,[player.position]))return {blocking:true,reason:'Cage facemasks can only be assigned to offensive linemen.'};
     if(conflictingFacemask(mask,helmet))return {blocking:true,reason:`${equipmentDisplayName(mask,options)} does not fit ${equipmentDisplayName(helmet,options)}. Choose a matching helmet and facemask.`};
   }
@@ -184,13 +191,23 @@ export function buildMapperPreview(players,library,inputRules){
           }
         }
       }
-      if(slots.length){const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),modContext);if(issue){if(issue.blocking)failure.push(issue.reason);else outfitWarnings.push(issue);}}
+      if(slots.length){
+        // An explicit rule claiming the already-equipped mask still locks it.
+        const requestedSlots=claims.has(`${index}|FaceMask`)?[...slots,'FaceMask']:slots;
+        const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),modContext,requestedSlots);
+        if(issue?.blocking)failure.push(issue.reason);
+        else if(issue)outfitWarnings.push(typeof issue==='string'?{reason:issue}:issue);
+      }
     }
     if(failure.length)return {playerCounts,problem:[...new Set(failure)].join(' ')};
     if(isDeepStrictEqual(raw,originalRaw))return {playerCounts};
     const change={...player,newRawData:JSON.stringify(raw),edits:audits,
       requestedSlots:[...claims].map(([key,claim])=>({loadout:Number(key.split('|')[0]),slot:key.split('|')[1],element:clone(claim.proposal)}))};
-    return {playerCounts,change,warning:[...new Set(outfitWarnings)].join(' ')};
+    const warning=outfitWarnings.length?{
+      reason:[...new Set(outfitWarnings.map(issue=>issue.reason))].join(' '),
+      ...(outfitWarnings.some(issue=>issue.requiresVerifiedFix)?{requiresVerifiedFix:true}:{})
+    }:null;
+    return {playerCounts,change,warning};
   }
 
   const cappedCategories=rules.filter(rule=>rule.frequency>0&&rule.frequency<100&&items.get(rule.replacementId)?.categorySelection);
@@ -225,7 +242,7 @@ export function buildMapperPreview(players,library,inputRules){
     if(!change)continue;
     for(const [index,counts]of playerCounts.entries())statistics[index].changed+=originalRules[index].additionalAssignments?.length?Number(counts.changed>0):counts.changed;
     changes.push(change);
-    if(warning)compatibilityWarnings.push({row:player.row,player:player.player,team:player.team,reason:warning});
+    if(warning)compatibilityWarnings.push({row:player.row,player:player.player,team:player.team,...warning});
   }
   for(const problem of preflightProblems.values())if(!visited.has(problem.row))blocked.push(problem);
   countMapperAllocationChanges(allocations,changes);

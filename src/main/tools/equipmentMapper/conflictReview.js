@@ -6,7 +6,7 @@ import {RELAXED_TEE_REPLACEMENTS,relaxedTeeJerseyConflict,relaxedTeeNeckwearConf
 import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,CUTOFF_KNEE_BRACE_CONFLICT,KNEE_BRACE_SLOTS,removeCutoffKneeBraces,compatibleSleevelessShirt,stockSleevelessConflict} from '../equipment/core/uniformCompatibility.js';
 import {introducedMapperConflicts} from './compatibilityFacts.js';
 import {QA_NECKLACE_CONFLICT} from '../equipment/core/generatedCompatibility.js';
-import {AXIOM_VISOR_REASON,facemaskFitsHelmet,helmetModel,OAKLEY_CLEAR_VISOR} from '../equipment/core/helmets.js';
+import {AXIOM_VISOR_REASON,facemaskAllowedForPositions,facemaskPoolForPosition,helmetModel,OAKLEY_CLEAR_VISOR} from '../equipment/core/helmets.js';
 
 const clone=structuredClone,empty=asset=>!asset||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot,resolution)=>elements.find(e=>resolveMapperSlot(e,resolution)===slot);
@@ -16,7 +16,7 @@ function indexFor(library){
   if(!libraryIndexes.has(library))libraryIndexes.set(library,new Map(library.items.filter(i=>i.copyable!==false&&!i.assignmentIssue).map(i=>[i.slot+'|'+i.asset,i])));
   return libraryIndexes.get(library);
 }
-function safeNeighbors(elements,locked,library,reason,options){
+function safeNeighbors(elements,locked,library,reason,position,options){
   const resolution=library.resolution??{},index=indexFor(library),get=slot=>itemAt(elements,slot,resolution)?.itemAssetName,actions=[];
   const put=(slot,asset)=>{if(!locked.has(slot)&&asset&&get(slot)!==asset&&index.has(slot+'|'+asset)&&elements.filter(e=>resolveMapperSlot(e,resolution)===slot).length<=1)actions.push({slot,asset});};
   const clear=slot=>{if(!empty(get(slot)))put(slot,library.items.find(i=>i.slot===slot&&!i.emptySelection&&i.asset&&empty(i.asset)&&i.copyable!==false)?.asset);};
@@ -68,11 +68,16 @@ function safeNeighbors(elements,locked,library,reason,options){
   else if(/helmet|facemask|hanging mouthpiece|guardian cap/i.test(reason)){
     if(/hanging mouthpiece/i.test(reason))clear('MouthWear');
     if(/helmet accessory|guardian cap/i.test(reason)){clear('GuardianCap');clear('HelmetAccessory');}
-    const mask=library.items.find(i=>i.slot==='FaceMask'&&facemaskFitsHelmet(i.asset,get('HeadWear')));if(mask)put('FaceMask',mask.asset);
+    const model=helmetModel(get('HeadWear'));
+    if(model&&!locked.has('FaceMask')&&!facemaskAllowedForPositions(get('FaceMask'),model.id,[position])){
+      const candidates=new Set([...facemaskPoolForPosition(model.id,position),...model.masks]);
+      for(const mask of candidates)if(facemaskAllowedForPositions(mask,model.id,[position]))put('FaceMask',mask);
+    }
     const needsCap=!empty(get('HelmetAccessory'))||/^GuardianCap_GuardianXT/.test(get('GuardianCap')??''),needsMouth=isHangingMouthpiece(get('MouthWear'));
     const helmets=library.items.filter(i=>i.slot==='HeadWear'&&helmetModel(i.asset));
-    const fits=i=>(!locked.has('FaceMask')||facemaskFitsHelmet(get('FaceMask'),i.asset))&&(!needsCap||helmetModel(i.asset).guardianCap)&&(!needsMouth||helmetModel(i.asset).hangingMouthpiece);
-    const helmet=helmets.find(i=>fits(i)&&facemaskFitsHelmet(get('FaceMask'),i.asset))??helmets.find(fits);if(helmet)put('HeadWear',helmet.asset);
+    const matchesMask=i=>facemaskAllowedForPositions(get('FaceMask'),i.asset,[position]);
+    const fits=i=>(!locked.has('FaceMask')||matchesMask(i))&&(!needsCap||helmetModel(i.asset).guardianCap)&&(!needsMouth||helmetModel(i.asset).hangingMouthpiece);
+    const helmet=helmets.find(i=>fits(i)&&matchesMask(i))??helmets.find(fits);if(helmet)put('HeadWear',helmet.asset);
   }
   const seen=new Set();return actions.filter(a=>{const key=a.slot+'|'+a.asset;if(seen.has(key))return false;seen.add(key);return true;}).map(({slot,asset})=>{
     const result=clone(elements),old=itemAt(result,slot,resolution);
@@ -102,17 +107,24 @@ export function proposeMapperFix(player,library){
     const locks=requested.filter(r=>r.loadout===loadout&&!braceFixes.some(fix=>fix.slot===r.slot));
     const locked=new Set(locks.map(r=>r.slot));
     if(braceFixes.length)locked.add('OuterPants');
+    const lockedSlots=[...locked];
     const queue=[initial],seen=new Set([mapperDigest(initial)]);let solved,lastIssue;
     for(let cursor=0;cursor<queue.length&&cursor<96;cursor++){
       const candidate=queue[cursor];
       if(!locks.every(r=>sameRequest(itemAt(mapperElements(candidate,resolution),r.slot,resolution)??null,r.element)))return {available:false,reason:'The requested item cannot be preserved safely.'};
-      const issue=mapperCompatibilityIssue(mapperElements(candidate,resolution),[...new Set([...baseSlots,...slotDiff(start,candidate,resolution)])],player,beforeElements,options);
+      const issue=mapperCompatibilityIssue(mapperElements(candidate,resolution),[...new Set([...baseSlots,...slotDiff(start,candidate,resolution)])],player,beforeElements,options,lockedSlots);
       if(!issue){solved=candidate;break;}if(issue.blocking)return {available:false,reason:issue.reason};lastIssue=issue;
-      for(const next of safeNeighbors(candidate,locked,library,issue,options)){
+      for(const next of safeNeighbors(candidate,locked,library,issue.reason??issue,player.position,options)){
         const key=mapperDigest(next);if(!seen.has(key)&&queue.length<192){seen.add(key);queue.push(next);}
       }
     }
-    if(!solved)return {available:false,reason:'No verified fix keeps every requested item. Choose Skip, Apply Anyway, or edit the rule.',detail:String(lastIssue??'')};
+    if(!solved)return {
+      available:false,
+      reason:lastIssue?.requiresVerifiedFix
+        ?'The supported catalog has no verified facemask for this helmet and position.'
+        :'The available outfit adjustments cannot preserve every requested item.',
+      detail:lastIssue?.reason??lastIssue??''
+    };
     for(const slot of slotDiff(start,solved,resolution))extras.push({rule:null,loadout,slot,before:clone(itemAt(start,slot,resolution)??null),after:clone(itemAt(solved,slot,resolution)??null),compatibilityFix:true});
     raw.loadouts[loadout].loadoutElements=solved;
   }
@@ -137,13 +149,15 @@ export function createMapperReviewSource(preview,library,progress=()=>{}){
   for(const warning of preview.compatibilityWarnings){
     progress(++completed,preview.compatibilityWarnings.length);
     const player=players.get(warning.row);if(!player)continue;
-    const fix=proposeMapperFix(player,library),id=mapperDigest(['mapper-conflict',warning.reason]).slice(0,20);fixes.set(player.row,fix);
-    if(!groups.has(id))groups.set(id,{id,reason:warning.reason,players:[],variants:[]});const group=groups.get(id);
+    const fix=proposeMapperFix(player,library),id=mapperDigest([warning.requiresVerifiedFix?'mapper-required-fit':'mapper-conflict',warning.reason]).slice(0,20);fixes.set(player.row,fix);
+    if(!groups.has(id))groups.set(id,{id,reason:warning.reason,requiresVerifiedFix:warning.requiresVerifiedFix===true,players:[],variants:[]});const group=groups.get(id);
     const changes=visibleFixChanges(fix.edits??[],library),variantId=mapperDigest([fix.available,changes,fix.reason]).slice(0,20);
     let variant=variants.get(id+'|'+variantId);if(!variant){variant={id:variantId,available:fix.available,reason:fix.reason??'',changes,count:0};group.variants.push(variant);variants.set(id+'|'+variantId,variant);}variant.count++;
-    group.players.push({row:player.row,player:player.player,team:player.team,position:player.position,variantId});
+    const edits=warning.requiresVerifiedFix?player.edits.filter(edit=>edit.slot==='HeadWear'):player.edits;
+    const ruleIndexes=[...new Set(edits.map(edit=>edit.rule).filter(Number.isInteger))].map(number=>number-1);
+    group.players.push({row:player.row,player:player.player,team:player.team,position:player.position,variantId,ruleIndexes});
   }
-  return {preview:clone(preview),groups:[...groups.values()],fixes};
+  return {preview:clone(preview),groups:[...groups.values()],fixes,readyPlayers:preview.changes.length-fixes.size};
 }
 export function normalizeMapperReviewChoices(source,value={}){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Choose a conflict-review action for each group or player.');
@@ -154,12 +168,15 @@ export function normalizeMapperReviewChoices(source,value={}){
     for(const [id,action]of Object.entries(input)){if(!known.has(id)||!choices.has(action))throw Error('The conflict-review choices no longer match this preview.');result[key][id]=action;}
   }
   for(const group of source.groups)result.groups[group.id]??='fix';
+  for(const group of source.groups.filter(group=>group.requiresVerifiedFix)){
+    if(group.players.some(player=>(result.players[player.row]??result.groups[group.id])==='anyway'))throw Error('This helmet change needs a verified facemask. Use the proposed fix, skip the player, or edit the rule.');
+  }
   return result;
 }
 export function applyMapperReviewChoices(source,value){
   const decisions=normalizeMapperReviewChoices(source,value),preview=clone(source.preview),actions=new Map(),summary={fixed:0,skipped:0,anyway:0};
   for(const group of source.groups)for(const p of group.players){
-    const action=decisions.players[p.row]??decisions.groups[group.id];if(action==='fix'&&!source.fixes.get(p.row)?.available)throw Error(`${p.player} has no verified fix that preserves the requested items. Choose Skip or Apply Anyway.`);
+    const action=decisions.players[p.row]??decisions.groups[group.id];if(action==='fix'&&!source.fixes.get(p.row)?.available)throw Error(`${p.player} has no verified fix that preserves the requested items. ${group.requiresVerifiedFix?'Skip this player or edit the rule.':'Skip this player, keep the conflict, or edit the rule.'}`);
     actions.set(p.row,action);summary[({fix:'fixed',skip:'skipped',anyway:'anyway'})[action]]++;
   }
   preview.changes=preview.changes.flatMap(player=>{

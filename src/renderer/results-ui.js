@@ -184,15 +184,15 @@ function bindRunResultsUi(output,result){
 function markRunFailure(output,error,mode){
   const status=output.querySelector('[data-run-status]'),message=output.querySelector('[data-run-message]');
   if(status)status.textContent=mode==='apply'?'Apply Did Not Complete':'Preview Did Not Complete';
-  if(message)message.textContent='Review the message below before trying again. Your reviewed preview is retained when it is still valid.';
+  if(message)message.textContent=error.message;
   output.querySelector('.run-overview')?.setAttribute('data-run-tone','error');
   if(output.querySelector('.focused-review-status')) {
     output.querySelector('.focused-review-status').hidden=false;
-    if(/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message))addReviewRebuildAction(output);
+    if(/cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message))addReviewRebuildAction(output,error);
   }
   else if(output.closest('.has-focused-review') && /cached result|already been applied|save changed.*preview|source row.*changed|donor file changed/i.test(error.message)) {
     output.insertAdjacentHTML('afterbegin','<div class="focused-review-status" role="status"><strong>Preview needs refresh.</strong></div>');
-    addReviewRebuildAction(output);
+    addReviewRebuildAction(output,error);
   }
   const workspace=output.closest('.ui-results-workspace');if(workspace&&!status)workspace.querySelector('.dedicated-preview-header h2').textContent=mode==='apply'?'Apply Needs Attention':'Preview Needs Attention';
 }

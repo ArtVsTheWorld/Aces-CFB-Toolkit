@@ -61,7 +61,8 @@
 .focused-review-status button { margin-inline-start: 6px; }
 .focused-review-inspect h4 { margin: 12px 0 4px; font-size: .83rem; text-transform: uppercase; }
 .focused-review .focused-conflict { color: var(--danger); border-color: var(--danger); }
-.focused-mapper-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; }
+.focused-review .focused-review-reason.focused-conflict { background: color-mix(in srgb, var(--danger) 9%, var(--surface)); }
+.focused-mapper-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
 .focused-review-bulk { margin-top: 6px; }
 .focused-review-bulk > summary { cursor: pointer; font-size: .8rem; font-weight: 650; text-transform: uppercase; }
 .focused-review-bulk > div { margin-top: 5px; display: grid; gap: 6px; }

@@ -56,6 +56,29 @@ test('Mapper accepts an exact helmet and mask pair observed in the preseason sav
  assert.equal(s.groups.length,0);
  assert.equal(asset(s.preview.changes[0].newRawData,'FaceMask'),mask);
 });
+test('a helmet-only change proposes only a catalog-verified, position-legal facemask',()=>{
+ const oldHelmet='GearHelmet_SchuttF7',helmet='GearHelmet_SchuttF7Pro';
+ const oldMask='GearFaceMask_F73BarRB',cage='GearFaceMask_F7FullCage';
+ assert.equal(facemaskFitsHelmet(cage,helmet),true,'The full cage fits this helmet but is restricted by position');
+ const catalog={...lib,items:lib.items.filter(item=>item.slot!=='FaceMask'||[oldMask,cage].includes(item.asset))};
+ const rule={action:'replace',sourceId:id('HeadWear',oldHelmet),replacementId:id('HeadWear',helmet),scope:'all',matchMode:'asset'};
+ const outfit=[e('HeadWear',oldHelmet),e('FaceMask',oldMask)];
+ const roster=[player(1,outfit),player(2,outfit,{position:'LT'})];
+ const review=createMapperReviewSource(buildMapperPreview(roster,catalog,[rule]),catalog),group=review.groups[0];
+ assert.equal(group.requiresVerifiedFix,true);
+ assert.deepEqual(group.players.map(row=>row.ruleIndexes),[[0],[0]]);
+ assert.equal(review.fixes.get(1).available,false,'The receiver cannot use the only verified alternative');
+ assert.equal(review.fixes.get(2).available,true);
+ assert.throws(()=>applyMapperReviewChoices(review,{}),/Skip this player or edit the rule/);
+ assert.throws(()=>applyMapperReviewChoices(review,{players:{1:'anyway'}}),/needs a verified facemask/);
+ const reviewed=applyMapperReviewChoices(review,{players:{1:'skip'}});
+ assert.deepEqual(reviewed.preview.changes.map(change=>change.row),[2]);
+ assert.equal(asset(reviewed.preview.changes[0].newRawData,'HeadWear'),helmet);
+ assert.equal(asset(reviewed.preview.changes[0].newRawData,'FaceMask'),cage);
+ const locked=source(roster,[rule,copy('FaceMask',oldMask)]);
+ assert.equal(locked.groups.length,0,'An explicitly requested incompatible mask stays a structural rule block');
+ assert.equal(locked.preview.blocked.length,2);
+});
 test('assigning a barless Axiom mask includes its required visor in the reviewed change',()=>{
  const helmet='GearHelmet_Axiom',mask='GearFaceMask_Axiom3BarSingle',clear='GearVisor_visorOakley_clear';
  const input=[player(1,[e('HeadWear',helmet),e('FaceMask','GearFaceMask_AxiomRobotStraight'),e('Visor','GearVisor_visorDark')])];
