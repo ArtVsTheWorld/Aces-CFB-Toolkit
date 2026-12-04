@@ -52,12 +52,10 @@ export class FocusedToolPreferences {
       while (scopes.size > 6) scopes.delete(scopes.keys().next().value);
     }
     const saved = { configuration: global, scopes: Object.fromEntries(scopes) };
-    this.settings.update({ toolLastUsed: { ...lastUsed, [toolId]: saved } });
+    this.settings.rememberToolSettings(toolId, saved);
     return saved;
   }
   reset(toolId) {
-    const { toolLastUsed, retiredToolDefaults } = this.settings.get();
-    delete toolLastUsed[toolId];
-    this.settings.update({ toolLastUsed, retiredToolDefaults: { ...retiredToolDefaults, [toolId]: true } });
+    this.settings.rememberToolSettings(toolId, null);
   }
 }

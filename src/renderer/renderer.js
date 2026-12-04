@@ -81,7 +81,6 @@ function addResetDefaults() {
       await window.cfbToolkit.resetToolLastUsed(tool.id);
       lastUsedSignatures.delete(tool.id);
       delete state.bootstrap.settings.toolLastUsed?.[tool.id];
-      (state.bootstrap.settings.retiredToolDefaults ??= {})[tool.id] = true;
       state.toolSettings.delete(tool.id);
       scopedLastUseSelections.delete(tool.id);
       scopedSettingsProblems.delete(tool.id);

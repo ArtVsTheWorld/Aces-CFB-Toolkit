@@ -146,23 +146,32 @@ test('legacy Patcher preset notes identify shared retired removal IDs without su
   assert.deepEqual(player.loadouts[0].loadoutElements, [preserved]);
 });
 
-test('last used settings survive restart and protect scope, previews and named presets', () => useSettings((store, preferences) => {
+test('last used settings stay in the session while named presets and manual defaults survive restart', () => useSettings((store, preferences) => {
   const saved = new ToolPresets(store).save({ toolId, name: 'Strength', configuration: common });
   store.update({ toolDefaults: { [toolId]: common } });
   preferences.setInstalled({ unlocked: true });
   preferences.save({ toolId, configuration: common, scopeKey: georgia, scoped }, georgia);
   preferences.save({ toolId, configuration: common, scopeKey: usc, scoped: { ...scoped, saveScope: usc, values: { 'boost-players': [] }, teamSelections: { 'boost-players': [] } } }, usc);
+  assert.deepEqual(store.get().toolLastUsed[toolId].configuration, common);
+  assert.deepEqual(store.get().toolLastUsed[toolId].scopes[georgia], scoped);
+  assert.deepEqual(store.get().toolLastUsed[toolId].scopes[usc].values['boost-players'], []);
+  store.update({ theme: 'light' });
+  assert.deepEqual(store.get().toolLastUsed[toolId].configuration, common);
+  const disk = JSON.parse(fs.readFileSync(store.filePath, 'utf8'));
+  assert.equal(Object.hasOwn(disk, 'toolLastUsed'), false);
+  disk.toolLastUsed = store.get().toolLastUsed;
+  fs.writeFileSync(store.filePath, JSON.stringify(disk));
   const reopened = new SettingsStore(store.filePath);
   reopened.load();
-  assert.deepEqual(reopened.get().toolLastUsed[toolId].configuration, common);
-  assert.deepEqual(reopened.get().toolLastUsed[toolId].scopes[georgia], scoped);
-  assert.deepEqual(reopened.get().toolLastUsed[toolId].scopes[usc].values['boost-players'], []);
+  assert.deepEqual(reopened.get().toolLastUsed, {});
+  assert.deepEqual(reopened.get().toolDefaults[toolId], common);
+  assert.deepEqual(new ToolPresets(reopened).list(), [saved]);
+  assert.equal(reopened.get().installedEquipmentSources.unlocked, true);
   assert.throws(() => preferences.save({ toolId, configuration: common, scopeKey: georgia, scoped }, usc), /selected save changed/);
   assert.throws(() => preferences.save({ toolId, configuration: { ...common, values: { planId: 'a-review-token' } } }), /Invalid remembered/);
   assert.throws(() => preferences.save({ toolId, configuration: { ...common, values: { 'boost-players': ['19'] } } }), /verified save/);
   preferences.reset(toolId);
   assert.equal(store.get().toolLastUsed[toolId], undefined);
-  assert.equal(store.get().retiredToolDefaults[toolId], true);
   assert.deepEqual(store.get().toolDefaults[toolId], common);
   assert.deepEqual(new ToolPresets(store).list(), [saved]);
   assert.equal(store.get().installedEquipmentSources.unlocked, true);
