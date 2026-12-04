@@ -306,7 +306,7 @@ function mountFocusedReview(output, result, archive) {
             ${view.schedule ? focusedScheduleFilters(view.schedule) : ''}
             ${(view.schedule ? [] : view.real ? [['team','Team']] : [['team','Team'], ['position','Position'], ['classYear','Class year']]).filter(([key]) => facets[key]?.length && !(key==='team' && result.resultKind==='roster-generator'))
               .map(([key,label]) => `<label>${label}<select data-fr-facet="${key}">${focusedReviewOptions([['','Any'],...facets[key].map(value => [value,value])])}</select></label>`).join('')}
-            ${view.real ? `<label>Change type<select data-fr-facet="action">${focusedReviewOptions([['','Any'],...Object.entries(realPlayerActionLabels)])}</select></label>` : ''}
+            ${view.real ? `<label>Change type<select data-fr-facet="action">${focusedReviewOptions([['','Any'],...Object.entries(realPlayerActionLabels).filter(([action]) => action !== 'real-replace' || view.real.rows.some(row => row.replacementKind === 'real-player'))])}</select></label>` : ''}
             ${view.schedule ? '' : `<label>Sort<select data-fr-sort>${focusedReviewOptions([['',view.real ? 'Preview order' : 'Team and player'],['overall-desc','Highest overall'],['overall-asc','Lowest overall'],...(view.real ? [['name','Name']] : [])])}</select></label>`}
           </div></details>
       ${view.real?.enabled ? '<details class="focused-review-filters focused-review-menu" data-fr-bulk><summary>Selection</summary><div></div></details>' : ''}
@@ -418,13 +418,13 @@ function mountFocusedReview(output, result, archive) {
     const row = rows.find(item => reviewRowKey(item) === view.selected) ?? rows[0];
     view.selected = row ? reviewRowKey(row) : '';
     records.innerHTML = rows.map((item, i) => `<div class="focused-review-record">${view.real?.enabled ?
-      item.available ? `<label class="focused-review-selection"><input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}"></label>` :
+      item.available ? `<label class="focused-review-selection"><input type="checkbox" data-fr-select="${i}" aria-label="${escapeHtml(item.replacementKind === 'real-player' ? `Include ${item.player}, replacing real player ${item.replaces}` : `Include ${item.player}`)}"></label>` :
         '<span class="focused-review-selection" aria-hidden="true"></span>' : ''}
       <button type="button" data-fr-row="${i}" aria-pressed="${item === row}">${item.team ? `<img class="focused-review-crest" data-team-logo src="${forceLogoUrl(item.team)}" alt="" loading="lazy">` : ''}
       <span><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ?
         !view.mapper.pending && item.conflictDecision === 'fix' ? '<small>Verified fit included</small>' :
         `<small class="focused-conflict" data-fr-row-decision=${i}>${escapeHtml(mapperDecisionLabel(conflictRows.get(reviewRowKey(item))))}</small>` :
-      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : item.automaticFits?.length ? '<small>Automatic fit included</small>' : ''}</span></button></div>`).join('');
+      view.real ? `<small${item.replacementKind === 'real-player' ? ' class="focused-conflict"' : ''}>${escapeHtml(realPlayerReplacementLabel(item) || realPlayerActionLabels[item.action ?? 'unavailable'])}</small>` : item.automaticFits?.length ? '<small>Automatic fit included</small>' : ''}</span></button></div>`).join('');
     bindTeamLogoFallbacks(records);
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
@@ -456,15 +456,16 @@ function mountFocusedReview(output, result, archive) {
 
   function syncSelections() {
     if (!view.real?.enabled) return;
-    const {chosen,lookup} = view.real;
-    const occupied = new Set([...chosen].map(id => lookup.get(id)?.slot).filter(slot => slot != null));
+    const {chosen,lookup,matching,api} = view.real;
+    const occupied = api.selectionBySlot(chosen,lookup);
     for (const input of records.querySelectorAll('[data-fr-select]')) {
       const row = currentPage.changes[Number(input.dataset.frSelect)];
       input.checked = chosen.has(row.id);
-      input.disabled = !input.checked && occupied.has(row.slot);
-      input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
+      const owner = occupied.get(row.slot);
+      input.disabled = !input.checked && !api.canSelect(row,owner);
+      input.title = input.disabled ? 'A selected change already uses this roster slot.' :
+        !input.checked && owner ? 'Selecting this replacement drops the rating update for the outgoing player.' : '';
     }
-    const {matching,api} = view.real;
     const additions = api.eligibleAdditions(matching, chosen, lookup);
     const matchingSelected = matching.filter(row => chosen.has(row.id)).length;
     const matchingAction = root.querySelector('[data-fr-matching]');
@@ -562,8 +563,7 @@ function mountFocusedReview(output, result, archive) {
     }
     if (input.matches('[data-fr-select]')) {
       const row = currentPage.changes[Number(input.dataset.frSelect)];
-      if (input.checked) view.real.chosen.add(row.id);
-      else view.real.chosen.delete(row.id);
+      view.real.api.selectRow(view.real.chosen,view.real.lookup,row,input.checked);
       syncSelections();
       focusedReviewScope(output,result,currentPage,view);
       return;

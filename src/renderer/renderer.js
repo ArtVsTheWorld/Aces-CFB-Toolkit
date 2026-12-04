@@ -1238,18 +1238,26 @@ async function runTool(toolId, mode) { const runSave = state.activeSave?.path, r
     const chosen = new Set(selected);
     const rows = previous.details.changes.filter(row => chosen.has(row.id));
     const replacements = rows.filter(row => row.action === 'replace');
+    const realReplacements = replacements.filter(row => row.replacementKind === 'real-player');
+    const realTargets = realReplacements.slice(0,5).map(row => row.replaces).join(', ');
+    const others = realReplacements.length > 5 ? ` and ${realReplacements.length-5} more` : '';
+    const fictionalCount = replacements.length - realReplacements.length;
     const ratings = rows.filter(row => row.action === 'ratings');
     const protection = rows.filter(row => row.enablesProtection);
     const changes = [
-      replacements.length ? `Replace ${replacements.length.toLocaleString()} fictional roster slots.` : '',
-      ratings.length ? `Update ratings and related attributes for ${ratings.length.toLocaleString()} existing players.` : '',
+      fictionalCount ? `Replace ${fictionalCount.toLocaleString()} fictional ${fictionalCount === 1 ? 'player' : 'players'}.` : '',
+      realReplacements.length ? `Remove ${realReplacements.length.toLocaleString()} existing real ${realReplacements.length === 1 ? 'player' : 'players'} from the active save. This replaces ${realTargets}${others}.` : '',
+      ratings.length ? `Update ratings and related attributes for ${ratings.length.toLocaleString()} existing ${ratings.length === 1 ? 'player' : 'players'}.` : '',
       protection.length ? `Enable EA protection for ${protection.length.toLocaleString()} earlier imports.` : '',
     ].filter(Boolean).join(' ');
-    if (!await appConfirm('Apply Selected Player Changes?', changes + ' A backup is created first.', 'Back Up & Apply')) return;
+    const title = realReplacements.length ? 'Replace Existing Real Players?' : 'Apply Selected Player Changes?';
+    const confirmLabel = realReplacements.length ? 'Back Up & Replace Players' : 'Back Up & Apply';
+    if (!await appConfirm(title, changes + ' A backup is created first.', confirmLabel, 'Confirm to write the selected changes to the active save.')) return;
     if (state.page !== runPage || state.activeSave?.path !== runSave || state.genericPreviews.get(toolId) !== previous || !output.isConnected ||
         JSON.stringify(realPlayersSelection(previous)) !== JSON.stringify(selected)) return;
     options.selectedIds = selected;
     options.confirmedReplacementIds = replacements.map(row => row.id);
+    options.confirmedRealReplacementIds = realReplacements.map(row => row.id);
   } if (toolId === "roster-generator" && mode === "apply") { if (previous?.details?.canApply === false) return; if (!await appConfirm("Regenerate Selected Rosters?", `This replaces ${previous?.details?.totalPreviewRows ?? 0} players on ${(previous?.details?.teams ?? []).map(team => team.team).join(", ")}, including their existing original EA roster players. A backup is created first. ${previous?.details?.statisticsReset ? 'Their season and career statistics are reset to zero. ' : ''}Historical records and awards are kept. Test a copied dynasty in-game before using this on a long-running save.`, "Back Up & Regenerate")) return; if (state.page !== runPage || state.activeSave?.path !== runSave || state.genericPreviews.get(toolId) !== previous || !output.isConnected) return; options.confirmRegeneration = true; } const invalid = mode === "preview" ? validateOptions(toolId, options) : null; if (invalid) { toast(invalid); return; } const editDna = ["player-dna","equipment-reset","real-players"].includes(toolId) ? content.querySelector("[data-standard-edit-settings]") : null; if (editDna) editDna.disabled = true; if (mode === "preview") showStandardPreviewStage(true); document.querySelectorAll("#preview,#apply").forEach(button => button.disabled = true); output.innerHTML = `${toolLoading(`${mode === "preview" ? "Building preview…" : "Creating backup and applying changes…"}`)}`; const runToken = beginToolRun(output); try { const result = await window.cfbToolkit.runTool({ toolId, savePath: state.activeSave.path, mode, options }); if (!currentToolRun(output, runSave, runPage, runToken)) { await refreshHistory().catch(() => {}); return; } if (mode === "preview") state.genericPreviews.set(toolId, result); else { state.genericPreviews.delete(toolId); state.seasonLines = null; state.seasonLinesSave = null; state.seasonLinesError = null; } renderResult(output, result); if(toolId==='player-dna'&&mode==='apply')advanceDnaEquipmentFingerprint(result,runSave);
       if(toolId === "equipment-quickstart" && mode === "apply") await refreshQuickstartCounts();
       await refreshHistory().catch(() => {});

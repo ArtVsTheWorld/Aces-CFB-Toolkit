@@ -17,6 +17,7 @@ import { readVisualStorage } from '../equipment/visualStorage.js';
 import { saveEquipmentCandidate, snapshotVisualsForVerification } from '../equipment/visualsSafety.js';
 import { completePlan, saveFingerprint, storePlan, takePlan } from '../jersey/planStore.js';
 import { playerSkinToneReader } from '../playerSkinTone.js';
+import { NULL_REFERENCE } from '../playerDna/gameplay.js';
 import { APPEARANCE_FIELDS, PORTRAIT_FIELDS, RATING_FIELDS, CAP_FIELDS, PHYSICAL_FIELDS, MENTAL_FIELDS, MENTAL_RANK_FIELDS, STYLE_FIELDS } from '../rosterGenerator/contract.js';
 import { HEALTHY_FIELDS, ROSTER_HOME_FIELDS } from '../rosterGenerator/playerState.js';
 import { OFFENSE, DEFENSE } from '../jersey/shared.js';
@@ -76,7 +77,7 @@ function rosterIndex(loaded) {
     const originalId = sf(team, 'TEAM_ORIGID'), asset = sf(team, 'AssetName'), teamIndex = sf(team, 'TeamIndex');
     const stock = sf(team, 'IsTeamBuilder') === false && Number.isInteger(originalId) && originalId > 0 &&
       Number.isInteger(teamIndex) && teamIndex < 255 && typeof asset === 'string' && asset.length > 0;
-    const entry = { key: stock ? originalId + '|' + asset.toUpperCase() : null, teamIndex, name: sf(team, 'DisplayName'), players: [], capacity };
+    const entry = { key: stock ? originalId + '|' + asset.toUpperCase() : null, teamIndex, name: sf(team, 'DisplayName'), depthChart: sf(team, 'DepthChart'), players: [], capacity };
     for (let slot = 0; slot < capacity; slot++) {
       const playerRef = parseRef(sf(roster, 'Player' + slot));
       const player = playerRef?.tableId === loaded.players.header.tableId && loaded.players.records[playerRef.row];
@@ -190,17 +191,26 @@ const oppositeSides = (a, b) => OFFENSE.has(a) && DEFENSE.has(b) || DEFENSE.has(
 
 export function replacementJersey(donor, slot, team, claims) {
   const preferred = sf(donor, 'JerseyNum'), current = sf(slot.player, 'JerseyNum');
-  if (!jerseyNumber(preferred)) return { number: current, note: 'The donor jersey number could not be verified.' };
-  if (preferred === current) return { number: current };
-  const occupied = new Map(team.players.filter(other => other.row !== slot.row && sf(other.player, 'JerseyNum') === preferred)
-    .map(({ row, player }) => [row, sf(player, 'Position')]));
-  for (const [row, position] of claims.get(preferred) ?? []) if (row !== slot.row) occupied.set(row, position);
-  if (occupied.size > 1 || [...occupied.values()].some(position => !oppositeSides(position, sf(donor, 'Position')))) {
-    return { number: current, note: `Crew’s #${preferred} is already claimed. Kept the outgoing player’s number.` };
-  }
-  if (!claims.has(preferred)) claims.set(preferred, new Map());
-  claims.get(preferred).set(slot.row, sf(donor, 'Position'));
-  return { number: preferred };
+  const position = sf(donor, 'Position');
+  const changesPosition = position !== sf(slot.player, 'Position');
+  const canWear = number => {
+    if (!jerseyNumber(number)) return false;
+    const occupied = new Map(team.players.filter(other => other.row !== slot.row && sf(other.player, 'JerseyNum') === number)
+      .map(({ row, player }) => [row, sf(player, 'Position')]));
+    for (const [row, assignedPosition] of claims.get(number) ?? []) if (row !== slot.row) occupied.set(row, assignedPosition);
+    return occupied.size <= 1 && [...occupied.values()].every(other => oppositeSides(other, position));
+  };
+  const claim = number => {
+    if (!claims.has(number)) claims.set(number, new Map());
+    claims.get(number).set(slot.row, position);
+    return number;
+  };
+  if ((!changesPosition && preferred === current) || canWear(preferred)) return { number: claim(preferred) };
+  const reason = jerseyNumber(preferred) ? `Crew’s #${preferred} is already claimed.` : 'The donor jersey number could not be verified.';
+  if (!changesPosition || canWear(current)) return { number: claim(current), note: `${reason} Kept the outgoing player’s number.` };
+  const alternative = Array.from({ length: 100 }, (_, number) => number).find(canWear);
+  if (alternative === undefined) return { number: null };
+  return { number: claim(alternative), note: `${reason} Assigned an available number for the new position.` };
 }
 
 const portableHeadAsset = /^(?:Unique|Generic)_[A-Za-z0-9_'-]+$/;
@@ -243,6 +253,12 @@ export function savedDonorAppearance(entry) {
   return { fields, headLayers, skinTone };
 }
 
+function destinationKind(player) {
+  if (isVerifiedEaFiller(player) && sf(player, 'IsNIL') === false) return 'fictional';
+  const status = originalEaIdentity(player).status;
+  return status === 'original' || status === 'imported' ? 'real' : null;
+}
+
 function destinationSlots(loaded, index) {
   const owners = new Map();
   for (const player of loaded.players.records) {
@@ -254,18 +270,93 @@ function destinationSlots(loaded, index) {
     team.slots = team.players.flatMap(entry => {
       const { row, player } = entry;
       if (index.memberships.get(row) !== 1 || sf(player, 'TeamIndex') !== team.teamIndex ||
-          !isVerifiedEaFiller(player) || sf(player, 'IsNIL') !== false || sf(player, 'PLYR_ISCAPTAIN') !== false ||
-          sf(player, 'InjuryStatus') !== 'Uninjured') return [];
+          sf(player, 'PLYR_ISCAPTAIN') !== false || sf(player, 'InjuryStatus') !== 'Uninjured') return [];
+      const kind = destinationKind(player);
+      if (!kind) return [];
       const appearance = parseRef(sf(player, 'CharacterVisuals'));
       if (appearance?.tableId !== loaded.visuals.header.tableId || owners.get(appearance.row) !== 1) return [];
-      const raw = readVisualStorage(loaded.visuals.records[appearance.row]);
-      if (typeof raw !== 'string') return [];
-      let looks;
-      try { looks = JSON.parse(raw); } catch { return []; }
-    const onField = Array.isArray(looks?.loadouts) ? looks.loadouts.filter(loadout => loadout?.loadoutType === 'PlayerOnField') : [];
-    if (!onField.length || onField.some(loadout => !Array.isArray(loadout.loadoutElements))) return [];
-      return [{ ...entry, visualRow: appearance.row, raw, looks }];
-    }).sort((a, b) => Number(sf(a.player, 'OverallRating')) - Number(sf(b.player, 'OverallRating')) || a.row - b.row);
+      return [{ ...entry, kind, visualRow: appearance.row }];
+    }).sort((a, b) => (donorOverall(a.player) ?? 100) - (donorOverall(b.player) ?? 100) || a.row - b.row);
+  }
+}
+
+function readDestinationLook(loaded, slot) {
+  if (slot.looks) return true;
+  const raw = readVisualStorage(loaded.visuals.records[slot.visualRow]);
+  if (typeof raw !== 'string') return false;
+  let looks;
+  try { looks = JSON.parse(raw); } catch { return false; }
+  const onField = Array.isArray(looks?.loadouts) ? looks.loadouts.filter(loadout => loadout?.loadoutType === 'PlayerOnField') : [];
+  if (!onField.length || onField.some(loadout => !Array.isArray(loadout.loadoutElements))) return false;
+  Object.assign(slot,{ raw, looks });
+  return true;
+}
+
+// A reserve can change position without changing a depth chart. Leave the
+// depth lists, specialist assignments, and any manually locked chart intact.
+async function depthChartPlayers(loaded, index, team) {
+  if (!team.depthChart || index.teams.filter(other => other.depthChart === team.depthChart).length !== 1) return null;
+  const reference = async (value, name) => {
+    const ref = parseRef(value);
+    const table = ref && loaded.franchise.tables.find(t => t.header.tableId === ref.tableId && t.name === name);
+    if (!table) return null;
+    await table.readRecords();
+    const record = table.records[ref.row];
+    return record && !record.isEmpty ? { table, record } : null;
+  };
+  const chart = await reference(team.depthChart, 'DepthChart');
+  if (!chart) return null;
+  const lockRef = sf(chart.record, 'LockedEntries');
+  if (!/^[01]{32}$/.test(lockRef ?? '')) return null;
+  if (parseRef(lockRef)) {
+    const locks = await reference(lockRef, 'ForcedDepthChartEntry[]');
+    if (!locks || locks.record.arraySize !== 0) return null;
+  }
+  const lineup = new Set(), roster = new Set(team.players.map(({ row }) => row));
+  const columns = chart.table.offsetTable.filter(column => column.name !== 'LockedEntries');
+  if (!columns.length) return null;
+  for (const { name } of columns) {
+    const list = await reference(sf(chart.record, name), 'Player[]');
+    const size = list?.record.arraySize;
+    if (!Number.isInteger(size) || size < 0 || size > 100) return null;
+    for (let i = 0; i < size; ++i) {
+      const player = parseRef(sf(list.record, `Player${i}`));
+      if (!player || player.tableId !== loaded.players.header.tableId || !roster.has(player.row)) return null;
+      lineup.add(player.row);
+    }
+  }
+  return lineup;
+}
+
+async function planReplacementSlots(loaded, index, candidates) {
+  const occupied = new Set(), depthByTeam = new Map();
+  const positionOf = slot => sf(slot.player, 'Position');
+  const assign = (candidate, slot, kind, alternative = false) => {
+    candidate.replacement = { slot, kind, alternative };
+    if (!alternative) occupied.add(slot.row);
+  };
+  for (const candidate of candidates) {
+    const { team, position } = candidate;
+    candidate.samePosition = team.slots.filter(slot => slot.kind === 'fictional' && positionOf(slot) === position && readDestinationLook(loaded,slot));
+    const slot = candidate.samePosition.find(slot => !occupied.has(slot.row));
+    if (slot) assign(candidate, slot, 'fictional');
+  }
+  for (const candidate of candidates.filter(candidate => !candidate.replacement)) {
+    const { team, position } = candidate;
+    const reserves = team.slots.filter(slot => slot.kind === 'fictional' && positionOf(slot) !== position &&
+      !occupied.has(slot.row) && sf(slot.player, 'CharacterGameplay') === NULL_REFERENCE);
+    if (!reserves.length) continue;
+    if (!depthByTeam.has(team)) depthByTeam.set(team, await depthChartPlayers(loaded, index, team));
+    const lineup = depthByTeam.get(team);
+    const slot = lineup && reserves.find(slot => !lineup.has(slot.row) && readDestinationLook(loaded,slot));
+    if (slot) assign(candidate, slot, 'out-of-position');
+  }
+  for (const candidate of candidates.filter(candidate => !candidate.replacement)) {
+    const { team, position, overall, samePosition } = candidate;
+    const slot = team.slots.find(slot => slot.kind === 'real' && positionOf(slot) === position && !occupied.has(slot.row) &&
+      donorOverall(slot.player) !== null && donorOverall(slot.player) < overall && readDestinationLook(loaded,slot));
+    if (slot) assign(candidate, slot, 'real-player');
+    else if (samePosition.length) assign(candidate, samePosition[0], 'fictional', true);
   }
 }
 
@@ -326,7 +417,7 @@ function donorIndex(snapshot, bundled = false) {
     memberships: new Map(teams.flatMap(team => team.players.map(entry => [entry.row, entry.memberships])))};
 }
 
-function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) {
+async function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) {
   const target = rosterIndex(loaded);
   const targets = target.teams.flatMap(team => team.players.map(entry => ({ ...entry, team })));
   const sources = source.teams.flatMap(team => team.players.map(entry => ({ ...entry, team, overall: donorOverall(entry.player) })));
@@ -337,8 +428,8 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
   const donorNames = uniqueMap(sources, entry => nameKey(entry.player));
   const presentationValues = new Set(loaded.players.records.filter(record => record && !record.isEmpty).map(record => sf(record, 'PresentationId')));
   destinationSlots(loaded, target);
-  const proposals = [], rows = [];
-  const usedAtPosition = new Map(), teamJerseyClaims = new Map();
+  const proposals = [], rows = [], replacementCandidates = [];
+  const teamJerseyClaims = new Map();
   const existingScan = { preseason, fbs, importExistingRatings, target, source, donorNames };
   let alreadyPresent = 0;
   for (const entry of sources.sort((a, b) => (b.overall ?? -1) - (a.overall ?? -1) || a.row - b.row)) {
@@ -400,16 +491,6 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
       item.reason = 'The active season has started. Replacing a player slot could carry over played statistics.';
       continue;
     }
-    const roomKey = teamTarget.key + '|' + pos;
-    const slots = teamTarget.slots.filter(choice => sf(choice.player, 'Position') === pos);
-    const useCount = usedAtPosition.get(roomKey) ?? 0;
-    if (!slots.length) {
-      item.status = 'No safe roster slot';
-      item.reason = 'This team has no verified EA fictional player at this position to replace.';
-      continue;
-    }
-    // The highest-rated eligible donors get distinct slots. Lower-rated donors can be selected as alternatives.
-    const slot = slots[useCount % slots.length];
     const appearance = savedDonorAppearance(entry);
     if (!appearance) {
       item.status = 'Donor likeness unavailable';
@@ -426,19 +507,34 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
       item.reason = 'One or more donor player fields could not be read safely.';
       continue;
     }
-    usedAtPosition.set(roomKey, useCount + 1);
+    replacementCandidates.push({ item, player, row, position:pos, overall, appearance, fields, entry, team:teamTarget });
+  }
+  await planReplacementSlots(loaded, target, replacementCandidates);
+  for (const candidate of replacementCandidates) {
+    const { item, player, row, position:pos, appearance, fields, entry, team:teamTarget, replacement } = candidate;
+    if (!replacement) {
+      item.status = 'No safe roster slot';
+      item.reason = 'No eligible fictional slot or lower-rated real player at this position is available on this team.';
+      continue;
+    }
+    const { slot, kind, alternative } = replacement;
     const originalPresentation = sf(slot.player, 'PresentationId');
     const permanent = rosterPresentations([{ row: slot.row, original: { PresentationId: originalPresentation } }], row, presentationValues).get(slot.row);
     presentationValues.add(permanent);
     if (!teamJerseyClaims.has(teamTarget.key)) teamJerseyClaims.set(teamTarget.key, new Map());
     const jersey = replacementJersey(player, slot, teamTarget, teamJerseyClaims.get(teamTarget.key));
+    if (!jerseyNumber(jersey.number)) {
+      item.status = 'No available jersey number';
+      item.reason = 'This position change has no verified jersey number available on the team.';
+      continue;
+    }
     Object.assign(fields, {
       ...HEALTHY_FIELDS, ExperiencePoints: 0, SkillPoints: 0, PLYR_ISCAPTAIN: false, CaptainsPatch: 'None',
       JerseyNum: jersey.number,
       IsNIL: false, Position: pos, NearestCity: entry.nearestCity,
       ...appearance.fields, PresentationId: permanent,
       PLYR_ASSETNAME: importedRealPlayerAsset(fields.FirstName, fields.LastName, permanent),
-      PLYR_COMMENT: identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
+      PLYR_COMMENT: entry.identity?.official && Number.isInteger(sf(player, 'PLYR_COMMENT')) ? sf(player, 'PLYR_COMMENT') : 0,
     });
     const gear = withStockOutfits(slot.looks, entry.stockOutfits, pos);
     const updatedLook = { ...slot.looks, skinTone: appearance.skinTone, loadouts: [...appearance.headLayers, ...gear.loadouts] };
@@ -456,12 +552,16 @@ function buildCandidates(loaded, source, preseason, fbs, importExistingRatings) 
     if (jersey.note) item.jerseyNote = jersey.note;
     item.replaces = playerName(slot.player);
     item.outgoingOverall = donorOverall(slot.player);
+    item.outgoingPosition = displayPosition(sf(slot.player, 'Position'));
+    item.replacementKind = kind;
     item.outgoingArchetype = sf(slot.player, 'PlayerType');
     item.archetype = fields.PlayerType;
     item.slot = String(slot.row);
     item.available = true;
     item.action = 'replace';
-    item.recommended = useCount < slots.length;
+    item.recommended = !alternative && kind !== 'real-player';
+    if (kind === 'out-of-position') item.reason = 'Uses a fictional reserve at another position. The new player keeps their position and can be added to the depth chart in-game.';
+    if (kind === 'real-player') item.reason = 'Replaces an existing real player at the same position. The incoming player has a higher overall.';
     const original = read(slot.player, Object.keys(fields));
     const raw = JSON.stringify(updatedLook);
     item.equipmentChanges = equipmentPreviewChanges(slot.raw, raw);
@@ -478,12 +578,12 @@ function reportFor(rows) {
   return { prefix: 'real-players-report', toolId, toolName,
     headings: ['Player', 'Team', 'DonorPosition', 'DonorOverall', '2026FBSVerified', '2026FBSPosition', 'Status', 'IdentityEvidence', 'Replaces', 'Appearance',
       'Action', 'PreviousOverall', 'RatingAndArchetypeChanges', 'ImportedPlayerProtection', 'NewNILCost', 'InheritedBaseNILValue', 'OutgoingJersey', 'ImportedJersey', 'CrewJersey', 'JerseyNote',
-      'EquipmentSource', 'EquipmentNote', 'EquipmentChanges', 'DonorAppearance'],
+      'EquipmentSource', 'EquipmentNote', 'EquipmentChanges', 'DonorAppearance', 'ReplacementKind', 'OutgoingPosition', 'OutgoingOverall'],
     rows: rows.map(row => [row.player, row.team, row.position, row.overall ?? '', row.fbsVerified ? 'Yes' : 'No',
       row.fbsPosition ?? '', row.status, row.reason, row.replaces ?? '', row.appearance ?? '', row.action ?? '',
       row.previousOverall ?? '', row.ratingChanges?.length ? JSON.stringify(row.ratingChanges) : '', row.action === 'replace' || row.enablesProtection ? 'Yes' : '', row.nilCost ?? '', row.baseNilValue ?? '', row.outgoingJersey ?? '', row.incomingJersey ?? '', row.donorJersey ?? '', row.jerseyNote ?? '',
       row.equipment ?? '', row.equipmentNote ?? '', row.equipmentChanges?.length ? JSON.stringify(row.equipmentChanges) : '',
-      row.donorAppearance ? JSON.stringify(row.donorAppearance) : '']) };
+      row.donorAppearance ? JSON.stringify(row.donorAppearance) : '', row.replacementKind ?? '', row.outgoingPosition ?? '', row.outgoingOverall ?? '']) };
 }
 
 async function preview(context) {
@@ -506,7 +606,7 @@ async function preview(context) {
   toolProgress(47, 'Comparing player identities and finding safe roster slots…');
   const fbs = loadFbsRoster();
   const importExistingRatings = context.options?.importExistingRatings === true;
-  const { rows, proposals, alreadyPresent } = buildCandidates(loaded, source, preseason, fbs, importExistingRatings);
+  const { rows, proposals, alreadyPresent } = await buildCandidates(loaded, source, preseason, fbs, importExistingRatings);
   const ratingUpdates = proposals.filter(({ item }) => item.action === 'ratings').length;
   if (saveFingerprint(activePath) !== activeFingerprint || saveFingerprint(donorPath) !== donorFingerprint) {
     throw Error('The Active Save or donor file changed during Preview. Run Preview again.');
@@ -536,6 +636,11 @@ async function apply(context) {
   if (confirmed.size !== replacements.length || replacements.some(proposal => !confirmed.has(proposal.item.id))) {
     throw Error('Confirm every reviewed roster replacement.');
   }
+  const realReplacements = replacements.filter(proposal => proposal.item.replacementKind === 'real-player');
+  const confirmedReal = new Set(context.options.confirmedRealReplacementIds ?? []);
+  if (confirmedReal.size !== realReplacements.length || realReplacements.some(proposal => !confirmedReal.has(proposal.item.id))) {
+    throw Error('Explicitly confirm every real player being replaced.');
+  }
   const selectedRows = new Set(selected.map(proposal => proposal.row));
   if (selectedRows.size !== selected.length) throw Error('Choose only one player for each reviewed roster slot.');
   const checkDonor = () => {
@@ -557,10 +662,27 @@ async function apply(context) {
   const assignments = replacements.map(proposal => ({ table: 'visuals', row: proposal.visualRow, field: 'RawData',
     oldValue: proposal.beforeRaw, newValue: proposal.raw }));
   assertEquipmentAssetWrites(assignments);
+  const cross = replacements.filter(proposal => proposal.item.replacementKind === 'out-of-position');
+  if (cross.length) {
+    const index = rosterIndex(loaded);
+    const depthByTeam = new Map();
+    for (const proposal of cross) {
+      const team = index.teams.find(team => team.name === proposal.item.team && team.players.some(player => player.row === proposal.row));
+      if (team && !depthByTeam.has(team)) depthByTeam.set(team, await depthChartPlayers(loaded, index, team));
+      const lineup = depthByTeam.get(team);
+      if (!lineup || lineup.has(proposal.row) || sf(loaded.players.records[proposal.row], 'CharacterGameplay') !== NULL_REFERENCE) {
+        throw Error('A reviewed reserve is no longer safe to change positions. Run Preview again.');
+      }
+    }
+  }
   for (const proposal of selected) {
     const player = loaded.players.records[proposal.row];
+    const { item } = proposal;
+    const real = item.replacementKind === 'real-player';
+    const validTarget = real ? destinationKind(player) === 'real' && sf(player, 'Position') === proposal.fields.Position &&
+      donorOverall(player) !== null && donorOverall(player) < proposal.fields.OverallRating : destinationKind(player) === 'fictional';
     if (!isDeepStrictEqual(read(player, Object.keys(proposal.original)), proposal.original) ||
-        proposal.item.action === 'replace' && (!isVerifiedEaFiller(player) || before.get(proposal.visualRow) !== proposal.beforeRaw)) {
+        item.action === 'replace' && (!validTarget || before.get(proposal.visualRow) !== proposal.beforeRaw)) {
       throw Error('A reviewed roster slot changed after Preview. Run Preview again.');
     }
   }
@@ -592,6 +714,7 @@ async function apply(context) {
   }, { releaseSource: () => releaseGenerationSource(loaded) });
   completePlan(planId);
   const summary = [{ label: 'Players imported', value: replacements.length },
+    { label: 'Real players replaced', value: realReplacements.length },
     { label: 'Existing players updated', value: selected.filter(proposal => proposal.item.action === 'ratings').length },
     { label: 'Older imports protected', value: selected.filter(proposal => proposal.item.enablesProtection).length }].filter(item => item.value);
   return { ...plan.result, mode: 'apply', status: 'completed', planId: null, backupPath, reportPath,

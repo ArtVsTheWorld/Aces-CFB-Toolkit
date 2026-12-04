@@ -20,7 +20,7 @@ function realPlayersPage(tool) {
         <span><strong id="real-players-ratings-label">Import Ratings for Existing Real Players</strong><small id="real-players-ratings-description">Copy ratings, archetype, development, skill caps and abilities from the donor.</small></span>
         <span class="protection-state" aria-hidden="true"><span class="protection-on">On</span><span class="protection-off">Off</span></span>
       </label>
-      <p class="real-players-replacement-note muted">Replacements stay on the same team and at the same position. They bring the donor’s face, portrait and verified base-game gear. They inherit the outgoing player’s NIL values.</p>`)}
+      <p class="real-players-replacement-note muted">Replacements stay on the same team. The Toolkit looks for a fictional player first, including reserves at other positions. Replacing a lower-rated real player at the same position requires you to select that change. Imports keep the outgoing player’s NIL values.</p>`)}
       <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
     </div>
     <footer class="ui-flow-actions actions"><span class="ui-flow-status" data-real-players-setup-status>Review eligible changes before applying them.</span><button type="button" class="button" id="preview">Preview Imports</button></footer>
@@ -81,8 +81,8 @@ function realPlayersRows(rows, interactive, chosen) {
       ${interactive ? `<td>${row.available ? `<input type="checkbox" aria-label="${escapeHtml(label)}"
         data-real-player-import="${escapeHtml(row.id)}"${chosen.has(row.id) ? ' checked' : ''}>` : '—'}</td>` : ''}
       <td><strong>${escapeHtml(row.player)}</strong></td><td>${escapeHtml(row.team)}</td><td>${escapeHtml(row.position)}</td>
-      <td>${escapeHtml(comparison)}</td><td>${row.replaces ? escapeHtml(row.replaces) : '—'}</td>
-      <td><strong>${escapeHtml(row.status)}</strong><div class="muted">${escapeHtml(row.reason)}</div>
+      <td>${escapeHtml(comparison)}</td><td>${row.replaces ? escapeHtml([row.replaces,row.outgoingPosition].filter(Boolean).join(' · ')) : '—'}</td>
+      <td><strong${row.replacementKind === 'real-player' ? ' class="focused-conflict"' : ''}>${escapeHtml(realPlayerReplacementLabel(row) || row.status)}</strong><div class="muted">${escapeHtml(row.reason)}</div>
       ${row.appearance ? `<div class="muted">${escapeHtml(row.appearance)}</div>` : ''}${ratingDetails}</td></tr>`;
   }).join('');
 }
@@ -109,6 +109,7 @@ function realPlayersResults(result) {
       <input class="input" type="search" aria-label="Find player or team" placeholder="Find player or team" data-real-player-search>
       <select aria-label="Filter by change type" data-real-player-filter data-order="preserve">
         <option value="">All changes</option><option value="replace">Replacements</option>
+        ${rows.some(row => row.replacementKind === 'real-player') ? '<option value="real-replace">Real-player replacements only</option>' : ''}
         ${ratings ? '<option value="ratings">Rating updates</option>' : ''}
         ${protection ? '<option value="protect">EA protection</option>' : ''}
         ${rows.some(row => !row.available && !row.action) ? '<option value="unavailable">Unavailable</option>' : ''}
@@ -152,11 +153,12 @@ function syncRealPlayerSelection(output, result) {
   const prev = list.querySelector('[data-real-player-prev]'), next = list.querySelector('[data-real-player-next]');
   const top = list.querySelector('[data-real-player-top]'), ratings = list.querySelector('[data-real-player-ratings]');
   const dynastyRatings = list.querySelector('[data-real-player-dynasty-ratings]');
-  const {filterRows,ratingScope,toggleRatings,recommendedAdditions,selectedCounts} = ToolkitRealPlayerReview;
-  const ratingIds = ratingScope(rows);
-  let page = 0, matching = [], matchingRatings = [];
+  const {filterRows,ratingScope,toggleRatings,recommendedAdditions,selectedCounts,selectionBySlot,canSelect,selectRow} = ToolkitRealPlayerReview;
+  let page = 0, matching = [], matchingRatings = [], ratingIds = [];
   const update = () => {
     if (!status) return;
+    ratingIds = ratingScope(rows,chosen,byId);
+    matchingRatings = ratingScope(matching,chosen,byId);
     const total = chosen.size.toLocaleString();
     status.textContent = `${total} selected across all teams`;
     const counts = selectedCounts(chosen,byId);
@@ -169,10 +171,11 @@ function syncRealPlayerSelection(output, result) {
       apply.disabled = chosen.size === 0;
       apply.textContent = chosen.size && breakdown.length === 1 ? `Apply ${breakdown[0]}` : 'Back Up & Apply';
     }
-    const occupied = new Set([...chosen].map(id => byId.get(id)?.slot));
+    const occupied = selectionBySlot(chosen,byId);
     for (const input of body.querySelectorAll('[data-real-player-import]')) {
-      input.checked = chosen.has(input.dataset.realPlayerImport);
-      input.disabled = !input.checked && occupied.has(byId.get(input.dataset.realPlayerImport)?.slot);
+      const row = byId.get(input.dataset.realPlayerImport);
+      input.checked = chosen.has(row.id);
+      input.disabled = !input.checked && !canSelect(row,occupied.get(row.slot));
       input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
     }
     if (top) {
@@ -193,7 +196,6 @@ function syncRealPlayerSelection(output, result) {
   };
   const draw = () => {
     matching = filterRows(rows,{query:search.value,action:filter.value,team:team.value,sort:sort.value});
-    matchingRatings = ratingScope(matching);
     const pageSize = 50, start = page * pageSize;
     const visible = matching.slice(start, start + pageSize);
     body.innerHTML = visible.length ? realPlayersRows(visible, Boolean(status), chosen) :
@@ -211,8 +213,7 @@ function syncRealPlayerSelection(output, result) {
   body.addEventListener('change', event => {
     const input = event.target.closest('[data-real-player-import]');
     if (!input) return;
-    if (input.checked) chosen.add(input.dataset.realPlayerImport);
-    else chosen.delete(input.dataset.realPlayerImport);
+    selectRow(chosen,byId,byId.get(input.dataset.realPlayerImport),input.checked);
     update();
   });
   top?.addEventListener('click', () => {
@@ -220,7 +221,7 @@ function syncRealPlayerSelection(output, result) {
     update();
   });
   ratings?.addEventListener('click', () => {
-    toggleRatings(chosen,matchingRatings);
+    toggleRatings(chosen,matchingRatings,byId);
     update();
   });
   dynastyRatings?.addEventListener('click', async () => {
@@ -228,7 +229,7 @@ function syncRealPlayerSelection(output, result) {
     const title = clear ? 'Clear Dynasty Rating Selections?' : 'Select All Dynasty Rating Updates?';
     const info = clear ? 'This clears rating selections across every team.' : `This selects ${ratingIds.length.toLocaleString()} rating updates across every team.`;
     if (!await appConfirm(title,info,clear?'Clear Ratings':'Select Dynasty Ratings') || !list.isConnected) return;
-    toggleRatings(chosen,ratingIds);
+    toggleRatings(chosen,ratingIds,byId);
     update();
   });
   draw();

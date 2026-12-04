@@ -89,3 +89,14 @@ test('a replacement uses the Crew jersey number when it fits the existing team a
   assert.equal(replacementJersey({JerseyNum:100,Position:'QB'},slot,team([]),new Map()).number,7);
   assert.deepEqual(replacementJersey({JerseyNum:7,Position:'QB'},slot,team([]),new Map()),{number:7});
 });
+
+test('a cross-position replacement avoids both a claimed donor jersey and a newly invalid outgoing jersey', () => {
+  const slot = {row:1,player:{JerseyNum:7,Position:'ROLB'}};
+  const donor = {JerseyNum:8,Position:'QB'};
+  const roster = {players:[slot,{row:2,player:{JerseyNum:7,Position:'WR'}},{row:3,player:{JerseyNum:8,Position:'QB'}}]};
+  const claims = new Map([[0,new Map([[9,'WR']])]]);
+  const choice = replacementJersey(donor,slot,roster,claims);
+  assert.equal(choice.number,1);
+  assert.match(choice.note,/available number/);
+  assert.equal(claims.get(1).get(1),'QB');
+});

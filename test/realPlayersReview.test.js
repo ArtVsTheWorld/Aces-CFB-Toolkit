@@ -75,3 +75,22 @@ test('Real Players bulk actions use the matching set across pages and preserve u
   review.toggleRatings(chosen,review.ratingScope(rows));
   assert.deepEqual(review.selectedCounts(chosen,byId),{replace:2,ratings:73,protect:0});
 });
+
+test('real-player replacements stay out of automatic selection and can replace a colliding rating choice', () => {
+  const replacement = {id:'real',slot:'10',available:true,action:'replace',replacementKind:'real-player',recommended:true};
+  const rating = {id:'rating',slot:'10',available:true,action:'ratings'};
+  const fictional = {id:'fictional',slot:'11',available:true,action:'replace',replacementKind:'out-of-position',recommended:true};
+  const rows = [replacement,rating,fictional], byId = new Map(rows.map(row=>[row.id,row]));
+  const chosen = new Set();
+  assert.deepEqual(review.filterRows(rows,{action:'real-replace'}),[replacement]);
+  assert.deepEqual(review.filterRows(rows,{action:'replace'}),[replacement,fictional]);
+  assert.deepEqual(review.eligibleAdditions(rows,chosen,byId),[fictional,rating]);
+  assert.deepEqual(review.recommendedAdditions(rows,chosen,byId),[fictional]);
+  chosen.add(rating.id);
+  review.selectRow(chosen,byId,replacement,true);
+  assert.deepEqual([...chosen],['real']);
+  review.toggleRatings(chosen,[rating.id],byId);
+  assert.deepEqual([...chosen],['real']);
+  review.selectRow(chosen,byId,replacement,false);
+  assert.equal(chosen.size,0);
+});

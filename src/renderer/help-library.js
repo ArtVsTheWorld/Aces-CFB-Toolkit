@@ -29,7 +29,7 @@ const ToolkitHelp = (() => {
     ['Players', [
       ['Real Players', [
         'Use a Year 0 preseason Dynasty. Crew’s roster is included, and you can choose a separate Crew dynasty as the donor.',
-        'Preview lets you choose which verified fictional players to replace on the same team and at the same position. Replacements use Crew’s saved face and portrait, verified base-game gear, and Crew’s jersey when available. They inherit the outgoing player’s NIL values and are covered by Original EA protection.',
+        'Preview tries fictional players at the same position first, then fictional reserves elsewhere on the same team. A lower-rated real player at the same position is a last resort that you must select and confirm. Replacements use Crew’s saved face and portrait, verified base-game gear, and Crew’s jersey when available. They inherit the outgoing player’s NIL values and are covered by Original EA protection.',
         'Import Ratings for Existing Real Players is optional. Review ratings, archetype, development, skill caps, and abilities before selecting updates.'
       ]],
       ['Player DNA', [
