@@ -59,7 +59,7 @@
 .experimental-ui [data-installed-rows] .ui-field-caption { min-height:28px; }
 .ui-option-group,.ui-setting-card{min-width:0;padding:var(--ui-space-4);border:1px solid var(--border);border-radius:var(--ui-radius);background:var(--surface)}
 .ui-option-group>h3{margin:0 0 var(--ui-space-3);font-size:13px;line-height:1.4}
-.ui-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ui-space-4);align-items:stretch}
+.ui-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ui-space-4);align-items:start}
 .ui-setting-card{display:flex;flex-direction:column}
 .ui-setting-card .ui-setting-body{margin-top:auto;min-height:38px;display:flex;align-items:center}
 .ui-setting-body>.configuration-entry{width:100%}
@@ -341,7 +341,7 @@
 
 /* Focused tool directory, workspace, and editor layout. */
 :root {
-  --focused-edge: clamp(8px, 2.4vw, 32px);
+  --focused-edge: clamp(8px, 1.875vw, 28px);
   --focused-gutter: clamp(16px, 3.2vw, 32px);
   --focused-header: 80px;
   --focused-control: 44px;
@@ -529,9 +529,9 @@
 }
 .focused-directory-inner {
   display: grid;
-  gap: var(--ui-space-5);
+  gap: var(--ui-space-4);
   max-width: 1284px;
-  margin: 12px auto 32px;
+  margin: 0 auto 24px;
 }
 .focused-directory-heading {
   display: flex;
@@ -597,12 +597,13 @@
 }
 .focused-tool-card {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: start;
   text-align: start;
-  gap: var(--ui-space-2);
-  padding: var(--ui-space-5);
+  gap: var(--ui-space-4);
+  min-height: 100px;
+  padding: var(--ui-space-4);
   background: var(--surface-2);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -615,6 +616,8 @@
   border-color: var(--action);
   background: color-mix(in srgb,var(--action) 6%,var(--surface-2));
 }
+.focused-tool-card:focus-visible { outline: 2px solid var(--focused-info); outline-offset: 2px; }
+.focused-card-copy { display: grid; gap: 6px; min-width: 0; }
 .focused-tool-card strong {
   font-size: 1.12em;
   text-transform: uppercase;
@@ -622,7 +625,9 @@
 }
 .focused-card-description {
   color: var(--muted);
+  font-size: var(--reading-size, .92rem);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .focused-card-icon, .focused-workspace-icon {
   display: grid;
@@ -634,7 +639,7 @@
   color: var(--action);
   border-radius: 10px;
 }
-.focused-card-icon { margin-bottom: var(--ui-space-3); }
+
 :is(.focused-card-icon,.focused-workspace-icon) svg {
   width: 23px;
   height: 23px;
@@ -644,15 +649,7 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.focused-card-action {
-  margin-top: auto;
-  padding-top: var(--ui-space-4);
-  color: var(--action);
-  font-size: .86em;
-  font-weight: 650;
-  text-transform: uppercase;
-}
-.focused-card-action.is-unavailable { color: var(--focused-caution); }
+.focused-card-status { color: var(--focused-caution); font-size: .86em; font-weight: 650; }
 .focused-backdrop {
   position: fixed;
   inset: 0;
@@ -677,6 +674,13 @@
   overflow: hidden;
   box-shadow: 0 24px 76px rgba(0,0,0,.38);
 }
+/* Review panes share the full working area while setup and editors stay focused. */
+.focused-workspace:has(.has-focused-review:not([hidden]), [data-ui-tool-review]:not([hidden])):not(:has(.focused-inline-editor[open])) {
+  width: min(1480px,calc(100vw - 2 * var(--focused-edge)));
+  height: calc(100dvh - 2 * var(--focused-edge));
+  --focused-header: clamp(50px, 11dvh, 64px);
+}
+#focused-workspace:has(.has-focused-review:not([hidden]), [data-ui-tool-review]:not([hidden])) #content { padding: clamp(10px, 1.45vw, 18px); }
 .focused-workspace:has(.roster-batch-dialog[open]) { width: min(1560px,calc(100vw - 2 * var(--focused-edge))); }
 .focused-workspace-header {
   display: flex;
@@ -743,7 +747,7 @@
 }
 #focused-workspace #content > :first-child { margin-top: 0; }
 #focused-workspace .toolkit-task-heading { margin: 0 0 var(--ui-space-5); padding: 0; }
-#focused-workspace #content:has(.ui-results-workspace:not([hidden]), .standard-preview-workspace:not([hidden]), #equipment-preview-workspace:not([hidden]), #force-review-workspace:not([hidden]), #force-preview-workspace:not([hidden])) > .toolkit-task-heading { display: none; }
+#focused-workspace #content:has(.ui-results-workspace:not([hidden]), .standard-preview-workspace:not([hidden]), #equipment-preview-workspace:not([hidden]), #force-review-workspace:not([hidden]), #force-preview-workspace:not([hidden]), .direct-tool-result:not([hidden])) > .toolkit-task-heading { display: none; }
 .experimental-ui .toolkit-task-heading h2 {
   margin: 0 0 var(--ui-space-2);
   font: 850 clamp(1.35em,2.4vw,2em)/1.15 Inter,"Segoe UI",system-ui,sans-serif;
@@ -926,11 +930,13 @@
 }
 @media(max-width:760px) {
   .focused-directory-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  [data-text-size="extra"] .focused-directory-grid { grid-template-columns: minmax(0,1fr); }
 }
 @media(max-width:540px) {
   .focused-brand strong { display: none; }
   .focused-app-nav button { min-width: 60px; }
   .focused-directory-grid { grid-template-columns: minmax(0,1fr); }
+  .focused-tool-card { gap: var(--ui-space-3); }
   .focused-workspace-header { gap: var(--ui-space-2); }
   .focused-workspace-context { display: none; }
   .focused-workspace-header > .focused-close { margin-inline-start: auto; }

@@ -103,16 +103,16 @@ function focusedRealBulk(bulk, real) {
   const suggestions = real.api.recommendedAdditions(real.matching,real.chosen,real.lookup);
   const matching = real.api.ratingScope(real.matching);
   const clear = scope => scope.length && scope.every(id => real.chosen.has(id));
-  const controls = [];
-  const filtered = real.matching.length < real.rows.length;
-  const available = filtered ? real.api.eligibleAdditions(real.matching,real.chosen,real.lookup) : [];
-  if (available.length) controls.push(['matching-all',`Select ${reviewNumber(available.length)} Matching Changes`]);
+  const controls = [
+    ['all','Select All', !real.api.eligibleAdditions(real.rows,real.chosen,real.lookup).length],
+    ['clear-all','Clear All', !real.chosen.size]
+  ];
   if (suggestions.length) controls.push(['top',`Add ${reviewNumber(suggestions.length)} Top-Rated Replacements`]);
   if (matching.length && matching.length < real.ratings.length) controls.push(['matching',`${clear(matching) ? 'Clear' : 'Select'} ${reviewNumber(matching.length)} Matching Rating Updates`]);
   if (real.ratings.length) controls.push(['dynasty',`${clear(real.ratings) ? 'Clear' : 'Select'} All ${reviewNumber(real.ratings.length)} Dynasty Rating Updates`]);
-  bulk.hidden = controls.length === 0;
-  bulk.querySelector('div').innerHTML = controls.map(([id,label]) =>
-    `<button type="button" class="button secondary" data-fr-bulk-action="${id}">${label}</button>`).join('');
+  bulk.querySelector('div').innerHTML = controls.map(([id,label,disabled]) =>
+    `<button type="button" class="button secondary" data-fr-bulk-action="${id}"${disabled ? ' disabled' : ''}>${label}</button>`).join('') +
+    '<p class="focused-review-tally">Select All and Clear All apply across all teams.</p>';
 }
 
 async function focusedRealBulkAction(button, real, root) {
@@ -120,6 +120,8 @@ async function focusedRealBulkAction(button, real, root) {
   if (action === 'all' || action === 'matching-all') {
     const scope = action === 'all' ? real.rows : real.matching;
     for (const row of real.api.eligibleAdditions(scope,real.chosen,real.lookup)) real.chosen.add(row.id);
+  } else if (action === 'clear-matching') {
+    for (const row of real.matching) real.chosen.delete(row.id);
   } else if (action === 'clear-all') {
     real.chosen.clear();
   } else if (action === 'top') {
