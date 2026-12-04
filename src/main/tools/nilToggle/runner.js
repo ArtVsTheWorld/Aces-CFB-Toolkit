@@ -59,16 +59,27 @@ export async function runNilToggle(context) {
     if (plan.assignments.some(change => loaded.protectedRtgRows.has(change.row))) throw Error(RTG_PLAYER_NOTICE + " Run Preview again.");
     for (const change of plan.assignments) if (!loaded.activeRows.has(change.row) || loaded.players.records[change.row]?.IsNIL !== change.oldValue) throw new Error("A player's NIL flag changed after Preview. Run Preview again.");
     let backupPath = null;
-    if (plan.assignments.length) { backupPath = createBackup(loaded.savePath); for (const change of plan.assignments) loaded.players.records[change.row].IsNIL = change.newValue; await loaded.franchise.save(); }
+    if (plan.assignments.length) {
+      if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw new Error("The save changed before writing NIL flags.");
+      backupPath = createBackup(loaded.savePath);
+      for (const change of plan.assignments) loaded.players.records[change.row].IsNIL = change.newValue;
+      await loaded.franchise.save();
+      const written = await load(context.savePath, context.schemaPath);
+      if (plan.assignments.some(change => written.players.records[change.row]?.IsNIL !== change.newValue)) {
+        throw new Error("The written NIL flags could not be verified. The original save is available in the backup.");
+      }
+    }
     const reportPath = context.reports.create({ ...plan.report, toolId: TOOL_ID, toolName: TOOL_NAME });
     completePlan(context.options.planId);
     return { ...plan.result, mode: "apply", status: plan.assignments.length ? "completed" : "no-changes", backupPath, reportPath, planId: context.options.planId };
   }
   if (context.mode !== "preview") throw new Error("Run mode must be preview or apply.");
+  const fingerprint = saveFingerprint(context.savePath);
   const loaded = await load(context.savePath, context.schemaPath);
   const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, normalizeSkinToneGroups(context.options?.skinToneGroups));
   const rows = planNilToggle(loaded.players.records, context.options, {...loaded, skinToneOf}), changes = rows.filter(row => row.changed);
   const report = { prefix: "nil-toggle-report", headings: ["Row", "Team", "Player", "Position", "ClassYear", "RedshirtStatus", "CurrentIsNIL", "NewIsNIL", "Changed"], rows: rows.map(row => [row.row, row.team, row.player, row.position, row.classYear, row.redshirtStatus, row.currentValue, row.proposedValue, row.changed]) };
   const result = { resultKind: TOOL_ID, mode: "preview", status: "preview", savePath: loaded.savePath, backupPath: null, reportPath: context.reports.create({ ...report, toolId: TOOL_ID, toolName: TOOL_NAME }), summary: [{ label: "Players matched", value: rows.length }, { label: "NIL flags to change", value: changes.length }, { label: "Already at target", value: rows.length - changes.length }], historySummary: [{ label: "NIL flags changed", value: changes.length }], details: { ...(loaded.protectedRtgRows.size ? { warnings: [RTG_PLAYER_NOTICE], protectedRtgPlayers: loaded.protectedRtgRows.size } : {}), targetValue: context.options.targetValue, totalPreviewRows: rows.length, changes: rows.slice(0, 1000) } };
-  return { ...result, planId: storePlan({ toolId: TOOL_ID, toolName: TOOL_NAME, savePath: loaded.savePath, saveFingerprint: saveFingerprint(loaded.savePath), assignments: changes.map(row => ({ row: row.row, field: "IsNIL", oldValue: row.currentValue, newValue: row.proposedValue })), previewRows: rows, report, result }) };
+  if (saveFingerprint(loaded.savePath) !== fingerprint) throw new Error("The save changed while preparing NIL flags.");
+  return { ...result, planId: storePlan({ toolId: TOOL_ID, toolName: TOOL_NAME, savePath: loaded.savePath, saveFingerprint: fingerprint, assignments: changes.map(row => ({ row: row.row, field: "IsNIL", oldValue: row.currentValue, newValue: row.proposedValue })), previewRows: rows, report, result }) };
 }

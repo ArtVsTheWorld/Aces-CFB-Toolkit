@@ -22,9 +22,12 @@ function playerComparison(row, result) {
       action === 'protect' ? [edit('EA player protection','Off','On')] : [];
     const gear = row.equipmentChanges?.length ? `<details class="focused-review-extra"><summary>Equipment Changes</summary>
       <div>${reviewComparison(row.equipmentChanges.map(change => edit(change.type, change.currentValue, change.proposedValue)), ['Outgoing','Incoming'])}</div></details>` : '';
+    const pair = action === 'replace' ? `<div class="focused-player-pair">
+      <div><small>Outgoing</small><strong>${escapeHtml(row.replaces)}</strong></div>
+      <div><small>Incoming</small><strong>${escapeHtml(row.player)}</strong></div></div>` : '';
     return `<p class="focused-review-reason">${escapeHtml(row.reason ?? row.status)}</p>
-      ${[row.jerseyNote, row.equipmentNote].filter(Boolean).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}
-      ${edits.length ? reviewComparison(edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}${gear}`;
+      ${pair}${edits.length ? reviewComparison(action === 'replace' ? edits.slice(1) : edits, action === 'replace' ? ['Outgoing','Incoming'] : undefined) : ''}
+      ${[row.jerseyNote, row.equipmentNote].filter(Boolean).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}${gear}`;
   }
   if (kind === 'player-dna') {
     return `${reviewComparison((row.changes ?? []).map(change => edit(change.label,change.before,change.after)))}
@@ -46,8 +49,15 @@ function playerComparison(row, result) {
   if (kind === 'team-boost') {
     const changes = row.changes ?? [row];
     const reason = displayRatingText(row.qualification ?? row.reason ?? 'The player qualified for the selected team boost.');
-    return `<p class="focused-review-reason">${escapeHtml(reason)}</p>${reviewComparison(changes.map(change =>
-      edit(change.label ?? reviewFieldLabel(change.rating),displayRating(change.oldRating),displayRating(change.newRating))))}`;
+    const values = changes.map(change => {
+      const label = change.label ?? reviewFieldLabel(change.rating);
+      const delta = Number(change.newRating) - Number(change.oldRating);
+      const annotation = currentRatingsDisplay() === 'hidden' || !Number.isFinite(delta) ? '' :
+        `<span class="focused-rating-delta" data-direction="${delta > 0 ? 'increase' : delta < 0 ? 'decrease' : 'same'}">(${escapeHtml(displayRatingDelta(delta))})</span>`;
+      return `<tr><th scope="row">${escapeHtml(label)}</th><td>${escapeHtml(displayRating(change.oldRating))}${annotation}</td></tr>`;
+    }).join('');
+    return `<p class="focused-review-reason">${escapeHtml(reason)}</p><table class="focused-comparison focused-rating-changes">
+      <thead><tr><th scope="col">Rating</th><th scope="col">${result.mode === 'apply' ? 'Previous (change)' : 'Current (change)'}</th></tr></thead><tbody>${values}</tbody></table>`;
   }
   if (kind === 'commentary-id') {
     return `<p class="focused-review-reason">${escapeHtml([row.decision,commentaryMatchLabel(row.method,row.source),row.matchedName].filter(Boolean).join(' · '))}</p>${reviewComparison([edit('Commentary ID',row.currentId,row.proposedId)])}`;
@@ -72,9 +82,12 @@ const realPlayerActionLabels = {replace:'Replacement',ratings:'Rating update',pr
 
 function focusedRealPlayerState(result, rows, enabled) {
   const api = ToolkitRealPlayerReview;
-  const chosen = realPlayersSelections.get(result) ?? new Set();
-  if (enabled) realPlayersSelections.set(result,chosen);
   const lookup = new Map(rows.map(row => [row.id,row]));
+  const chosen = realPlayersSelections.get(result) ?? new Set();
+  if (enabled && !realPlayersSelections.has(result)) {
+    for (const row of api.eligibleAdditions(rows,chosen,lookup)) chosen.add(row.id);
+    realPlayersSelections.set(result,chosen);
+  }
   const ratings = api.ratingScope(rows);
   return {enabled,rows,chosen,lookup,ratings,api};
 }
@@ -91,6 +104,9 @@ function focusedRealBulk(bulk, real) {
   const matching = real.api.ratingScope(real.matching);
   const clear = scope => scope.length && scope.every(id => real.chosen.has(id));
   const controls = [];
+  const filtered = real.matching.length < real.rows.length;
+  const available = filtered ? real.api.eligibleAdditions(real.matching,real.chosen,real.lookup) : [];
+  if (available.length) controls.push(['matching-all',`Select ${reviewNumber(available.length)} Matching Changes`]);
   if (suggestions.length) controls.push(['top',`Add ${reviewNumber(suggestions.length)} Top-Rated Replacements`]);
   if (matching.length && matching.length < real.ratings.length) controls.push(['matching',`${clear(matching) ? 'Clear' : 'Select'} ${reviewNumber(matching.length)} Matching Rating Updates`]);
   if (real.ratings.length) controls.push(['dynasty',`${clear(real.ratings) ? 'Clear' : 'Select'} All ${reviewNumber(real.ratings.length)} Dynasty Rating Updates`]);
@@ -101,7 +117,12 @@ function focusedRealBulk(bulk, real) {
 
 async function focusedRealBulkAction(button, real, root) {
   const action = button.dataset.frBulkAction;
-  if (action === 'top') {
+  if (action === 'all' || action === 'matching-all') {
+    const scope = action === 'all' ? real.rows : real.matching;
+    for (const row of real.api.eligibleAdditions(scope,real.chosen,real.lookup)) real.chosen.add(row.id);
+  } else if (action === 'clear-all') {
+    real.chosen.clear();
+  } else if (action === 'top') {
     for (const row of real.api.recommendedAdditions(real.matching,real.chosen,real.lookup)) real.chosen.add(row.id);
   } else if (action === 'matching') {
     real.api.toggleRatings(real.chosen,real.api.ratingScope(real.matching));

@@ -210,7 +210,7 @@ const originalCollectOptions = collectOptions; collectOptions = toolId => { cons
 const originalCommentaryOptions = commentaryOptionsFromForm; commentaryOptionsFromForm = () => ({ ...originalCommentaryOptions(), scope: extraScope('commentary') });
 for (const name of ['runEquipment','runJersey','runForceWin','runDealbreaker','runTool','analyzeCommentary']) {
   const original = window[name]; if (typeof original !== 'function') continue;
-  window[name] = async (...args) => { const error = validateSelectionModes(); if (error && args[1] !== 'apply') { toast(error); return; } if (name === 'runTool' && args[0] === 'nil-toggle' && args[1] === 'preview' && affectedScopeSummary().startsWith('ENTIRE DYNASTY') && !await appConfirm('Change NIL Flags Across the Dynasty?', 'Every eligible rostered player will be included. This changes in-game editing eligibility, not the Toolkit’s built-in original EA roster protection.', 'Build Dynasty Preview')) return; return original(...args); };
+  window[name] = async (...args) => { const error = validateSelectionModes(); if (error && args[1] !== 'apply') { toast(error); return; } return original(...args); };
 }
 
 content.addEventListener('change', event => {

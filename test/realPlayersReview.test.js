@@ -8,6 +8,21 @@ import pages from '../src/shared/previewPages.cjs';
 import review from '../src/shared/realPlayersReview.cjs';
 import { ReviewSnapshots } from '../src/main/services/reviewSnapshots.js';
 
+test('Real Players selects every eligible slot by default and preserves manually chosen alternatives', () => {
+  const rows = [
+    {id:'higher',slot:'replacement-1',available:true,action:'replace',overall:90},
+    {id:'recommended',slot:'replacement-1',available:true,action:'replace',overall:88,recommended:true},
+    {id:'unavailable',slot:'replacement-2',available:false,overall:95},
+    {id:'ratings',slot:'ratings-1',available:true,action:'ratings'},
+    {id:'protect',slot:'protect-1',available:true,action:'protect'}
+  ];
+  const lookup = new Map(rows.map(row => [row.id,row]));
+  const additions = chosen => review.eligibleAdditions(rows,new Set(chosen),lookup).map(row => row.id);
+  assert.deepEqual(additions([]),['recommended','ratings','protect']);
+  assert.deepEqual(additions(['higher']),['ratings','protect']);
+  assert.deepEqual(additions(['higher','ratings','protect']),[]);
+});
+
 test('History passes every Real Players row to the same search, team filter and Overall sort as Live Preview', t => {
   const root = path.resolve(os.tmpdir());
   const directory = fs.mkdtempSync(path.join(root, 'toolkit-review-parity-'));

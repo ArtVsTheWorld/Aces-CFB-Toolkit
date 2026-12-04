@@ -83,7 +83,7 @@ function reviewValue(value, source) {
 function reviewComparison(edits, [before,after] = ['Current','Proposed']) {
   return `<table class="focused-comparison"><thead><tr><th scope="col">Change</th><th scope="col">${before}</th><th scope="col">${after}</th></tr></thead><tbody>${edits.map(item =>
     item.section ? `<tr class="focused-comparison-section"><th colspan="3">${escapeHtml(item.section)}</th></tr>` :
-      `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${reviewValue(item.before, item.beforeSource)}</td><td>${reviewValue(item.after, item.afterSource)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
+      `<tr><th scope="row">${escapeHtml(item.label)}</th><td>${reviewValue(item.before, item.beforeSource)}</td><td${item.after != null && (item.after !== item.before || item.afterSource !== item.beforeSource) ? ' class="focused-proposed-value"' : ''}>${reviewValue(item.after, item.afterSource)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function reviewEquipmentReason(row, result) {
@@ -121,6 +121,11 @@ function focusedReviewOptions(values, selected) {
 
 const mapperReviewChoices = [['fix', 'Use proposed fix'], ['skip', 'Skip player'], ['anyway', 'Keep conflict']];
 
+function mapperBulkEligible(action, entry) {
+  return action === 'fix' ? Boolean(entry.variant?.available) :
+    action === 'anyway' ? !entry.group.requiresVerifiedFix : action === 'skip';
+}
+
 function focusedMapperReview(result, readOnly) {
   const review = result.details?.conflictReview;
   if (!review?.groups?.length || (readOnly && !review.pending)) return null;
@@ -142,8 +147,7 @@ function focusedMapperBody(row, conflict, mapper) {
     return `<p class="focused-review-reason"><strong>Verified fit included.</strong> The refreshed preview includes the outfit adjustments below.</p>${reviewComparison(requested)}`;
   }
   const additional = (variant?.changes ?? []).map(change => ({label:mapperSlotLabel(change.slot),...change}));
-  const edits = group.requiresVerifiedFix ? [...requested,...additional.map(change=>({...change,label:change.label+' (proposed fix)'}))] :
-    [{section:'Requested Change'},...requested,...(additional.length ? [{section:'Proposed Outfit Fix'},...additional] : [])];
+  const edits = [...requested,...additional.map(change => ({...change,label:change.label + ' (proposed fix)'}))];
   const ruleIndex = player.ruleIndexes?.[0];
   const actions = mapperReviewChoices.filter(([action]) => (action !== 'fix' || variant?.available) &&
     (action !== 'anyway' || !group.requiresVerifiedFix));
@@ -154,9 +158,9 @@ function focusedMapperBody(row, conflict, mapper) {
       ${actions.map(([action,label]) => `<button class="button secondary" data-fr-conflict-choice="${action}" type="button"
       aria-pressed="${mapper.choice(conflict) === action}">${label}</button>`).join('')}
       ${Number.isInteger(ruleIndex) ? `<button class="button secondary" type="button" data-mapper-conflict-rule="${ruleIndex}">Edit Rule</button>` : ''}
-      <button class="button secondary" type="button" data-mapper-review-conflicts>Group Choices &amp; Exceptions</button>
     </div>` : ''}
-    ${reviewComparison(edits)}`;
+    ${reviewComparison(edits)}
+    ${mapper.enabled ? '<div class="focused-mapper-actions"><button class="button secondary" type="button" data-mapper-review-conflicts>Group Choices &amp; Exceptions</button></div>' : ''}`;
 }
 
 function focusedReviewScope(output, result, page, view) {
@@ -184,10 +188,9 @@ function focusedReviewScope(output, result, page, view) {
     update.type = 'button';
     update.className = 'button';
     update.dataset.frUpdateConflicts = '';
-    update.textContent = view.mapperDirty ? 'Update Preview' : `Review ${reviewNumber(conflicts)} Conflict${conflicts === 1 ? '' : 's'}`;
-    update.disabled = view.mapperDirty && unresolved > 0;
+    update.textContent = view.mapperDirty && unresolved === 0 ? 'Update Preview' : `Review ${reviewNumber(unresolved || conflicts)} Conflict${(unresolved || conflicts) === 1 ? '' : 's'}`;
     update.onclick = () => {
-      if (!view.mapperDirty) {
+      if (!view.mapperDirty || unresolved) {
         view.openFirstConflict();
       } else {
         update.disabled = true;
@@ -195,7 +198,10 @@ function focusedReviewScope(output, result, page, view) {
       }
     };
     const ready = view.mapper.readyPlayers;
-    title.textContent = `${reviewNumber(conflicts)} ${conflicts === 1 ? 'player needs review' : 'players need review'}${Number.isFinite(ready) ? ` · ${reviewNumber(ready)} other player${ready === 1 ? '' : 's'} ready` : ''}`;
+    const pending = view.mapperDirty ? unresolved : conflicts;
+    const headline = pending ? `${reviewNumber(pending)} ${pending === 1 ? 'player needs review' : 'players need review'}` :
+      `${reviewNumber(conflicts)} conflict ${conflicts === 1 ? 'decision' : 'decisions'} ready`;
+    title.textContent = `${headline}${Number.isFinite(ready) ? ` · ${reviewNumber(ready)} other player${ready === 1 ? '' : 's'} ready` : ''}`;
     note.textContent = unresolved ? `${reviewNumber(unresolved)} without a verified fix. Choose Edit Rule or Skip Player.` :
       'Update Preview to confirm the reviewed changes before Apply.';
     button.hidden = true;
@@ -238,6 +244,7 @@ function mountFocusedReview(output, result, archive) {
   const live = Boolean(result.planId) && !readOnly && ToolkitPreviewPages.supports(result.resultKind);
   const view = { page: details.previewPage?.index ?? 0, query: '', filters: {}, sort: '', selected: '', request: 0 };
   view.mapper = result.resultKind === 'equipment-mapper' && result.mode === 'preview' ? focusedMapperReview(result, readOnly) : null;
+  if (view.mapper?.pending) view.filters.reviewQueue = 'conflicts';
   output.focusedMapperDraft = view.mapper?.decisions;
   const conflictRows = new Map(view.mapper?.entries.map(entry => [String(entry.player.row), entry]));
   const allRows = archive?.rows ?? details.changes ?? [];
@@ -267,6 +274,9 @@ function mountFocusedReview(output, result, archive) {
     <div class="focused-review-grid">
       <section class="focused-review-list" aria-label="Review records">
         <div class="focused-review-tools">
+          ${view.mapper?.pending ? `<h3 class="focused-queue-title">Decision Queue</h3><div class="focused-review-modes" role="group" aria-label="Mapper decision queue">
+            <button type="button" class="button secondary" data-fr-queue="conflicts" aria-pressed="true">Conflicts · ${reviewNumber(view.mapper.entries.length)}</button>
+            <button type="button" class="button secondary" data-fr-queue="ready" aria-pressed="false">Ready · ${reviewNumber(view.mapper.readyPlayers)}</button></div>` : ''}
           ${fixes.length ? `<div class="focused-review-modes" role="group" aria-label="Browse fixes"><button type="button" class="button secondary" data-fr-mode="player" aria-pressed="true">By Player</button><button type="button" class="button secondary" data-fr-mode="fix" aria-pressed="false">By Fix</button></div>
           <label class="focused-review-fix" hidden>Fix <select data-fr-fix>${focusedReviewOptions(fixes.map(fix => [fix.type, equipmentCorrectionTitle(fix.type)]), fixes[0].type)}</select></label>` : ''}
           ${view.schedule?.weeks.length ? `<label class="focused-review-fix">Week<select data-fr-facet="week">${focusedReviewOptions([['','All weeks'],...view.schedule.weeks.map(week => [String(week),'Week '+week])],view.filters.week)}</select></label>` : ''}
@@ -281,7 +291,15 @@ function mountFocusedReview(output, result, archive) {
           </div></details></div>
           <div class="focused-review-chips" data-fr-chips hidden></div>
           <p class="focused-review-tally" data-fr-tally aria-live="polite"></p>
-          ${view.real?.enabled ? '<details class="focused-review-bulk focused-review-menu" data-fr-bulk><summary>Selection Actions</summary><div></div></details>' : ''}
+          ${view.real?.enabled ? `<div class="focused-bulk-shortcuts" role="group" aria-label="Select imports">
+            <button type="button" class="button secondary" data-fr-bulk-action="all">Select All</button>
+            <button type="button" class="button secondary" data-fr-bulk-action="clear-all">Clear All</button>
+          </div><details class="focused-review-bulk focused-review-menu" data-fr-bulk><summary>More Selection Actions</summary><div></div></details><p class="focused-review-tally" data-fr-selection-note hidden></p>` : ''}
+          ${view.mapper?.enabled && view.mapper.pending ? `<div class="focused-bulk-shortcuts" role="group" aria-label="Decide all Mapper conflicts">
+            ${[['fix','Fix All'],['skip','Skip All'],['anyway','Keep All']].map(([action,label]) => {
+              const count = view.mapper.entries.filter(entry => mapperBulkEligible(action,entry)).length;
+              return `<button type="button" class="button secondary" data-fr-mapper-bulk="${action}" ${count ? '' : 'disabled'}>${label} · ${reviewNumber(count)}</button>`;
+            }).join('')}</div><p class="focused-review-tally">Fix and Keep apply only where allowed.</p>` : ''}
         </div>
         <div class="focused-review-records" data-fr-records></div>
         <div class="focused-review-pages" data-fr-pages></div>
@@ -341,15 +359,20 @@ function mountFocusedReview(output, result, archive) {
       if (hadDetailFocus) root.querySelector('[data-fr-search]').focus({preventScroll:true});
     } else {
       const conflict = conflictRows.get(reviewRowKey(row));
+      const title = `<div><h3 tabindex="-1">${escapeHtml(reviewPlayerLabel(row))}</h3><p class="focused-review-meta">${escapeHtml(reviewPlayerMeta(row))}</p></div>`;
+      const crest = row.team ? `<img class="focused-review-crest" data-team-logo src="${forceLogoUrl(row.team)}" alt="">` : '';
+      const branded = view.real && row.team;
+      const art = readOnly ? state.savedReview?.artwork : state.artwork;
+      const background = branded ? `<img class="focused-review-team-art" src="${art?.[row.team.trim().toLowerCase()]?.header ?? teamHeaderUrl(row.team)}" alt="">` : '';
       inspect.innerHTML = `<button type="button" class="button secondary focused-review-back" data-fr-back>Back to List</button>
-        <h3 tabindex="-1">${escapeHtml(reviewPlayerLabel(row))}</h3><p class="focused-review-meta">${escapeHtml(reviewPlayerMeta(row))}</p>
+        <header class="focused-review-person${branded ? ' has-team-art' : ''}">${background}${crest}${title}</header>
       ${conflict ? focusedMapperBody(row, conflict, view.mapper) : equipment ? reviewEquipmentBody(row, result, view.filters.fix) :
           view.schedule ? focusedScheduleBody(row,view.schedule,result.mode==='apply') : playerComparison(row, result)}`;
       if (result.resultKind === 'roster-generator') {
         const selected = {...result,details:{...details,changes:[row]}};
         bindRosterGeneratorDetails(inspect,selected);
-        bindTeamLogoFallbacks(inspect);
       }
+      bindTeamLogoFallbacks(inspect);
     }
     inspect.append(runDetails);
   }
@@ -363,10 +386,12 @@ function mountFocusedReview(output, result, archive) {
     view.selected = row ? reviewRowKey(row) : '';
     records.innerHTML = rows.map((item, i) => `<div class="focused-review-record">${view.real?.enabled && item.available ?
       `<input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}">` : ''}
-      <button type="button" data-fr-row="${i}" aria-pressed="${item === row}"><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ?
+      <button type="button" data-fr-row="${i}" aria-pressed="${item === row}">${item.team ? `<img class="focused-review-crest" data-team-logo src="${forceLogoUrl(item.team)}" alt="" loading="lazy">` : ''}
+      <span><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ?
         !view.mapper.pending && item.conflictDecision === 'fix' ? '<small>Verified fit included</small>' :
-        `<small class="focused-conflict">${conflictRows.get(reviewRowKey(item)).group.requiresVerifiedFix ? 'Needs verified fix' : 'Equipment conflict'}</small>` :
-      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : ''}</button></div>`).join('');
+        `<small class="focused-conflict" data-fr-row-decision=${i}>${escapeHtml(mapperDecisionLabel(conflictRows.get(reviewRowKey(item))))}</small>` :
+      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : ''}</span></button></div>`).join('');
+    bindTeamLogoFallbacks(records);
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
     pages.innerHTML = pages.hidden ? '' : `<button class="button secondary" type="button" data-fr-page="-1"${view.page === 0 ? ' disabled' : ''}>Previous</button><span>${reviewNumber(info.start)}–${reviewNumber(info.end)} of ${reviewNumber(info.total)}</span><button class="button secondary" type="button" data-fr-page="1"${view.page + 1 >= info.pages ? ' disabled' : ''}>Next</button>`;
@@ -393,14 +418,38 @@ function mountFocusedReview(output, result, archive) {
   function syncSelections() {
     if (!view.real?.enabled) return;
     const {chosen,lookup} = view.real;
-    const occupied = new Set([...chosen].map(id => lookup.get(id)?.slot));
+    const occupied = new Set([...chosen].map(id => lookup.get(id)?.slot).filter(slot => slot != null));
     for (const input of records.querySelectorAll('[data-fr-select]')) {
       const row = currentPage.changes[Number(input.dataset.frSelect)];
       input.checked = chosen.has(row.id);
       input.disabled = !input.checked && occupied.has(row.slot);
       input.title = input.disabled ? 'A selected player already uses this roster slot.' : '';
     }
+    root.querySelector('[data-fr-bulk-action="all"]').disabled = !view.real.api.eligibleAdditions(view.real.rows, chosen, lookup).length;
+    root.querySelector('[data-fr-bulk-action="clear-all"]').disabled = !chosen.size;
+    const note = root.querySelector('[data-fr-selection-note]');
+    const alternatives = view.real.rows.some(row => row.available && !chosen.has(row.id) && occupied.has(row.slot));
+    note.hidden = !alternatives;
+    note.textContent = alternatives ? 'Only one player can fill each roster slot.' : '';
     focusedRealBulk(root.querySelector('[data-fr-bulk]'),view.real);
+  }
+
+  function mapperDecisionLabel(entry) {
+    const action = view.mapper.decisions.players[entry.player.row];
+    if (action === 'skip') return 'Will skip';
+    if (action === 'anyway') return 'Keep conflict';
+    if (action === 'fix') return 'Use verified fix';
+    return !entry.variant?.available ? 'No verified fix' : 'Verified fix available';
+  }
+
+  function refreshMapperDecisions() {
+    for (const label of records.querySelectorAll('[data-fr-row-decision]')) {
+      const row = currentPage.changes[Number(label.dataset.frRowDecision)];
+      label.textContent = mapperDecisionLabel(conflictRows.get(reviewRowKey(row)));
+    }
+    view.mapperDirty = true;
+    drawDetail(inspectedRow);
+    focusedReviewScope(output,result,currentPage,view);
   }
 
   function realPage(page) {
@@ -507,9 +556,13 @@ function mountFocusedReview(output, result, archive) {
       picker.closest('label').hidden = !byFix;
       view.filters.fix = byFix ? picker.value : '';
       refresh();
+    } else if (button.matches('[data-fr-queue]')) {
+      view.filters.reviewQueue = button.dataset.frQueue;
+      root.querySelectorAll('[data-fr-queue]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      refresh();
     } else if (button.matches('[data-fr-clear]')) {
       view.query = view.sort = '';
-      view.filters = Object.fromEntries(Object.entries(view.filters).filter(([key]) => key === 'fix' || key === 'week'));
+      view.filters = Object.fromEntries(Object.entries(view.filters).filter(([key]) => ['fix','week','reviewQueue'].includes(key)));
       root.querySelectorAll('[data-fr-search],[data-fr-facet]:not([data-fr-facet="week"]),[data-fr-sort]').forEach(item => item.value = '');
       root.querySelector('[data-fr-search]').focus();
       refresh();
@@ -518,16 +571,22 @@ function mountFocusedReview(output, result, archive) {
     } else if (button.matches('[data-fr-bulk-action]')) {
       if (await focusedRealBulkAction(button,view.real,root) && root.isConnected) {
         syncSelections();
-        root.querySelector('[data-fr-bulk] summary')?.focus({preventScroll:true});
+        const next = !button.isConnected || button.disabled ? root.querySelector('.focused-bulk-shortcuts .button:enabled,[data-fr-bulk]:not([hidden]) summary') : button;
+        next?.focus({preventScroll:true});
         focusedReviewScope(output,result,currentPage,view);
       }
     } else if (button.matches('[data-fr-conflict-choice]') && inspectedRow) {
       const entry = conflictRows.get(reviewRowKey(inspectedRow));
       view.mapper.decisions.players[entry.player.row] = button.dataset.frConflictChoice;
-      view.mapperDirty = true;
-      drawDetail(inspectedRow);
+      refreshMapperDecisions();
       inspect.querySelector(`[data-fr-conflict-choice="${button.dataset.frConflictChoice}"]`)?.focus();
-      focusedReviewScope(output, result, currentPage, view);
+    } else if (button.matches('[data-fr-mapper-bulk]')) {
+      const action = button.dataset.frMapperBulk;
+      const eligible = view.mapper.entries.filter(entry => mapperBulkEligible(action,entry));
+      if (action === 'anyway' && !await appConfirm('Keep Eligible Conflicts?', `${reviewNumber(eligible.length)} players keep their known equipment conflicts. Changes that require a verified fit still need a decision.`, 'Keep Eligible Conflicts', 'Update Preview and confirm again before the save is written.')) return;
+      if (!root.isConnected) return;
+      for (const entry of eligible) view.mapper.decisions.players[entry.player.row] = action;
+      refreshMapperDecisions();
     }
   });
   view.openFirstConflict = () => {
@@ -540,15 +599,17 @@ function mountFocusedReview(output, result, archive) {
     } else {
       root.querySelector('[data-fr-search]').value = entry.player.player;
       view.query = entry.player.player;
-      view.filters = {};
+      view.filters = {reviewQueue:'conflicts'};
+      root.querySelectorAll('[data-fr-queue]').forEach(button => button.setAttribute('aria-pressed',String(button.dataset.frQueue==='conflicts')));
       root.querySelectorAll('[data-fr-facet]').forEach(input => input.value = '');
       view.selected = String(entry.player.row);
       refresh();
     }
   };
-  drawPage(view.schedule ? focusedSchedulePage(view.schedule,view,0) : view.real ? realPage(0) : initial);
+  const opening = view.mapper?.pending ? {...initial,changes:initial.changes.filter(row => row.compatibilityReason),totalMatches:view.mapper.entries.length} : initial;
+  drawPage(view.schedule ? focusedSchedulePage(view.schedule,view,0) : view.real ? realPage(0) : opening);
   if (live && result.resultKind === 'team-boost') refresh();
-  if (view.mapper?.pending && view.mapper.enabled) view.openFirstConflict();
+  if (view.mapper?.pending) refresh();
   const reviewHeading = header?.querySelector('h2') ?? root.querySelector('.focused-archive-header h1');
   requestAnimationFrame(() => {
     const active = document.activeElement;

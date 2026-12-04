@@ -23,7 +23,8 @@ const equipmentSettings=new EquipmentSettingsCache(workerData.memoryFile);
 
 function assertPreparedSave(payload, actualFingerprint) {
   if (payload.expectedSaveFingerprint && actualFingerprint !== payload.expectedSaveFingerprint) {
-    throw new Error('The save changed after these settings were prepared. Refresh the save before previewing.');
+    throw new Error(payload.confirmedDirect ? 'The save changed. Refresh the active save before applying.' :
+      'The save changed after these settings were prepared. Refresh the save before previewing.');
   }
 }
 
@@ -66,11 +67,20 @@ async function execute(action, payload) {
     if (!handler?.run) throw new Error('This tool has not been migrated yet.');
     const previous = payload.mode === 'apply' && payload.options?.planId ? planAudit(payload.options.planId) : null;
     const {dynastyId, fingerprint} = await readSaveMetadata(payload.savePath, path.dirname(payload.schemaPath), {identityOnly: true});
-    if (payload.mode === 'preview') assertPreparedSave(payload, fingerprint);
+    if (payload.mode === 'preview' || payload.confirmedDirect) assertPreparedSave(payload, fingerprint);
     if(payload.mode==='apply'&&previous?.dynastyId!=null&&previous.dynastyId!==dynastyId)throw Error('The save changed after Preview: it belongs to a different dynasty. Run Preview again.');
     const audit = {...payload.audit,dynastyId, options:previous?.options ?? payload.options ?? {}, previewRunId:previous?.runId ?? null};
     let generated;
-    try{generated=await progressRange(0,93,()=>handler.run({...context,reports:reports.forRun(audit)}));}
+    try {
+      const runReports = reports.forRun(audit);
+      if (payload.confirmedDirect) {
+        const plan = await progressRange(0, 60, () => handler.run({...context, mode:'preview', reports:{create:() => null}}));
+        assertPreparedSave(payload, saveFingerprint(payload.savePath));
+        generated = await progressRange(60, 93, () => handler.run({...context, options:{planId:plan.planId}, reports:runReports}));
+      } else {
+        generated = await progressRange(0, 93, () => handler.run({...context,reports:runReports}));
+      }
+    }
     finally {
       preparation.retain();
       if (payload.mode === 'apply') {
@@ -79,13 +89,15 @@ async function execute(action, payload) {
       }
     }
     if (payload.mode === 'preview' && payload.expectedSaveFingerprint) assertPreparedSave(payload, saveFingerprint(payload.savePath));
-    const result=pagePlanResult({...generated,dynastyId});
+    const result = payload.confirmedDirect
+      ? {...generated, planId:undefined, dynastyId, details:{warnings:generated.details?.warnings ?? []}}
+      : pagePlanResult({...generated,dynastyId});
     if (payload.mode === 'preview' && result.planId) setPlanAudit(result.planId, audit);
-    toolProgress(94, 'Saving review details…');
+    toolProgress(94, payload.confirmedDirect ? 'Finishing the run…' : 'Saving review details…');
     let reviewAvailable = false, reviewError = null;
     // save is synchronous and read-only, and this worker serializes requests.
     // Avoid cloning the entire dynasty just to immediately serialize it again.
-    try { reviewAvailable = reviews.save(audit.runId, result, result.planId ? snapshotPlanRows(result.planId,{clone:false}) : null); }
+    try { if (!payload.confirmedDirect) reviewAvailable = reviews.save(audit.runId, result, result.planId ? snapshotPlanRows(result.planId,{clone:false}) : null); }
     catch (error) { reviewError = error.message; }
     let appliedSaveFingerprint = null;
     if (payload.mode === 'apply' && result.status === 'completed') {

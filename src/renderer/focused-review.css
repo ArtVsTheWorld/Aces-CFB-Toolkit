@@ -32,7 +32,39 @@
 .focused-review-records { flex: 1; overflow: auto; scrollbar-gutter: stable; min-height: 0; }
 .focused-review-record { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
 .focused-review-record input { margin: 0 0 0 10px; flex: none; }
-.focused-review-records button[data-fr-row] { display: block; flex: 1; min-width: 0; min-height: 51px; padding: 8px 12px; text-align: start; text-transform: none; background: transparent; color: var(--text); border: 0; border-radius: 0; overflow-wrap: anywhere; }
+.focused-review-records button[data-fr-row] { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 51px; padding: 8px 12px; text-align: start; text-transform: none; background: transparent; color: var(--text); border: 0; border-radius: 0; overflow-wrap: anywhere; }
+.focused-review-crest { width: 32px; height: 32px; flex: none; object-fit: contain; }
+.focused-review-person { display: flex; align-items: center; gap: 9px; margin-block-end: 8px; }
+.focused-review-person .focused-review-meta { margin-block-end: 0; }
+.focused-review-person.has-team-art { position: relative; isolation: isolate; overflow: hidden; border: 1px solid var(--border); border-radius: var(--ui-radius); padding: 9px 11px; color: #f7f8fa; background: #141922; }
+#content .focused-review-person.has-team-art h3 { color: #f7f8fa; }
+.focused-review-person.has-team-art .focused-review-meta { color: #dde4eb; }
+.focused-review-team-art { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.focused-review-person.has-team-art::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg,#111721ed,#11172180); }
+.focused-player-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 0 0 7px; }
+.focused-player-pair > div { display: grid; gap: 3px; border: 1px solid var(--border); border-radius: var(--ui-radius); padding: 7px 9px; }
+.focused-player-pair > div:last-child { background: color-mix(in srgb,var(--action) 12%,var(--surface)); }
+.focused-player-pair small, .focused-queue-title { color: var(--muted); font-size: .76rem; font-weight: 700; text-transform: uppercase; }
+.focused-queue-title { margin: 0 0 5px; }
+.focused-bulk-shortcuts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.focused-bulk-shortcuts > .button, .focused-review-modes [data-fr-queue] { min-height: 33px; padding: 5px 8px; }
+.focused-rating-changes th:first-child { width: 58%; }
+.focused-rating-delta { font-weight: 750; }
+.focused-rating-delta[data-direction="increase"], .focused-proposed-value { color: #43cc81; font-weight: 700; }
+:root[data-theme="light"] :is(.focused-rating-delta[data-direction="increase"],.focused-proposed-value) { color: #17683d; }
+.focused-rating-delta[data-direction="decrease"] { color: var(--danger); }
+.direct-tool-result:not(:empty) { margin-top: 14px; }
+.direct-tool-result h2 { text-transform: uppercase; }
+.commentary-focused-review .focused-review-grid { min-height: 265px; max-height: min(55vh, 440px); }
+.commentary-focused-review .focused-review-pages:empty { display: none; }
+.commentary-focused-review .focused-mapper-actions { margin: 6px 0; }
+.commentary-review-shortcuts { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 0 0 8px; }
+.commentary-review-shortcuts .equipment-result-switch, .commentary-review-shortcuts .tool-review-decision-actions { margin: 0; gap: 7px; }
+.commentary-review-shortcuts .button { min-height: 34px; padding: 5px 8px; }
+.commentary-review-shortcuts .equipment-result-switch > strong { margin-inline-end: 8px; }
+@media (max-width:760px) {
+  .commentary-focused-review .focused-review-grid { min-height: 150px; }
+}
 .focused-review-records button[data-fr-row]:hover { background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
 .focused-review-records button[data-fr-row][aria-pressed="true"] { box-shadow: inset 3px 0 var(--action); background: color-mix(in srgb, var(--action) 13%, var(--surface)); }
 .focused-review-records button:focus-visible { outline-offset: -2px; }
