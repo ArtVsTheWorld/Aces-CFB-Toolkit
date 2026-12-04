@@ -151,6 +151,10 @@ label.focused-review-selection:has(input:disabled) { cursor: not-allowed; }
 .ui-results-workspace.has-focused-review > .dedicated-preview-header { padding-block-end: 8px; }
 .has-focused-review > .preview-apply-bar .button { text-transform: uppercase; white-space: normal; }
 .focused-review [hidden] { display: none !important; }
+.focused-review[data-fr-empty-run] :is(.focused-review-tools,.focused-review-list) { display: none; }
+.focused-review[data-fr-empty-run] .focused-review-grid { grid-template-columns: minmax(0,1fr); flex: 0 1 auto; }
+.focused-review[data-fr-empty-run] .focused-review-extra { margin-block-start: 0; }
+.has-focused-review:has([data-fr-empty-run]) > .dedicated-preview-header > button { display: none; }
 @container review (max-width: 740px) {
   .focused-review-grid { grid-template-columns: minmax(0, 1fr); }
   .focused-review-list { border-inline-end: 0; }

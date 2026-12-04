@@ -206,6 +206,20 @@ function focusedReviewScope(output, result, page, view) {
       'Update Preview to confirm the reviewed changes before Apply.';
     button.hidden = true;
     if (!conflictAction) bar.append(update);
+  } else if (view.emptyRun) {
+    conflictAction?.remove();
+    button.hidden = true;
+    title.textContent = 'No changes to apply';
+    note.textContent = 'The save is unchanged.';
+    if (!bar.querySelector('[data-fr-empty-edit]')) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'button';
+      edit.dataset.frEmptyEdit = '';
+      edit.textContent = 'Edit Setup';
+      edit.onclick = () => workspace.querySelector('.dedicated-preview-header > button')?.click();
+      bar.append(edit);
+    }
   } else if (result.mode === 'preview') {
     conflictAction?.remove();
     button.hidden = false;
@@ -267,8 +281,10 @@ function mountFocusedReview(output, result, archive) {
   const date = archive ? escapeHtml(formatDate(archive.entry.timestamp)) : '';
   const issues = runIssues(result);
   view.blocked = issues.blocked.length > 0;
+  view.emptyRun = !readOnly && result.mode === 'preview' && !view.blocked &&
+    ['No Changes Needed','Changes Skipped'].includes(status.title);
   const attention = issues.blocked[0] ?? (details.totalPreviewRows === 0 ? issues.warnings[0] : undefined) ?? status.message;
-  output.innerHTML = `<section class="focused-review" data-fr-view="list" data-run-result>
+  output.innerHTML = `<section class="focused-review" data-fr-view="list" data-run-result${view.emptyRun ? ' data-fr-empty-run' : ''}>
     ${readOnly ? `<header class="focused-archive-header"><div><p class="focused-review-state">${result.mode === 'apply' ? 'Applied' : 'Saved Preview'}</p><h1>${heading}</h1><p>${saveName} · ${date}</p></div><button class="button secondary" id="back-to-history">History</button></header>` : ''}
     ${hasAttention ? `<div class="focused-review-status" role="status"><strong data-run-status>${escapeHtml(status.title)}</strong> <span data-run-message>${escapeHtml(attention)}</span></div>` : '<div class="focused-review-status" role="status" hidden><strong data-run-status></strong> <span data-run-message></span></div>'}
     <div class="focused-review-tools">
@@ -361,7 +377,7 @@ function mountFocusedReview(output, result, archive) {
     if (!row) {
       const hadDetailFocus = inspect.contains(document.activeElement);
       root.dataset.frView = 'list';
-      inspect.innerHTML = `<p class="focused-review-empty">${escapeHtml(currentPage.totalMatches ? 'Choose a record to inspect its changes.' : view.query || Object.values(view.filters).some(Boolean) ? 'No changes match these filters.' : runIssues(result).warnings[0] ?? status.message)}</p>`;
+      inspect.innerHTML = view.emptyRun ? '' : `<p class="focused-review-empty">${escapeHtml(currentPage.totalMatches ? 'Choose a record to inspect its changes.' : view.query || Object.values(view.filters).some(Boolean) ? 'No changes match these filters.' : runIssues(result).warnings[0] ?? status.message)}</p>`;
       if (hadDetailFocus) root.querySelector('[data-fr-search]').focus({preventScroll:true});
     } else {
       const conflict = conflictRows.get(reviewRowKey(row));
