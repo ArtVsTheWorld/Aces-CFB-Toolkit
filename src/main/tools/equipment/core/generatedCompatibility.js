@@ -1,7 +1,7 @@
 import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, isCutoffKneeBrace, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
 import { canGenerateItem, equipmentItem, equipmentSemantics, equipmentDisplayName, equipmentTags } from "../catalog.js";
 import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeJerseyConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
-import {ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,isAceThinCalfBand,isLegacyAceThinCalfBand,usesAceCatalog} from '../aceInventory.js';
+import {ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,isAceCalfSleeve,isAceThinCalfBand,isLegacyAceThinCalfBand,usesAceCatalog} from '../aceInventory.js';
 
 const active = value => typeof value === "string" && !/(?:^|_)None$/i.test(value) && value !== "FaceGear_BalaclavaNone";
 const get = (elements, slot) => elements.find(element => element.slotType === slot)?.itemAssetName;
@@ -98,7 +98,53 @@ export function allowedPoolPosition(item, position){
   }
   return true;
 }
-export const canGenerateEquipment = (loadouts, item, slots = item?.slots, position = "", options={}) => allowedPoolPosition(item, position) && loadouts.every(loadout => !generatedItemConflict(loadout.loadoutElements, item, slots, position,options));
+const slotOf = element => element.slotType ?? element.slot;
+const highSockName = value => typeof value === 'string' &&
+  /(?:^|[^a-z])(?:high|veryhigh|highscrunched|veryhighscrunched|scrunchedhigh)(?=$|[^a-z])/i
+    .test(value.replace(/([a-z])([A-Z])/g, '$1 $2'));
+const highSock = (asset, options) => highSockName(asset) || highSockName(equipmentItem(asset, options)?.displayName);
+const hasHighSocks = (elements, options) => elements.some(element => {
+  const slot = slotOf(element), asset = element.itemAssetName;
+  return (slot === 'InnerSocks' || slot === 'assetName' && /sock/i.test(asset ?? '')) && highSock(asset, options);
+});
+const hasThinCalfBands = elements => elements.some(element => {
+  const slot = slotOf(element), asset = element.itemAssetName;
+  return KNEE_BRACE_SLOTS.includes(slot) && isAceThinCalfBand(asset) ||
+    /^(?:Left|Right)CalfWear$/.test(slot) && isLegacyAceThinCalfBand(asset);
+});
+const hasCalfSleeves = elements => elements.some(element => slotOf(element) === 'InnerPants' && isAceCalfSleeve(element.itemAssetName));
+const hasLegBaseLayer = elements => elements.some(element => slotOf(element) === 'InnerPants' && element.itemAssetName && active(element.itemAssetName));
+
+// These are pool fit rules. Existing or donor outfits and deliberate Mapper
+// edits stay intact. Check both directions so a later pool cannot add a clash.
+function calfPoolConflict(elements, asset, slot, options) {
+  if (KNEE_BRACE_SLOTS.includes(slot) && isAceThinCalfBand(asset)) {
+    if (hasLegBaseLayer(elements)) return 'Thin Calf Bands need an empty Leg Base Layer';
+    if (hasHighSocks(elements, options)) return 'Thin Calf Bands do not fit with High or Very High socks';
+  }
+  if (slot === 'InnerPants' && asset && active(asset)) {
+    if (hasThinCalfBands(elements)) return 'Leg base layers do not fit with Thin Calf Bands';
+    if (isAceCalfSleeve(asset) && hasHighSocks(elements, options)) return 'Calf Sleeves do not fit with High or Very High socks';
+  }
+  if (slot === 'InnerSocks' && highSock(asset, options) && (hasThinCalfBands(elements) || hasCalfSleeves(elements))) {
+    return 'High or Very High socks do not fit with Thin Calf Bands or Calf Sleeves';
+  }
+  return null;
+}
+
+function poolItemConflict(elements, item, slots, position, options, before = elements) {
+  for (const slot of slots) {
+    if (get(before, slot) === item.itemName) continue;
+    const reason = calfPoolConflict(elements, item.itemName, slot, options) ??
+      (before === elements ? null : calfPoolConflict(before, item.itemName, slot, options));
+    if (reason) return reason;
+  }
+  return generatedItemConflict(elements, item, slots, position, options);
+}
+
+export const canGenerateEquipment = (loadouts, item, slots = item?.slots, position = "", options = {}, startingLoadouts) =>
+  allowedPoolPosition(item, position) && loadouts.every((loadout, index) =>
+    !poolItemConflict(loadout.loadoutElements, item, slots, position, options, startingLoadouts?.[index]?.loadoutElements));
 
 // Provenance is local to one recipient, not stored in a global cache. Only new
 // pool additions may be restored. Existing donor items are never removed here.
@@ -117,7 +163,7 @@ export function enforceGeneratedEquipmentCompatibility(loadouts, state, position
     for (const [slot, asset] of state.added[index]) {
       const elements = loadout.loadoutElements;
       if (get(elements, slot) !== asset) continue;
-      const item = equipmentItem(asset, state.options), reason = item && (!allowedPoolPosition(item, position) ? "Item is not generated for this position" : generatedItemConflict(elements, item, [slot], position,state.options));
+      const item = equipmentItem(asset, state.options), reason = item && (!allowedPoolPosition(item, position) ? "Item is not generated for this position" : poolItemConflict(elements, item, [slot], position, state.options, state.before[index].loadoutElements));
       // A paired band/cleat shares a type on two sides but is not a conflict.
       if (!reason) continue;
       const at = elements.findIndex(element => element.slotType === slot);

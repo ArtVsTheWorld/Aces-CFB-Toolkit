@@ -4,7 +4,7 @@ import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOL_LABELS,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -47,9 +47,9 @@ export function modPoolDefinitions(options) {
       const items = ACE_162_ITEMS.filter(item => pattern.test(item.itemName)).map(item => equipmentItem(item.itemName));
       variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName) }));
     }
-    for (const [id, label] of Object.entries(ACE_171_POOL_LABELS)) {
+    for (const [id, { label, defaultChance }] of Object.entries(ACE_171_POOLS)) {
       const items = ACE_171_ITEMS.filter(item => item.poolCategory === id).map(item => equipmentItem(item.itemName));
-      variants.push(category(id, label, items, { defaultChance: 0, defaultItems: items.map(item => item.itemName), requiresPositiveChance: true }));
+      variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName), requiresPositiveChance: true }));
     }
     const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
       .map(item => equipmentItem(item.itemName));

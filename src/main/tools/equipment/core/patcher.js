@@ -466,7 +466,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
           .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset))) return false;
       const current = currentSlotItems(loadouts, requiredFreeSlots);
       const occupied = !canReplace && current.some(active) || slot === 'InnerSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
-      return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options);
+      return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options,state.before);
     });
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
       rng,chance,choice);
