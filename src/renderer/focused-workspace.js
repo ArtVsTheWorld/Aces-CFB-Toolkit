@@ -78,11 +78,13 @@ const ToolkitWorkspace = (() => {
       ${groups.map(group => `<section class="focused-directory-grid" id="tools-panel-${group.id}" role="tabpanel" aria-labelledby="tools-tab-${group.id}">
         ${group.tools.map(tool => {
           const available = tool.status === 'available';
-          return `<button type="button" class="focused-tool-card" data-page="${escapeHtml(tool.id)}" aria-labelledby="directory-tool-${escapeHtml(tool.id)}" aria-describedby="directory-help-${escapeHtml(tool.id)} directory-action-${escapeHtml(tool.id)}">
+          return `<button type="button" class="focused-tool-card" data-page="${escapeHtml(tool.id)}" aria-labelledby="directory-tool-${escapeHtml(tool.id)}" aria-describedby="directory-help-${escapeHtml(tool.id)}${available ? '' : ` directory-action-${escapeHtml(tool.id)}`}">
             <span class="focused-card-icon" aria-hidden="true">${toolIcon(tool.icon)}</span>
-            <strong id="directory-tool-${escapeHtml(tool.id)}">${escapeHtml(tool.name)}</strong>
-            <span class="focused-card-description" id="directory-help-${escapeHtml(tool.id)}">${escapeHtml(available ? cardDescriptions[tool.id] || tool.description : tool.description)}</span>
-            <span class="focused-card-action${available ? '' : ' is-unavailable'}" id="directory-action-${escapeHtml(tool.id)}">${available ? 'Open Tool <span aria-hidden="true">→</span>' : 'Unavailable · View Reason'}</span>
+            <span class="focused-card-copy">
+              <strong id="directory-tool-${escapeHtml(tool.id)}">${escapeHtml(tool.name)}</strong>
+              <span class="focused-card-description" id="directory-help-${escapeHtml(tool.id)}">${escapeHtml(available ? cardDescriptions[tool.id] || tool.description : tool.description)}</span>
+              ${available ? '' : `<span class="focused-card-status" id="directory-action-${escapeHtml(tool.id)}">Unavailable · View Reason</span>`}
+            </span>
           </button>`;
         }).join('')}
       </section>`).join('')}
@@ -130,6 +132,10 @@ const ToolkitWorkspace = (() => {
       if (previous) {
         requestAnimationFrame(() => {
           if (activeTool) return;
+          if (page !== 'tools' && toolForm.contains(document.activeElement) && visible(document.activeElement)) {
+            toolLauncher = null;
+            return;
+          }
           const replacement = page === 'tools'
             ? directory.querySelector(`[data-page="${CSS.escape(previous.id)}"]`)
             : toolForm.querySelector(`[data-open-tool="${CSS.escape(previous.id)}"]`);
@@ -185,7 +191,7 @@ const ToolkitWorkspace = (() => {
   }
 
   function closeTool() {
-    if (!activeTool) return;
+    if (!activeTool || workspace.querySelector('[data-focused-close]')?.disabled) return;
     navigateTo?.(returnPage === 'saved-review' ? 'history' : returnPage || 'tools');
   }
 

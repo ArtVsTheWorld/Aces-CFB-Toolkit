@@ -1,6 +1,7 @@
 import path from 'node:path';
 import ToolkitDynastyIdentity from '../../shared/dynastyIdentity.cjs';
 import InstalledEquipmentSources from '../../shared/installedEquipmentSources.cjs';
+import EquipmentCollisions from '../../shared/equipmentCollisions.cjs';
 import { validatePresetConfiguration } from './toolPresets.js';
 
 export function preferencesScope(save) {
@@ -30,7 +31,7 @@ export class FocusedToolPreferences {
   }
   setInstalled(value) {
     const confirmed = InstalledEquipmentSources.confirmSetup(value);
-    const installed = confirmed.ace ? { ...confirmed, ace162Confirmed: true } : confirmed;
+    const installed = confirmed.ace ? { ...confirmed, aceCatalogVersion: EquipmentCollisions.aceVersion } : confirmed;
     const current = this.settings.get();
     const previous = current.previousEquipmentInstallation ?? current.installedEquipmentSources;
     const snapshot = InstalledEquipmentSources.setupStatus(previous).removed.length ? previous : null;
@@ -52,12 +53,10 @@ export class FocusedToolPreferences {
       while (scopes.size > 6) scopes.delete(scopes.keys().next().value);
     }
     const saved = { configuration: global, scopes: Object.fromEntries(scopes) };
-    this.settings.update({ toolLastUsed: { ...lastUsed, [toolId]: saved } });
+    this.settings.rememberToolSettings(toolId, saved);
     return saved;
   }
   reset(toolId) {
-    const { toolLastUsed, retiredToolDefaults } = this.settings.get();
-    delete toolLastUsed[toolId];
-    this.settings.update({ toolLastUsed, retiredToolDefaults: { ...retiredToolDefaults, [toolId]: true } });
+    this.settings.rememberToolSettings(toolId, null);
   }
 }

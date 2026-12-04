@@ -34,7 +34,10 @@
   function normalize(value = {}, { partial = false } = {}) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Choose installed equipment mods using the checkboxes.');
     for (const [key, enabled] of Object.entries(value)) {
-      if ((key !== 'aceQa' && key !== 'ace162Confirmed' && !sourceNames.has(key)) || typeof enabled !== 'boolean') throw new Error('Choose installed equipment mods using the checkboxes.');
+      const valid = key === 'aceCatalogVersion'
+        ? typeof enabled === 'string' && /^\d+\.\d+(?:\.\d+)?$/.test(enabled)
+        : (key === 'aceQa' || key === 'ace162Confirmed' || sourceNames.has(key)) && typeof enabled === 'boolean';
+      if (!valid) throw new Error('Choose installed equipment mods using the checkboxes.');
     }
     EquipmentCollisions.validateAce(value.ace, value.unlocked);
     if (value.aceQa && value.ace !== true) throw new Error('Enable Ace’s Equipment Additions to use its catalog.');
@@ -52,7 +55,7 @@
         previous.eljax = gameday;
       }
       normalize(previous);
-      const needsAceConfirmation = previous.ace === true && previous.ace162Confirmed !== true;
+      const needsAceConfirmation = previous.ace === true && previous.aceCatalogVersion !== EquipmentCollisions.aceVersion;
       return { active, removed, needsAceConfirmation, confirmed: !needsAceConfirmation && !removed.length && Object.keys(previous).length > 0 };
     } catch { return { active, removed, confirmed: false }; }
   }

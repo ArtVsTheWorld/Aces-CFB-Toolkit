@@ -179,7 +179,7 @@ function mountNilSettings(workspace){
     row.classList.add('tool-tactile-choice');
     label.replaceWith(row);
   }
-  const root=createOtherToolFlow(workspace,{kind:'nil-toggle',previewId:'preview',previewLabel:'Preview NIL Changes'});
+  const root=createOtherToolFlow(workspace,{kind:'nil-toggle',previewId:'direct-apply',previewLabel:'Apply NIL Changes'});
   addToolSection(root,0,'In-Game Editing','',modes);
   const scopeButton=scope.querySelector('button');
   scopeButton.textContent='Choose Players';
@@ -323,6 +323,13 @@ function mountCommentaryDecisionReview(){
   reset.type = 'button';
   reset.dataset.resetCommentaryFilters = '';
   const filterDetails = toolDisclosure('Filters', filters);
+  filterDetails.classList.add('focused-review-menu');
+  filterDetails.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !filterDetails.open) return;
+    event.stopPropagation();
+    filterDetails.open = false;
+    filterDetails.querySelector('summary').focus();
+  });
   const syncReset = () => {
     const active = [unresolvedOnly.checked ? 'Needs a decision' : '', ...selects.map(select => select.value && select.selectedOptions[0]?.textContent), sort?.value ? sort.selectedOptions[0].textContent : ''].filter(Boolean);
     reset.disabled = !filter.value && !active.length;
@@ -348,12 +355,14 @@ function mountCommentaryDecisionReview(){
   filters.append(reset);
   syncReset();
   const bulk=otherToolNode('div','tool-review-decision-actions');bulk.append(...toolbar.childNodes);toolbar.append(search,filterDetails);
-  for(const [id,label]of [['accept-all','Accept All Suggestions'],['reject-all','Reject All Suggestions'],['reset-review','Reset Decisions']])bulk.querySelector('#'+id).textContent=label;
+  for(const [id,label]of [['accept-all','Confirm All Suggestions'],['reject-all','Skip All Suggestions'],['reset-review','Reset Decisions']])bulk.querySelector('#'+id).textContent=label;
   const metrics=panel.querySelector('.metric-grid');metrics.classList.add('tool-review-metrics');
   metrics.children[2].querySelector('small').textContent='Suggestions to review';
-  const guidance = otherToolNode('p', 'tool-review-guidance', 'Accept or reject each suggestion. Exact matches are handled automatically.');
+  const guidance = otherToolNode('p', 'tool-review-guidance', 'Confirm or skip each suggestion. Exact matches are handled automatically.');
   const details = toolDisclosure('Match Details', guidance, metrics);
-  comparison.append(toolbar,panel.querySelector('.equipment-result-switch'),document.getElementById('review-table'),toolDisclosure('Bulk Decisions', bulk),details);
+  const decisions = otherToolNode('div','commentary-review-shortcuts');
+  decisions.append(bulk,panel.querySelector('.equipment-result-switch'));
+  comparison.append(toolbar,decisions,document.getElementById('review-table'),details);
   scroll.append(comparison);
   frame.append(scroll);
   const actions = panel.querySelector('.actions');
@@ -386,7 +395,7 @@ function syncCommentaryReviewPresentation(){
   const status = root.querySelector('[data-commentary-review-status]');
   status.textContent = pending ? `${pending} ${pending === 1 ? 'suggestion needs' : 'suggestions need'} a decision` : 'All suggestions reviewed';
   root.querySelector('#commentary-preview').disabled = pending > 0;
-  root.querySelectorAll('[data-commentary-review-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.commentaryReviewView===(review.view??'cards'))));
+  root.querySelectorAll('[data-commentary-review-view]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.commentaryReviewView===(review.view??'comparison'))));
 }
 const refreshCommentaryRowsBeforeFlow=refreshCommentaryReviewRows;
 refreshCommentaryReviewRows=()=>{refreshCommentaryRowsBeforeFlow();syncCommentaryReviewPresentation();};

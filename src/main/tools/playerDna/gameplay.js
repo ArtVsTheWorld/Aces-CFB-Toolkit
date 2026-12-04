@@ -6,6 +6,8 @@ export const NULL_REFERENCE = '0'.repeat(32);
 const BLOCK_BYTES = 152;
 const rawField = record => record.getFieldByKey('RawData').thirdTableField;
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const validDocument = value => isObject(value) &&
+  (!Object.hasOwn(value, 'characterAnimations') || isObject(value.characterAnimations));
 
 export function byAnimationPriority(candidates) {
   const overall = ({player}) => Number.isFinite(Number(player.OverallRating)) ? Number(player.OverallRating) : 0;
@@ -72,11 +74,14 @@ export async function openGameplay(franchise, players) {
       other.schema?.attributes?.some(field => field.type === 'CharacterGameplay' || field.name === 'CharacterGameplay'))) {
     throw Error('This dynasty has additional owners of animation records.');
   }
-  const owners = new Map();
+  const owners = new Map(), recordPositions = new Map();
   for (const player of players.records) {
     if (player.isEmpty) continue;
     const ref = parseRef(player.CharacterGameplay);
-    if (ref?.tableId === header.tableId) owners.set(ref.row, (owners.get(ref.row) ?? 0) + 1);
+    if (ref?.tableId !== header.tableId) continue;
+    owners.set(ref.row, (owners.get(ref.row) ?? 0) + 1);
+    if (!recordPositions.has(ref.row)) recordPositions.set(ref.row, player.Position);
+    else if (recordPositions.get(ref.row) !== player.Position) recordPositions.set(ref.row, null);
   }
   // Allocate from the head only. A live reference to a nominally empty head
   // makes that free list unsafe to consume, even if there are later slots.
@@ -92,10 +97,63 @@ export async function openGameplay(franchise, players) {
   await table.readRecords(['RawData']);
   const sample = table.records[pointers.keys().next().value ?? freeRows[0]];
   if (!sample || rawField(sample).maxLength + 2 !== BLOCK_BYTES) throw Error('The save has no verified animation codec.');
-  return {table, freeRows, freeBlocks, pointers, occupied, owners, allocations:0, codec:rawField(sample)};
+  return {table, freeRows, freeBlocks, pointers, occupied, owners, recordPositions,
+    writtenDocuments:new Map(), allocations:0, codec:rawField(sample)};
 }
 
-export function planGameplay(storage, reference, roll) {
+function styleKey(position, document) {
+  // Canonicalize the whole document, including sibling fields and unknown
+  // animation settings. Array order and explicit values stay significant.
+  return JSON.stringify([position, document], (_, value) => isObject(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+    : value);
+}
+
+function indexDocument(index, row, pointer, position, document) {
+  const key = styleKey(position, document);
+  const previous = index.keysByRow.get(row);
+  if (previous !== undefined && previous !== key) {
+    const rows = index.rowsByKey.get(previous);
+    rows.delete(row);
+    if (!rows.size) index.rowsByKey.delete(previous);
+  }
+  if (!index.rowsByKey.has(key)) index.rowsByKey.set(key, new Map());
+  index.rowsByKey.get(key).set(row, {row, pointer, document});
+  index.keysByRow.set(row, key);
+}
+
+function reuseIndex(storage) {
+  if (storage.reuseIndex) return storage.reuseIndex;
+  const index = {keysByRow:new Map(), rowsByKey:new Map()};
+  for (const [row, pointer] of storage.pointers) {
+    const position = storage.recordPositions.get(row);
+    // Unowned or mixed-position records have no verified position.
+    if (!position) continue;
+    let document;
+    try {
+      document = JSON.parse(storage.table.records[row].RawData);
+    } catch {
+      continue;
+    }
+    if (validDocument(document)) indexDocument(index, row, pointer, position, document);
+  }
+  storage.reuseIndex = index;
+  return index;
+}
+
+function moveOwner(storage, previousRow, nextRow) {
+  // Preview and Apply advance the same ownership counts in plan order.
+  // Repointing to a row prevents its remaining owner from editing it in place.
+  if (previousRow !== undefined) {
+    const count = storage.owners.get(previousRow);
+    if (!count) throw Error('The animation record has no verified owner. Run Preview again.');
+    if (count === 1) storage.owners.delete(previousRow);
+    else storage.owners.set(previousRow, count - 1);
+  }
+  storage.owners.set(nextRow, (storage.owners.get(nextRow) ?? 0) + 1);
+}
+
+export function planGameplay(storage, reference, position, roll) {
   const ref = parseRef(reference);
   const missing = reference === NULL_REFERENCE;
   const pointer = ref?.tableId === storage.table.header.tableId ? storage.pointers.get(ref.row) : undefined;
@@ -104,7 +162,7 @@ export function planGameplay(storage, reference, roll) {
   let document;
   try {
     document = missing ? {} : JSON.parse(record.RawData);
-    if (!isObject(document) || Object.hasOwn(document, 'characterAnimations') && !isObject(document.characterAnimations)) {
+    if (!validDocument(document)) {
       return {notice:'Animation data has an unfamiliar format.'};
     }
   } catch {
@@ -113,6 +171,16 @@ export function planGameplay(storage, reference, roll) {
   const {animations, changes} = roll(document.characterAnimations ?? {});
   if (!changes.length) return {changes};
   const proposal = {...document, characterAnimations:animations};
+  const index = reuseIndex(storage);
+  const matchingRows = index.rowsByKey.get(styleKey(position, proposal));
+  if (matchingRows) {
+    for (const target of matchingRows.values()) {
+      if (!isDeepStrictEqual(target.document, proposal) || target.row === ref?.row) continue;
+      moveOwner(storage, ref?.row, target.row);
+      return {row:target.row, pointer:target.pointer, proposal, changes, reused:true,
+        reference:storage.table.getBinaryReferenceToRecord(target.row)};
+    }
+  }
   const codecField = record ? rawField(record) : storage.codec;
   let bytes;
   try {
@@ -127,17 +195,41 @@ export function planGameplay(storage, reference, roll) {
     return {notice:'The animation changes could not be encoded safely.'};
   }
   const allocate = missing || storage.owners.get(ref.row) !== 1 || storage.occupied.get(pointer) !== 1;
-  if (!allocate) return {row:ref.row, pointer, bytes, proposal, changes};
+  if (!allocate) {
+    indexDocument(index, ref.row, pointer, position, proposal);
+    return {row:ref.row, pointer, bytes, proposal, changes};
+  }
   const row = storage.freeRows[storage.allocations], freePointer = storage.freeBlocks[storage.allocations];
   if (row === undefined || freePointer === undefined) return {capacityExhausted:true};
   storage.allocations++;
+  moveOwner(storage, ref?.row, row);
+  indexDocument(index, row, freePointer, position, proposal);
   return {row, pointer:freePointer, bytes, proposal, changes, reference:storage.table.getBinaryReferenceToRecord(row)};
 }
 
-export function writeGameplay(storage, planned) {
+export function writeGameplay(storage, planned, sourceReference, position) {
   const {table} = storage;
   const {table1StartIndex, table3StartIndex, offsetStart} = table.header;
-  if (!planned.reference && (storage.owners.get(planned.row) !== 1 || storage.occupied.get(planned.pointer) !== 1 ||
+  const source = parseRef(sourceReference);
+  if (sourceReference !== NULL_REFERENCE && source?.tableId !== table.header.tableId) {
+    throw Error('The source animation reference changed. Run Preview again.');
+  }
+  const previousRow = source?.row;
+  if (planned.reference && planned.reference !== table.getBinaryReferenceToRecord(planned.row)) {
+    throw Error('The planned animation reference changed. Run Preview again.');
+  }
+  if (planned.reused) {
+    if (storage.pointers.get(planned.row) !== planned.pointer || storage.recordPositions.get(planned.row) !== position) {
+      throw Error('The reused animation record changed after Preview. Run Preview again.');
+    }
+    const document = storage.writtenDocuments.get(planned.row) ?? JSON.parse(table.records[planned.row].RawData);
+    if (!isDeepStrictEqual(document, planned.proposal)) {
+      throw Error('The reused animation contents changed after Preview. Run Preview again.');
+    }
+    moveOwner(storage, previousRow, planned.row);
+    return;
+  }
+  if (!planned.reference && (planned.row !== previousRow || storage.owners.get(planned.row) !== 1 || storage.occupied.get(planned.pointer) !== 1 ||
       storage.pointers.get(planned.row) !== planned.pointer)) {
     throw Error('An animation record is shared or changed. Run Preview again.');
   }
@@ -152,7 +244,11 @@ export function writeGameplay(storage, planned) {
     table.header.nextRecordToUse = next;
     table.data.writeUInt32BE(planned.pointer, pointerOffset);
     storage.occupied.set(planned.pointer, 1);
+    storage.pointers.set(planned.row, planned.pointer);
+    moveOwner(storage, previousRow, planned.row);
   }
   // Do not use the generic blob setter, which may compact or grow this pool.
   planned.bytes.copy(table.data, table3StartIndex + planned.pointer);
+  storage.recordPositions.set(planned.row, position);
+  storage.writtenDocuments.set(planned.row, planned.proposal);
 }

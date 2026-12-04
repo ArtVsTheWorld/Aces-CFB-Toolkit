@@ -23,7 +23,20 @@ for (const [names, values] of [
   [["Florida State", "Syracuse"], [55, 25, 20, 0]],
   [["Houston"], [70, 0, 30, 0]]
 ]) for (const name of names) TAPE_DEFAULTS.set(key(name), Object.fromEntries(Object.keys(DEFAULT_TAPE_COLOR_WEIGHTS).map((color, index) => [color, values[index]])));
-export function defaultTeamTapeWeights(name) { return { ...(TAPE_DEFAULTS.get(key(name)) ?? DEFAULT_TAPE_COLOR_WEIGHTS) }; }
+const baseTapeWeights = name => ({ ...(TAPE_DEFAULTS.get(key(name)) ?? DEFAULT_TAPE_COLOR_WEIGHTS) });
+function moveNeutralWeights(weights, neutrals) {
+  for (const color of ['black','white']) {
+    const slot = accessoryColorSlot(color, neutrals);
+    if (slot !== color) {
+      weights[slot] += weights[color];
+      weights[color] = 0;
+    }
+  }
+  return weights;
+}
+export function defaultTeamTapeWeights(name, palette) {
+  return moveNeutralWeights(baseTapeWeights(name), neutralAccessorySlots(palette));
+}
 const WHITE_ACCESSORY_TEAMS = new Set(["Alabama", "Alabama Crimson Tide", "Bama", "Georgia", "Georgia Bulldogs", "UGA", "Nebraska", "Nebraska Cornhuskers", "Penn State", "Penn St", "Penn State Nittany Lions", "USC", "Southern California", "USC Trojans"].map(key));
 const NORTH_CAROLINA_TEAMS=new Set(['North Carolina','North Carolina Tar Heels','UNC','UNC Tar Heels','N. Carolina'].map(key));
 const STOCK_ACCESSORY_OVERRIDES = {
@@ -60,20 +73,13 @@ export function defaultTeamAccessoryWeights(name, palette) {
   } else if (NORTH_CAROLINA_TEAMS.has(key(name))) {
     weights = {white:90,black:0,primary:10,secondary:0};
   } else {
-    weights = WHITE_ACCESSORY_TEAMS.has(key(name)) ? {...DEFAULT_TAPE_COLOR_WEIGHTS} : defaultTeamTapeWeights(name);
+    weights = WHITE_ACCESSORY_TEAMS.has(key(name)) ? {...DEFAULT_TAPE_COLOR_WEIGHTS} : baseTapeWeights(name);
   }
-  for (const color of ['black','white']) {
-    const slot = accessoryColorSlot(color,neutrals);
-    if (slot !== color) {
-      weights[slot] += weights[color];
-      weights[color] = 0;
-    }
-  }
-  return weights;
+  return moveNeutralWeights(weights, neutrals);
 }
 export function defaultTeamTapeSlotColors(name) { return WHITE_ACCESSORY_TEAMS.has(key(name)) ? { LeftWristWear:"white", RightWristWear:"white", LeftSpat:"black", RightSpat:"black" } : {}; }
 // Legacy callers may still request a single color; use the most likely default.
-export function defaultTeamTapeColor(name) { return Object.entries(defaultTeamTapeWeights(name)).sort((a, b) => b[1] - a[1])[0][0]; }
+export function defaultTeamTapeColor(name, palette) { return Object.entries(defaultTeamTapeWeights(name, palette)).sort((a, b) => b[1] - a[1])[0][0]; }
 export function normalizeAccessoryColorWeights(value = DEFAULT_ACCESSORY_COLOR_WEIGHTS) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Accessory color percentages must include White, Black, Team primary, and Team secondary.");
   const weights = Object.fromEntries(Object.keys(DEFAULT_ACCESSORY_COLOR_WEIGHTS).map(color => [color, Number(value[color])]));
@@ -104,8 +110,8 @@ export function teamAccessoryWeights(name, overrides = {}, palette) {
   const team = String(name ?? "").trim().toLowerCase();
   return Object.hasOwn(overrides, team) ? normalizeTeamAccessoryColors({ [team]: overrides[team] })[team] : defaultTeamAccessoryWeights(name,palette);
 }
-export function teamTapeWeights(name, overrides = {}) { const team = String(name ?? "").trim().toLowerCase(); return Object.hasOwn(overrides, team) ? normalizeTeamTapeColors({ [team]: overrides[team] })[team] : defaultTeamTapeWeights(name); }
-export function teamTapeColor(name, overrides = {}) { return Object.entries(teamTapeWeights(name, overrides)).sort((a, b) => b[1] - a[1])[0][0]; }
+export function teamTapeWeights(name, overrides = {}, palette) { const team = String(name ?? "").trim().toLowerCase(); return Object.hasOwn(overrides, team) ? normalizeTeamTapeColors({ [team]: overrides[team] })[team] : defaultTeamTapeWeights(name, palette); }
+export function teamTapeColor(name, overrides = {}, palette) { return Object.entries(teamTapeWeights(name, overrides, palette)).sort((a, b) => b[1] - a[1])[0][0]; }
 export function rollAccessoryColorTheme(rng, weights = DEFAULT_ACCESSORY_COLOR_WEIGHTS) {
   const roll = rng() * 100;
   let threshold = 0;

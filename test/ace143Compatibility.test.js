@@ -107,7 +107,7 @@ test('Randomizer rejects new braces on cutoffs and Ace pant rolls keep pants ove
   }
 });
 
-test('Mapper warns about tee combinations only without Ace and offers to remove braces in either assignment direction', () => {
+test('Mapper warns about tee combinations and preserves explicitly requested braces', () => {
   for (const ace of [false,true]) {
     const catalog = mapperCatalog({confirmed:true,unlocked:true,ace});
     const head = [elem('HeadWear','GearHelmet_Axiom'),elem('FaceMask','FaceMask_Axiom_Axiom2')];
@@ -125,7 +125,14 @@ test('Mapper warns about tee combinations only without Ace and offers to remove 
         const preview = buildMapperPreview(mapperPlayers(original),catalog,[rule]);
         assert.equal(preview.compatibilityWarnings[0]?.reason,CUTOFF_KNEE_BRACE_CONFLICT);
         const source = createMapperReviewSource(preview,catalog);
-        const reviewed = applyMapperReviewChoices(source,{}).preview;
+        const group=source.groups[0];
+        if(rule.replacementId.includes('KneeBrace')){
+          assert.equal(group.variants[0].available,false);
+          assert.match(group.variants[0].reason,/knee brace assigned/);
+          assert.deepEqual(applyMapperReviewChoices(source,{groups:{[group.id]:'skip'}}).preview.changes,[]);
+          continue;
+        }
+        const reviewed = applyMapperReviewChoices(source,{groups:{[group.id]:'fix'}}).preview;
         assert.equal(reviewed.compatibilityWarnings.length,0);
         const result = outfit(reviewed.changes[0].newRawData);
         assert.equal(at(result,'OuterPants'),pants);
@@ -182,7 +189,8 @@ test('Mapper Review Fix preserves the selected stock shirt or jersey and honors 
     ]){
       const preview=buildMapperPreview(mapperPlayers(elements),lib,[rule]);
       assert.match(preview.compatibilityWarnings[0]?.reason,/only fit Rolled Jersey and Rolled Jersey Low/);
-      const reviewed=applyMapperReviewChoices(createMapperReviewSource(preview,lib),{}).preview;
+      const review=createMapperReviewSource(preview,lib);
+      const reviewed=applyMapperReviewChoices(review,{groups:Object.fromEntries(review.groups.map(group=>[group.id,'fix']))}).preview;
       assert.equal(reviewed.compatibilityWarnings.length,0);
       const result=outfit(reviewed.changes[0].newRawData);
       assert.equal(at(result,'InnerShirt'),expectedShirt);

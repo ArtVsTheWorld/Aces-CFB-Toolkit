@@ -292,11 +292,16 @@ function registerIpc() {
     if(tool?.status==='maintenance')throw new Error(tool.description);
     if (!tool || tool.status !== "available" || !handler?.run) throw new Error("This tool has not been migrated yet.");
     if (!RUN_MODES.includes(request.mode)) throw new Error("Invalid run mode.");
+    const confirmedDirect = request.confirmedDirect === true;
+    if (confirmedDirect && (request.mode !== 'apply' || !['equipment-reset', 'nil-toggle'].includes(tool.id))) {
+      throw new Error('This tool requires a reviewed preview before Apply.');
+    }
+    const buildsPlan = request.mode === 'preview' || confirmedDirect;
     const savePath = validateSavePath(request.savePath || sessionActiveSave);
     const generation = activeSaveGeneration;
     const schema = await assertToolSaveCompatibility(tool.id, savePath);
     if (generation !== activeSaveGeneration || sessionActiveSave && sessionActiveSave !== savePath) throw new Error('The selected save changed. Reopen the tool before running it.');
-    const expectedSaveFingerprint = sessionActiveSave === savePath && request.mode === 'preview'
+    const expectedSaveFingerprint = sessionActiveSave === savePath && buildsPlan
       ? preparedSaveFingerprints.get(tool.id) ?? activeSaveFingerprint : null;
     const modDependent = InstalledEquipmentSources.equipmentTools.includes(tool.id);
     const installed = modDependent ? installedSources() : null;
@@ -306,18 +311,19 @@ function registerIpc() {
     const sourceRevision = installedSetupRevision;
     const sourceSignature = checksInstalledSetup && JSON.stringify([installed ?? rosterTattooProtection, sourceRevision]);
     const requestedOptions = request.options ?? {};
-    if (checksInstalledSetup && request.mode === "apply" && previewSourceSetups.get(requestedOptions.planId) !== sourceSignature) throw new Error("Installed equipment mods changed or this preview expired. Run Preview again.");
+    if (checksInstalledSetup && !buildsPlan && previewSourceSetups.get(requestedOptions.planId) !== sourceSignature) throw new Error("Installed equipment mods changed or this preview expired. Run Preview again.");
     if (tool.id === 'equipment-mapper' && requestedOptions.reviewPlanId && previewSourceSetups.get(requestedOptions.reviewPlanId) !== sourceSignature) throw new Error('Installed equipment mods changed or this conflict review expired. Run Preview again.');
-    const options = request.mode === "preview" ? InstalledEquipmentSources.previewOptions(tool.id, requestedOptions, installed) : requestedOptions;
+    const options = buildsPlan ? InstalledEquipmentSources.previewOptions(tool.id, requestedOptions, installed) : requestedOptions;
     const runOptions = tool.id === 'roster-generator' && request.mode === 'preview'
       ? {...options,protectRealTattoos:rosterTattooProtection} : options;
     const runId = crypto.randomUUID();
     logger.write("info", "tool-started", { runId, toolId: tool.id, appVersion: app.getVersion(), mode: request.mode, savePath });
     try {
       const audit = { runId, appVersion: app.getVersion(), mode: request.mode, savePath, schemaVersion: schema.version };
-      const {result, reviewAvailable, reviewError, appliedSaveFingerprint} = await toolWorker.request('run', {toolId:tool.id, savePath, mode:request.mode, options:runOptions, expectedSaveFingerprint, schemaPath:schema.path, defaultMapPath:commentaryMapPath(), audit}, progressFor(event,request));
+      const {result, reviewAvailable, reviewError, appliedSaveFingerprint} = await toolWorker.request('run', {toolId:tool.id, savePath, mode:request.mode, confirmedDirect, options:runOptions, expectedSaveFingerprint, schemaPath:schema.path, defaultMapPath:commentaryMapPath(), audit}, progressFor(event,request));
       if (appliedSaveFingerprint && generation === activeSaveGeneration && savePath === sessionActiveSave) {
         activeSaveFingerprint = appliedSaveFingerprint;
+        preparedSaveFingerprints.clear();
         activePreferencesScope = preferencesScope({ path: savePath, schema, dynastyId: result.dynastyId, fingerprint: appliedSaveFingerprint });
         result.appliedSaveInfo = { fingerprint: activeSaveFingerprint, preferencesScope: activePreferencesScope };
       }
@@ -325,7 +331,8 @@ function registerIpc() {
         previewSourceSetups.set(result.planId, sourceSignature);
         while (previewSourceSetups.size > 24) previewSourceSetups.delete(previewSourceSetups.keys().next().value);
       }
-      logger.write("info", "tool-completed", { runId, toolId: tool.id, status: result.status,dynastyId:result.dynastyId, outputPath: result.savePath, reportPath: result.reportPath, backupPath: result.backupPath, summary: result.historySummary });
+      if (result.failure) logger.write("error", "tool-failed", { runId, toolId: tool.id, message: result.failure.message, backupPath: result.backupPath });
+      else logger.write("info", "tool-completed", { runId, toolId: tool.id, status: result.status,dynastyId:result.dynastyId, outputPath: result.savePath, reportPath: result.reportPath, backupPath: result.backupPath, summary: result.historySummary });
       if (reviewError) logger.write("error", "review-snapshot-failed", {runId, toolId:tool.id, message:reviewError});
       const historyEntry = history.add({ id: runId, timestamp: new Date().toISOString(), toolId: tool.id, toolName: tool.name, appVersion: app.getVersion(), inputPath: result.savePath,dynastyId:result.dynastyId, mode: request.mode, status: result.status, summary: result.historySummary, backupPath: result.backupPath, reportPath: result.reportPath, reviewAvailable, logReference: runId });
       try { await toolWorker.request('pruneReviews', {ids:history.entries.map(entry => entry.id)}); }

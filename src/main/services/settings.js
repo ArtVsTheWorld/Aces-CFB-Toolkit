@@ -11,17 +11,25 @@ export class SettingsStore {
   constructor(filePath) { this.filePath = filePath; this.value = { ...defaults }; }
   load() {
     try { this.value = { ...defaults, ...JSON.parse(fs.readFileSync(this.filePath, "utf8")) }; } catch { this.value = { ...defaults }; }
+    this.value.toolLastUsed = {};
     this.value.ratingsDisplay = ratingsDisplay.normalize(this.value.ratingsDisplay);
     this.value.theme = this.value.theme === "light" ? "light" : "dark";
     this.value.useTeamAccent = this.value.useTeamAccent !== false;
     return this.value;
   }
   get() { return structuredClone(this.value); }
+  rememberToolSettings(toolId, saved) {
+    const toolLastUsed = { ...this.value.toolLastUsed };
+    if (saved) toolLastUsed[toolId] = saved;
+    else delete toolLastUsed[toolId];
+    this.value = { ...this.value, toolLastUsed };
+  }
   update(patch) {
     const next = { ...this.value, ...patch };
+    const { toolLastUsed, ...persistent } = next;
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const temporary = `${this.filePath}.tmp`;
-    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    fs.writeFileSync(temporary, `${JSON.stringify(persistent, null, 2)}\n`, "utf8");
     fs.renameSync(temporary, this.filePath);
     this.value = next;
     return this.get();

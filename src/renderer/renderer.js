@@ -81,7 +81,6 @@ function addResetDefaults() {
       await window.cfbToolkit.resetToolLastUsed(tool.id);
       lastUsedSignatures.delete(tool.id);
       delete state.bootstrap.settings.toolLastUsed?.[tool.id];
-      (state.bootstrap.settings.retiredToolDefaults ??= {})[tool.id] = true;
       state.toolSettings.delete(tool.id);
       scopedLastUseSelections.delete(tool.id);
       scopedSettingsProblems.delete(tool.id);
@@ -313,10 +312,150 @@ function equipmentResetPage(tool) {
   content.insertAdjacentHTML('beforeend', `<div class="standard-config-workspace">
     <div class="notice equipment-reset-warning"><strong>Equipment will be replaced across the active save.</strong>
       <div>Uses the bundled official roster to restore EA outfits or copy base-game gear from the same position. Clears tattoos except those protected by Real CFB Player Tattoos. The Road to Glory user is protected.</div></div>
-    <div class="tool-command-bar actions equipment-reset-actions"><button type="button" class="button" id="preview">PREVIEW RESET</button></div>
-    </div>${standardPreviewWorkspace('Equipment Reset Preview','Review the outfits that will be restored or replaced.','apply','Back Up & Apply Reset')}`);
-  bindStandardPreviewStage();
-  bindRun(tool.id);
+    <div class="tool-command-bar actions equipment-reset-actions"><button type="button" class="button" id="direct-apply">Reset Equipment</button></div>
+    </div>`);
+  bindConfirmedTool(tool.id);
+}
+
+function bindConfirmedTool(toolId) {
+  const button = content.querySelector('#direct-apply');
+  const setup = button.closest('.standard-config-workspace');
+  const workspace = content.closest('#focused-workspace');
+  const close = workspace?.querySelector('[data-focused-close]');
+  const reset = toolId === 'equipment-reset';
+  const output = document.createElement('section');
+  output.id = 'direct-result';
+  output.className = 'direct-tool-result';
+  output.setAttribute('aria-labelledby', 'direct-result-title');
+  output.hidden = true;
+  setup.after(output);
+  let running = false;
+  let executionId;
+
+  function showStage(stage, title, body, actions = '') {
+    setup.hidden = true;
+    output.hidden = false;
+    output.dataset.runStage = stage;
+    output.innerHTML = `<header class="direct-result-heading"><h2 id="direct-result-title" tabindex="-1">${title}</h2></header>
+      <div class="direct-result-body">${body}</div>${actions ? `<footer class="direct-result-actions">${actions}</footer>` : ''}`;
+    ToolkitWorkspace.scrollToStart();
+    output.querySelector('h2').focus({preventScroll:true});
+  }
+
+  const toolsAction = (primary = true) => `<button type="button" class="button${primary ? '' : ' secondary'}" data-direct-tools>Back to Tools</button>`;
+  const editAction = `<button type="button" class="button secondary" data-direct-edit>${reset ? 'Back to Reset' : 'Edit Setup'}</button>`;
+  const historyAction = (primary = false) => executionId ? `<button type="button" class="button${primary ? '' : ' secondary'}" data-direct-history>View in History</button>` : '';
+  const showFailure = (name, message, recovery, hasBackup = false) => showStage('error', reset ? 'Equipment reset stopped' : 'NIL update stopped',
+    `<p class="direct-save-name">${name}</p><p class="notice direct-result-error" role="alert">${recovery}</p>
+      <details class="focused-review-extra"><summary>Technical Details</summary><div>${escapeHtml(message)}</div></details>`,
+    hasBackup && executionId
+      ? `${editAction}${toolsAction(false)}${historyAction(true)}`
+      : `${editAction}${historyAction()}${toolsAction()}`);
+
+  output.addEventListener('click', async event => {
+    const action = event.target.closest('button');
+    if (running || !action) return;
+    if (action.hasAttribute('data-direct-tools')) navigate('tools');
+    if (action.hasAttribute('data-direct-edit')) {
+      output.hidden = true;
+      setup.hidden = false;
+      ToolkitWorkspace.scrollToStart();
+      button.focus({preventScroll:true});
+    }
+    if (action.hasAttribute('data-direct-history') && executionId) {
+      const id = executionId;
+      action.disabled = true;
+      try {
+        await refreshHistory();
+        if (!action.isConnected || output.hidden || executionId !== id) return;
+        if (!state.history.some(entry => entry.id === id)) throw new Error('This run is unavailable in History.');
+        await openHistoryRun(id);
+      } catch (error) {
+        if (action.isConnected) toast(readableError(error).message);
+      } finally {
+        if (action.isConnected) action.disabled = false;
+      }
+    }
+  });
+
+  button.addEventListener('click', async () => {
+    if (running) return;
+    const invalid = validateSelectionModes();
+    if (invalid) { toast(invalid); return; }
+    const active = state.activeSave;
+    const options = collectOptions(toolId);
+    const scope = reset ? 'Entire save' : selectSummary('nil-teams', 'All teams');
+    const hasPlayerFilters = !reset && ['playerRows','positions','classes','skinToneGroups','redshirtStatuses'].some(key => options[key]?.length);
+    const name = escapeHtml([active.name ?? reviewSaveName(active.path), scope, hasPlayerFilters && 'Player filters applied'].filter(Boolean).join(' · '));
+    const nilAction = options.targetValue ? 'Restrict in-game editing' : 'Allow in-game editing';
+    const message = reset
+      ? 'Restore original EA outfits and use base-game gear for other eligible players. This clears unprotected tattoos.'
+      : `${nilAction} for matching players. ${affectedScopeSummary()}. The Road to Glory user is protected.`;
+    running = true;
+    let attempted = false;
+    try {
+      if (!await appConfirm(reset ? 'Reset Equipment?' : 'Apply NIL Changes?',
+        `${active.name ?? reviewSaveName(active.path)} · ${message}`,
+        reset ? 'Back Up & Reset' : 'Back Up & Apply', 'If changes are needed, the Toolkit creates a backup before writing them.')) return;
+      if (!button.isConnected || state.activeSave !== active || state.page !== toolId ||
+          JSON.stringify(collectOptions(toolId)) !== JSON.stringify(options)) return;
+      attempted = true;
+      button.disabled = true;
+      executionId = undefined;
+      if (close) close.disabled = true;
+      showStage('progress', reset ? 'Resetting equipment' : 'Updating NIL flags',
+        `<p class="direct-save-name">${name}</p>${toolLoading('Checking which players need changes…')}`);
+      const result = await window.cfbToolkit.runTool({toolId, savePath:active.path, mode:'apply', confirmedDirect:true, options});
+      if (!output.isConnected || state.activeSave !== active || state.page !== toolId) return;
+      executionId = result.executionId;
+      if (result.failure) {
+        showFailure(name, result.failure.message, result.failure.writeMayHaveStarted
+          ? 'A backup was created. Open this run in History for the backup before retrying.'
+          : 'The tool stopped before writing. The save is unchanged.', result.failure.writeMayHaveStarted);
+        return;
+      }
+      const values = Object.fromEntries(result.summary.map(item => [item.label,Number(item.value)]));
+      const copies = (values['Vanilla outfits copied'] ?? 0) + (values['EA players given a vanilla fallback'] ?? 0);
+      const skipped = values['Players skipped'] ?? 0;
+      const restored = values['Original EA outfits restored'] ?? 0;
+      const count = reset ? restored + copies : (values['NIL flags changed'] ?? values['NIL flags to change'] ?? 0);
+      const noChanges = result.status === 'no-changes';
+      const emptyTitle = skipped ? 'No outfits reset' : !reset && !values['Players matched'] ? 'No players matched' : 'No changes needed';
+      const title = noChanges ? emptyTitle : reset ? 'Equipment reset complete' : 'NIL changes complete';
+      const lead = reset ? (noChanges ?
+        (skipped ? 'No outfits changed. Some players could not be reset safely.' : 'Eligible outfits already match the reset.') :
+        `${reviewNumber(count)} ${count === 1 ? 'player outfit was' : 'player outfits were'} reset.`) :
+        (noChanges ? (values['Players matched'] ? 'Matching players already had the requested NIL flag.' : 'No players matched this scope.') :
+        `${reviewNumber(count)} ${count === 1 ? 'player was' : 'players were'} updated. ${options.targetValue ? 'In-game editing is restricted.' : 'In-game editing is allowed.'}`);
+      const metrics = reset ? [
+        ['Original outfits restored',restored], ['Base-game outfits copied',copies],
+        ['Already unchanged',values['Already unchanged']], ['Players skipped',skipped]
+      ] : [
+        ['Players matched',values['Players matched']], ['NIL flags changed',count], ['Already at target',values['Already at target']],
+        ...(result.details?.protectedRtgPlayers ? [['RTG player protected',result.details.protectedRtgPlayers]] : [])
+      ];
+      const backup = result.backupPath ? 'Backup created' : noChanges ? 'Save unchanged · Backup unnecessary' : 'Backup status unavailable';
+      const warnings = result.details?.warnings ?? [];
+      showStage('complete', title, `<p class="direct-save-name">${name}</p><p class="direct-result-lead">${lead}</p>
+        <dl class="direct-result-metrics">${metrics.map(([label,value]) => `<div><dt>${label}</dt><dd>${reviewNumber(value)}</dd></div>`).join('')}</dl>
+        <div class="direct-backup-status" data-backed-up="${Boolean(result.backupPath)}"><strong>${backup}</strong>
+          ${executionId ? '<span>Open this run in History for its report and backup details.</span>' : ''}</div>
+        ${warnings.map(warning => `<p class="${skipped ? 'notice warning' : 'muted'} direct-result-warning">${escapeHtml(warning)}</p>`).join('')}`,
+        `${editAction}${historyAction()}${toolsAction()}`);
+    } catch (error) {
+      if (!output.isConnected || state.activeSave !== active || state.page !== toolId) return;
+      const {message} = readableError(error);
+      if (!attempted) { toast(message); return; }
+      const stale = /save changed (?:after|before|during|while)|save has changed/i.test(message);
+      const recovery = stale ? 'Refresh the active save before running this tool again.' :
+        'The completed write could not be confirmed. Check the save and any available backup before running the tool again.';
+      showFailure(name, message, recovery);
+    } finally {
+      running = false;
+      if (close) close.disabled = false;
+      if (button.isConnected) button.disabled = false;
+    }
+  });
 }
 function longSnapPage(tool) { if (!state.activeSave?.exists) return `${toolHeader(tool)}${inputCard()}`; return `${toolHeader(tool)}<div class="standard-config-workspace"><div class="workflow-callout"><span class="workflow-icon">i</span><div><strong>Best run after training results</strong><span>You can run it at any time. Preview shows rating corrections and long-snapper depth chart moves.</span></div></div><div class="tool-workbench simple-tool-workbench stage-settings-workbench"><div class="tool-config-stack"><section class="ops-section is-primary"><header class="ops-section-header"><span class="step-number">1</span><div><h2>Long Snap Ratings by Position</h2><p>Only ratings outside the position's range can change.</p></div></header><div class="ops-section-body"><div class="rule-summary-grid"><article><strong>TE</strong><span>45–99 range</span><small>Most results land near 72</small></article><article><strong>IOL</strong><span>21–75 range</span><small>Most results land near 48</small></article></div><div class="scope-note">Tight ends outside 45–99 are rerolled, with most new ratings near 72. Centers and guards outside 21–75 are rerolled, with most new ratings near 48. Tackle ratings and already-valid ratings stay unchanged. Each team’s LS chart is ordered by the resulting Long Snap rating, using only rostered TEs, centers and guards.</div></div></section><div class="tool-command-bar actions"><button class="button" id="preview">Preview Changes →</button></div></div></div></div>${standardPreviewWorkspace("Long Snap Rating Preview", "Review proposed ratings and long-snapper depth chart moves before applying them.", "apply")}`; }
 async function teamBoostPage(tool) {
@@ -853,10 +992,11 @@ function filteredCommentaryProposals() {
     (!review.teamFilter || item.team === review.teamFilter) &&
     (!review.methodFilter || item.method === review.methodFilter) &&
     (!query || `${item.player} ${item.team} ${item.matchedName ?? ""} ${item.method} ${item.currentId} ${item.proposedId}`.toLowerCase().includes(query)));
-  return review.sort ? rows.sort((a,b)=>ToolkitPreviewPages.compareOverall(a,b,review.sort)) : rows;
+  return rows.sort((a,b) => review.sort ? ToolkitPreviewPages.compareOverall(a,b,review.sort) : Number(needsCommentaryDecision(b,review)) - Number(needsCommentaryDecision(a,review)));
 }
 function resetCommentaryReviewPage() {
   state.commentaryReview.pageIndex = 0;
+  state.commentaryReview.inspect = false;
   refreshCommentaryReviewRows();
 }
 function bindCommentaryReviewFilters() {
@@ -877,12 +1017,12 @@ function bindCommentaryReviewFilters() {
 function commentaryReviewPage(tool) {
   const review = state.commentaryReview, s = review.analysis.summary;
   const unresolved = pendingCommentaryDecisions(review);
-  const view = review.view ?? "cards";
-  return `${toolHeader(tool)}<div class="standard-config-workspace"><section class="card"><h2>Review proposed matches</h2><div class="metric-grid"><div class="metric"><strong>${s.scanned}</strong><small>Players scanned</small></div><div class="metric"><strong>${s.proposals}</strong><small>Changes proposed</small></div><div class="metric"><strong>${s.reviewRequired}</strong><small>Phonetic reviews</small></div><div class="metric"><strong>${s.coverage.toFixed(1)}%</strong><small>Map coverage</small></div></div><div class="review-toolbar"><input class="input" id="review-filter" placeholder="Filter player, team, match, method, or ID" value="${escapeHtml(review.filter)}"><label class="check-row" data-commentary-review-filter><input type="checkbox" id="commentary-unresolved-only" ${review.unresolvedOnly ? "checked" : ""}> Still needs a decision</label>${overallSortMarkup(review.sort)}<button class="button secondary" id="accept-all">Accept All Sound-Alike Matches</button><button class="button secondary" id="reject-all">Reject All Sound-Alike Matches</button><button class="button secondary" id="reset-review">Reset Decisions</button></div><div class="notice ${unresolved ? "warning" : ""}"><strong>${unresolved ? `${unresolved} phonetic decision(s) unresolved` : "Review complete"}</strong><br>Exact, suffix, first-name, and unmatched outcomes are automatic. Only phonetic suggestions require review.</div><div class="equipment-result-switch"><strong>${review.analysis.proposals.length.toLocaleString()} proposed matches</strong><div class="view-toggle" role="group" aria-label="Commentary match review view"><button type="button" data-commentary-review-view="cards" class="${view === "cards" ? "active" : ""}">Cards</button><button type="button" data-commentary-review-view="table" class="${view === "table" ? "active" : ""}">Table</button></div></div><div id="review-table">${commentaryReviewTable()}</div><div class="actions"><button class="button secondary" id="new-analysis">New Analysis</button><button class="button" id="commentary-preview" ${unresolved ? "disabled" : ""}>Open Final Preview →</button></div></section></div>${standardPreviewWorkspace("Commentary ID Final Preview", "Review the approved commentary changes before applying them.", "commentary-apply", "Back Up & Apply Approved Changes")}`;
+  const view = review.view ?? "comparison";
+  return `${toolHeader(tool)}<div class="standard-config-workspace"><section class="card"><h2>Review proposed matches</h2><div class="metric-grid"><div class="metric"><strong>${s.scanned}</strong><small>Players scanned</small></div><div class="metric"><strong>${s.proposals}</strong><small>Changes proposed</small></div><div class="metric"><strong>${s.reviewRequired}</strong><small>Phonetic reviews</small></div><div class="metric"><strong>${s.coverage.toFixed(1)}%</strong><small>Map coverage</small></div></div><div class="review-toolbar"><input class="input" id="review-filter" placeholder="Filter player, team, match, method, or ID" value="${escapeHtml(review.filter)}"><label class="check-row" data-commentary-review-filter><input type="checkbox" id="commentary-unresolved-only" ${review.unresolvedOnly ? "checked" : ""}> Still needs a decision</label>${overallSortMarkup(review.sort)}<button class="button secondary" id="accept-all">Accept All Sound-Alike Matches</button><button class="button secondary" id="reject-all">Reject All Sound-Alike Matches</button><button class="button secondary" id="reset-review">Reset Decisions</button></div><div class="notice ${unresolved ? "warning" : ""}"><strong>${unresolved ? `${unresolved} phonetic decision(s) unresolved` : "Review complete"}</strong><br>Exact, suffix, first-name, and unmatched outcomes are automatic. Only phonetic suggestions require review.</div><div class="equipment-result-switch"><strong>${review.analysis.proposals.length.toLocaleString()} proposed matches</strong><div class="view-toggle" role="group" aria-label="Commentary match review view"><button type="button" data-commentary-review-view="comparison" class="${view === "comparison" ? "active" : ""}">Comparison</button><button type="button" data-commentary-review-view="table" class="${view === "table" ? "active" : ""}">Table</button></div></div><div id="review-table">${commentaryReviewTable()}</div><div class="actions"><button class="button secondary" id="new-analysis">New Analysis</button><button class="button" id="commentary-preview" ${unresolved ? "disabled" : ""}>Open Final Preview →</button></div></section></div>${standardPreviewWorkspace("Commentary ID Final Preview", "Review the approved commentary changes before applying them.", "commentary-apply", "Back Up & Apply Approved Changes")}`;
 }
 function commentaryDecisionControl(item) { return item.requiresDecision ? `<select class="review-decision" data-row="${item.row}" aria-label="Decision for ${escapeHtml(item.player)}"><option value="unresolved" ${reviewDecision(item.row) === "unresolved" ? "selected" : ""}>Choose Decision…</option><option value="accept" ${reviewDecision(item.row) === "accept" ? "selected" : ""}>Accept Match</option><option value="reject" ${reviewDecision(item.row) === "reject" ? "selected" : ""}>Reject / Preserve</option></select>` : `<span class="automatic status-badge">Automatic</span>`; }
 function commentaryReviewTable() {
-  const review = state.commentaryReview, filtered = filteredCommentaryProposals(), view = review.view ?? "cards";
+  const review = state.commentaryReview, filtered = filteredCommentaryProposals(), view = review.view ?? "comparison";
   const pageSize = 100, pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   review.pageIndex = Math.min(review.pageIndex ?? 0, pageCount - 1);
   const start = review.pageIndex * pageSize, rows = filtered.slice(start, start + pageSize);
@@ -891,20 +1031,47 @@ function commentaryReviewTable() {
   });
   if (!rows.length) return `<div class="empty">No proposed matches meet this filter.</div>`;
   if (view === "table") return `${pager}<div class="preview-scroll commentary-review-table"><table class="generic-result-table"><thead><tr><th>Team</th><th>Player</th><th>Current ID</th><th>Proposed match</th><th>Match type</th><th>Decision</th></tr></thead><tbody>${rows.map(item => `<tr><td>${escapeHtml(item.team)}</td><td>${escapeHtml(item.player)}</td><td>${escapeHtml(item.currentId)}</td><td>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</td><td>${escapeHtml(commentaryMatchLabel(item.method,item.source))}</td><td>${commentaryDecisionControl(item)}</td></tr>`).join("")}</tbody></table></div>`;
-  return `${pager}<div class="commentary-review-grid">${rows.map(item => `<article class="commentary-review-card"><img data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div class="commentary-player"><strong>${escapeHtml(item.player)}</strong><span>${escapeHtml(item.team)}</span></div><div class="commentary-match"><div><small>CURRENT COMMENTARY ID</small><strong>${escapeHtml(item.currentId)}</strong></div><span class="match-arrow">→</span><div><small>PROPOSED MATCH</small><strong>${escapeHtml(item.proposedId)} · ${escapeHtml(item.matchedName ?? "No match")}</strong></div></div><div class="commentary-reason"><small>MATCH TYPE</small><span>${escapeHtml(commentaryMatchLabel(item.method,item.source))}</span></div><div class="commentary-decision">${commentaryDecisionControl(item)}</div></article>`).join("")}</div>`;
+  const item = rows.find(candidate => candidate.row === review.inspectedRow) ?? rows[0];
+  review.inspectedRow = item.row;
+  const decision = reviewDecision(item.row);
+  const actions = item.requiresDecision ? `<div class="focused-mapper-actions" role="group" aria-label="Match decision">
+    <button type="button" class="button secondary" data-commentary-choice="accept" data-row="${item.row}" aria-pressed="${decision==='accept'}">Confirm Match</button>
+    <button type="button" class="button secondary" data-commentary-choice="reject" data-row="${item.row}" aria-pressed="${decision==='reject'}">Skip Player</button></div>` : '<p class="muted">Automatic match</p>';
+  return `<div class="focused-review commentary-focused-review" data-commentary-page="${review.pageIndex}" data-fr-view="${review.inspect ? 'detail' : 'list'}"><div class="focused-review-grid">
+    <section class="focused-review-list" aria-label="Commentary matches"><div class="focused-review-records">
+      ${rows.map(row => `<div class="focused-review-record"><button type="button" data-fr-row="${row.row}" aria-pressed="${row === item}">
+        <img class="focused-review-crest" data-team-logo src="${forceLogoUrl(row.team)}" alt="" loading="lazy">
+        <span><strong>${escapeHtml(row.player)}</strong><small>${escapeHtml(row.team)} · ${needsCommentaryDecision(row,review) ? 'Needs a decision' : row.requiresDecision ? (reviewDecision(row.row) === 'accept' ? 'Confirmed' : 'Skipped') : 'Automatic'}</small></span>
+      </button></div>`).join('')}</div><div class="focused-review-pages">${pager}</div></section>
+    <section class="focused-review-inspect" aria-label="Selected commentary match"><button type="button" class="button secondary focused-review-back" data-fr-back data-commentary-back>Back to List</button>
+      <header class="focused-review-person"><img class="focused-review-crest" data-team-logo src="${forceLogoUrl(item.team)}" alt=""><div><h3 tabindex="-1">${escapeHtml(item.player)}</h3><p class="focused-review-meta">${escapeHtml(item.team)}</p></div></header>
+      <p class="focused-review-reason">${escapeHtml(commentaryMatchLabel(item.method,item.source))}${item.requiresDecision ? ' · Confirm the spoken name or skip this change.' : ''}</p>
+      ${actions}
+      ${reviewComparison([{label:'Spoken name',after:item.matchedName},{label:'Commentary ID',before:item.currentId,after:item.proposedId}])}
+    </section>
+  </div></div>`;
 }
 function refreshCommentaryReviewRows() {
   const root = content.querySelector("#review-table");
   if (!root) return;
   const focused = root.contains(document.activeElement) ? document.activeElement : null;
   const activeRow = focused?.dataset.row;
+  const choice = focused?.dataset.commentaryChoice;
+  const list = root.querySelector('.focused-review-records');
+  const listPage = list?.closest('[data-commentary-page]')?.dataset.commentaryPage;
+  const listScroll = list?.scrollTop;
   const scroller = root.closest(".ui-flow-pages"), scrollTop = scroller?.scrollTop;
   root.innerHTML = commentaryReviewTable();
   bindDecisionInputs();
   bindTeamLogoFallbacks(root);
   if (scroller) scroller.scrollTop = scrollTop;
+  if (Number(listPage) === state.commentaryReview.pageIndex) {
+    const refreshedList = root.querySelector('.focused-review-records');
+    if (refreshedList) refreshedList.scrollTop = listScroll;
+  }
   if (activeRow) {
-    const next = [...root.querySelectorAll(".review-decision")].find(control => control.dataset.row === activeRow)
+    const next = (choice ? root.querySelector(`[data-commentary-choice="${choice}"][data-row="${activeRow}"]`) : null)
+      ?? [...root.querySelectorAll(".review-decision")].find(control => control.dataset.row === activeRow)
       ?? root.querySelector(".review-decision")
       ?? content.querySelector("#commentary-unresolved-only");
     next?.focus({ preventScroll: true });
@@ -916,8 +1083,7 @@ function commentaryDecisionsChanged() {
   review.lastResult = null;
   const apply = content.querySelector("#commentary-apply");
   if (apply) apply.disabled = true;
-  if (review.unresolvedOnly) refreshCommentaryReviewRows();
-  else content.querySelectorAll(".review-decision").forEach(control => control.value = reviewDecision(control.dataset.row));
+  refreshCommentaryReviewRows();
   syncCommentaryReviewPresentation();
 }
 function setCommentaryDecisions(value) {
@@ -984,9 +1150,27 @@ function bindCommentaryConfig() {
 }
 function bindCommentaryReview() {
   const review = state.commentaryReview, list = content.querySelector("#review-table");
+  list.addEventListener('click', event => {
+    const choice = event.target.closest('[data-commentary-choice]');
+    if (choice) {
+      if (choice.getAttribute('aria-pressed') === 'true') delete review.decisions[choice.dataset.row];
+      else review.decisions[choice.dataset.row] = choice.dataset.commentaryChoice === 'accept';
+      commentaryDecisionsChanged();
+      return;
+    }
+    const button = event.target.closest('[data-fr-row],[data-commentary-back]');
+    if (!button) return;
+    const back = button.hasAttribute('data-commentary-back');
+    if (!back) review.inspectedRow = Number(button.dataset.frRow);
+    review.inspect = !back;
+    refreshCommentaryReviewRows();
+    const focus = back ? list.querySelector('[aria-pressed="true"]') : list.querySelector('.focused-review-inspect h3');
+    focus?.focus({preventScroll:true});
+  });
   let searchTimer;
   content.querySelector("#review-filter").addEventListener("input", event => {
     review.filter = event.target.value;
+    review.inspect = false;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       if (list.isConnected && state.commentaryReview === review) resetCommentaryReviewPage();
@@ -1581,7 +1765,8 @@ function historyCard(entry) {
   const reportName = entry.reportName || historyName(entry.reportPath);
   const backup = entry.backupPath
     ? `<dt>Backup file</dt><dd>${escapeHtml(entry.backupPath)}</dd>`
-    : entry.mode === 'apply' && !entry.standaloneReport ? '<dt>Backup</dt><dd>No backup recorded</dd>' : '';
+    : entry.mode === 'apply' && !entry.standaloneReport
+      ? `<dt>Backup</dt><dd>${entry.status === 'no-changes' ? 'Unnecessary because the save was unchanged' : 'No backup recorded'}</dd>` : '';
   const report = entry.reportPath
     ? `<dt>Report file</dt><dd>${escapeHtml(entry.reportPath)}</dd>` : '';
   return `<article class="history-entry" data-history-key="${escapeHtml(entry.key)}">
@@ -1607,7 +1792,7 @@ function historyCard(entry) {
           ${version ? `<dt>App version</dt><dd>${escapeHtml(version)}</dd>` : ''}
           ${backup}${report}
         </dl>
-        ${!entry.standaloneReport && !entry.reviewAvailable ? '<p class="muted">A saved review is unavailable for this run.</p>' : ''}
+        ${!entry.standaloneReport && !entry.reviewAvailable && !(entry.mode === 'apply' && ['nil-toggle','equipment-reset'].includes(entry.toolId)) ? '<p class="muted">A saved review is unavailable for this run.</p>' : ''}
       </div>
     </details>
   </article>`;

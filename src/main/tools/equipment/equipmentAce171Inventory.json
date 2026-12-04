@@ -1,0 +1,303 @@
+{
+  "source": {
+    "file": "Ace's Equipment Additions 1.71.fbmod",
+    "sha256": "140e9618d2afa7f0f12919c19e99efd616b31026390983484c38f13f13a9afe2"
+  },
+  "items": [
+    {
+      "itemName": "CalfGear_Ace_ThinBand_White",
+      "displayName": "Thin Calf Band White",
+      "origin": "ace",
+      "category": "Calf Wear",
+      "slots": [
+        "LeftCalfWear",
+        "RightCalfWear"
+      ],
+      "menuSlots": [
+        112,
+        113
+      ],
+      "itemId": 42625555,
+      "requiresAceQa": true,
+      "displayOnly": true,
+      "themeColors": [
+        "white"
+      ],
+      "assignmentIssue": "Use the Knee Brace version of Thin Calf Band for new assignments."
+    },
+    {
+      "itemName": "GearKneeBrace_Ace_ThinCalfBand_White",
+      "displayName": "Thin Calf Band White",
+      "origin": "ace",
+      "category": "Knee Brace",
+      "slots": [
+        "LeftKneeBrace",
+        "RightKneeBrace"
+      ],
+      "menuSlots": [
+        71,
+        72
+      ],
+      "itemId": 56985924,
+      "requiresAceQa": true,
+      "poolCategory": "thinCalfBands",
+      "colorFamily": "aceThinCalfBand",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearKneeBrace_Ace_ThinCalfBand_Black",
+      "displayName": "Thin Calf Band Black",
+      "origin": "ace",
+      "category": "Knee Brace",
+      "slots": [
+        "LeftKneeBrace",
+        "RightKneeBrace"
+      ],
+      "menuSlots": [
+        71,
+        72
+      ],
+      "itemId": 51926651,
+      "requiresAceQa": true,
+      "poolCategory": "thinCalfBands",
+      "colorFamily": "aceThinCalfBand",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearKneeBrace_Ace_ThinCalfBand_TeamPrimary",
+      "displayName": "Thin Calf Band Team Primary",
+      "origin": "ace",
+      "category": "Knee Brace",
+      "slots": [
+        "LeftKneeBrace",
+        "RightKneeBrace"
+      ],
+      "menuSlots": [
+        71,
+        72
+      ],
+      "itemId": 35713328,
+      "requiresAceQa": true,
+      "poolCategory": "thinCalfBands",
+      "colorFamily": "aceThinCalfBand",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearKneeBrace_Ace_ThinCalfBand_TeamSecondary",
+      "displayName": "Thin Calf Band Team Secondary",
+      "origin": "ace",
+      "category": "Knee Brace",
+      "slots": [
+        "LeftKneeBrace",
+        "RightKneeBrace"
+      ],
+      "menuSlots": [
+        71,
+        72
+      ],
+      "itemId": 8552979,
+      "requiresAceQa": true,
+      "poolCategory": "thinCalfBands",
+      "colorFamily": "aceThinCalfBand",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearLegBase_Ace_CalfSleeves_White",
+      "displayName": "Calf Sleeves White",
+      "origin": "ace",
+      "category": "Leg Sleeves",
+      "slots": [
+        "InnerPants"
+      ],
+      "menuSlots": [
+        107
+      ],
+      "itemId": 29534668,
+      "requiresAceQa": true,
+      "poolCategory": "calfSleeves",
+      "colorFamily": "aceCalfSleeves",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearLegBase_Ace_CalfSleeves_Black",
+      "displayName": "Calf Sleeves Black",
+      "origin": "ace",
+      "category": "Leg Sleeves",
+      "slots": [
+        "InnerPants"
+      ],
+      "menuSlots": [
+        107
+      ],
+      "itemId": 25939809,
+      "requiresAceQa": true,
+      "poolCategory": "calfSleeves",
+      "colorFamily": "aceCalfSleeves",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearLegBase_Ace_CalfSleeves_Primary",
+      "displayName": "Calf Sleeves Team Primary",
+      "origin": "ace",
+      "category": "Leg Sleeves",
+      "slots": [
+        "InnerPants"
+      ],
+      "menuSlots": [
+        107
+      ],
+      "itemId": 54846327,
+      "requiresAceQa": true,
+      "poolCategory": "calfSleeves",
+      "colorFamily": "aceCalfSleeves",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearLegBase_Ace_CalfSleeves_Secondary",
+      "displayName": "Calf Sleeves Team Secondary",
+      "origin": "ace",
+      "category": "Leg Sleeves",
+      "slots": [
+        "InnerPants"
+      ],
+      "menuSlots": [
+        107
+      ],
+      "itemId": 28060568,
+      "requiresAceQa": true,
+      "poolCategory": "calfSleeves",
+      "colorFamily": "aceCalfSleeves",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearWrist_Ace_WristBandDetached_White",
+      "displayName": "Wrist Band Detached White",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 20491594,
+      "requiresAceQa": true,
+      "poolCategory": "detachedWristBands",
+      "colorFamily": "aceDetachedWristBand",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearWrist_Ace_WristBandDetached_Black",
+      "displayName": "Wrist Band Detached Black",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 60802493,
+      "requiresAceQa": true,
+      "poolCategory": "detachedWristBands",
+      "colorFamily": "aceDetachedWristBand",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearWrist_Ace_WristBandDetached_TeamColor",
+      "displayName": "Wrist Band Detached Team Primary",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 23594814,
+      "requiresAceQa": true,
+      "poolCategory": "detachedWristBands",
+      "colorFamily": "aceDetachedWristBand",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearWrist_Ace_WristBandDetached_SecondaryColor",
+      "displayName": "Wrist Band Detached Team Secondary",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 47621736,
+      "requiresAceQa": true,
+      "poolCategory": "detachedWristBands",
+      "colorFamily": "aceDetachedWristBand",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "Gear_Socks_Ace_VeryHighScrunched",
+      "displayName": "Very High Scrunched Socks",
+      "origin": "ace",
+      "category": "Socks",
+      "slots": [
+        "InnerSocks"
+      ],
+      "menuSlots": [
+        109
+      ],
+      "itemId": 35410867,
+      "requiresAceQa": true,
+      "poolCategory": "veryHighScrunchedSocks"
+    },
+    {
+      "itemName": "Waist_Ace_LongPantsStrings",
+      "displayName": "Long Pants Strings",
+      "origin": "ace",
+      "category": "Waist Gear",
+      "slots": [
+        "WaistWear"
+      ],
+      "menuSlots": [
+        127
+      ],
+      "itemId": 28568551,
+      "requiresAceQa": true,
+      "poolCategory": "longPantsStrings"
+    }
+  ]
+}

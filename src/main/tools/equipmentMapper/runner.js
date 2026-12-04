@@ -1,7 +1,7 @@
 import MapperEditor from '../../../shared/mapperEditor.cjs';
 import {assertEquipmentUserProtection,equipmentUserProtectionAudit} from '../equipment/userProtection.js';
 import path from 'node:path';
-import {createMapperReviewSource,applyMapperReviewChoices,normalizeMapperReviewChoices} from './conflictReview.js';
+import {createMapperReviewSource,applyMapperReviewChoices,normalizeMapperReviewChoices,includeAutomaticMapperFits} from './conflictReview.js';
 import {PLAYER_PICKER_FIELDS} from '../../services/settingsFields.js';
 import {mapperCatalog,mapperRetiredChoices,normalizeMapperMods} from './catalog.js';
 import {toolProgress} from '../../services/toolProgress.js';
@@ -10,7 +10,7 @@ import {parseRef,sf} from '../equipment/openSave.js';
 import {mapperLibrary,buildMapperPreview} from './core.js';
 import {takePlan,saveFingerprint} from '../jersey/planStore.js';
 import {displayPosition} from '../../../shared/localization.js';
-import {mapperItemPresentation} from './library.js';
+import {mapperDigest,mapperItemPresentation} from './library.js';
 import {isVisualOverflowStorage} from '../equipment/visualStorage.js';
 import {createVisualDraft,finalizeVisualDraft} from '../equipment/visualDraft.js';
 import {protectedTattooVisualRows} from '../equipment/realTattooProtection.js';
@@ -54,6 +54,26 @@ export async function prepareEquipmentMapper({savePath,schemaPath,options={},pre
   prepared.retiredCatalogChoices = mapperRetiredChoices(mods, library);
   return rememberMapperPreparation(prepared.targetSessionId,key,prepared);
 }
+function automaticFitSummary(rows){
+  const groups=new Map();
+  let players=0;
+  for(const row of rows){
+    const groupIds=new Set();
+    for(const change of row.changes){
+      if(!change.automaticFitReason)continue;
+      const id=mapperDigest([change.type,change.currentValue,change.currentSource,change.proposedValue,change.proposedSource,change.automaticFitReason]).slice(0,20);
+      if(groupIds.has(id))continue;
+      groupIds.add(id);
+      if(!groups.has(id))groups.set(id,{id,before:change.currentValue,after:change.proposedValue,reason:change.automaticFitReason,players:0});
+      groups.get(id).players++;
+    }
+    if(!groupIds.size)continue;
+    row.automaticFits=[...groupIds];
+    players++;
+  }
+  return {players,groups:[...groups.values()].sort((a,b)=>b.players-a.players||a.before.localeCompare(b.before)||a.after.localeCompare(b.after))};
+}
+
 export async function runEquipmentMapper(context){
   if(context.mode==='apply'){
     const plan=takePlan(context.options?.planId);
@@ -74,9 +94,13 @@ export async function runEquipmentMapper(context){
   const protectedTattoos=protectedTattooVisualRows(loaded,context.options?.installedSources);
   const players=parent?null:mapperPlayers(loaded).map(player=>({...player,tattoosProtected:protectedTattoos.has(player.visualRow)}));
   const reviewed=parent?applyMapperReviewChoices(reviewSource,context.options.reviewDecisions):null;
-  const preview=reviewed?.preview??buildMapperPreview(players,library,rules);
+  const preview=reviewed?.preview??includeAutomaticMapperFits(buildMapperPreview(players,library,rules),library,
+    (done,total)=>toolProgress(15+15*done/total,'Checking automatic equipment fits…'));
+  // First Preview checks storage only for outfits that are ready. Decisions
+  // must be resolved before preparing a writable version of the other outfits.
+  const pendingRows=new Set(parent?[]:preview.compatibilityWarnings.map(warning=>warning.row));
   const draft=createVisualDraft(loaded.visuals,protectedTattoos);loaded.visuals=draft.table;
-  const proposed=preview.changes.map(player=>({table:'visuals',row:player.visualRow,field:'RawData',oldValue:player.rawData,newValue:player.newRawData}));
+  const proposed=preview.changes.filter(player=>!pendingRows.has(player.row)).map(player=>({table:'visuals',row:player.visualRow,field:'RawData',oldValue:player.rawData,newValue:player.newRawData}));
   // Exercise the same encoding/overflow guards as the other equipment tools
   // during Preview, before any disk write or backup is attempted.
   let encodedCount=0;
@@ -86,14 +110,14 @@ export async function runEquipmentMapper(context){
   preview.changes=preview.changes.filter(player=>!storage.skippedRows.has(player.visualRow));
   const retainedRows=new Set(preview.changes.map(player=>player.row));
   const compatibilityWarnings=preview.compatibilityWarnings.filter(player=>retainedRows.has(player.row));
-  for(const player of preview.changes)player.newRawData=sf(loaded.visuals.records[player.visualRow],'RawData');
+  for(const player of preview.changes)if(!pendingRows.has(player.row))player.newRawData=sf(loaded.visuals.records[player.visualRow],'RawData');
   const warningReasons=new Map(compatibilityWarnings.map(player=>[player.row,player.reason]));
   const impact={...preview.impact,changing:preview.changes.length,unchanged:preview.impact.matching-preview.changes.length,unchangedReasons:[...preview.impact.unchangedReasons,...(skipped?[{reason:'Save equipment storage is full',players:skipped}]:[])]};
   preview.impact=impact;preview.compatibilityWarnings=compatibilityWarnings;
   countMapperAllocationChanges(preview.allocations,preview.changes);
   if(!parent&&compatibilityWarnings.length){reviewSource=createMapperReviewSource(preview,library,(done,total)=>toolProgress(75+15*done/total,'Finding safe outfit fixes…'));Object.assign(reviewSource,{mods,rules:structuredClone(rules),storageSkipped:skipped});}
   const reviewSummary=reviewed?{...reviewed.summary,fixed:preview.changes.filter(p=>p.conflictDecision==='fix').length,anyway:compatibilityWarnings.length,storageSkipped:skipped}:null;
-  const conflictReview=reviewSource?{pending:!parent,groups:reviewSource.groups,decisions:reviewed?.decisions??normalizeMapperReviewChoices(reviewSource),summary:reviewSummary}:null;
+  const conflictReview=reviewSource?{pending:!parent,groups:reviewSource.groups,readyPlayers:reviewSource.readyPlayers,decisions:reviewed?.decisions??normalizeMapperReviewChoices(reviewSource),summary:reviewSummary}:null;
   const changedByRule=new Map();for(const player of preview.changes){
     const seenBundles=new Set();
     for(const {rule} of player.edits){
@@ -112,18 +136,20 @@ export async function runEquipmentMapper(context){
         InnerSocks:'Socks',WaistWear:'Waist Gear'})[edit.slot]??edit.slot.replace(/([a-z])([A-Z])/g,'$1 $2');
       return {type:slotLabel+(edit.compatibilityFix?' (fit adjustment)':''),currentValue:before.name,currentSource:before.source,
         proposedValue:after.name+(edit.before?.itemAssetName===edit.after?.itemAssetName?' (configuration updated)':''),
-        proposedSource:after.source,...(edit.colorNote?{colorNote:edit.colorNote}:{})};
+        proposedSource:after.source,...(edit.colorNote?{colorNote:edit.colorNote}:{}),
+        ...(edit.automaticFitReason?{automaticFitReason:edit.automaticFitReason}:{})};
     });
     return {...player,position:displayPosition(player.position),changes,compatibilityReason:warningReasons.get(player.row)??''};
   });
+  const automaticFits=automaticFitSummary(rows);
   const skippedByReview=reviewed?reviewSource.preview.changes.filter(p=>reviewed.actions.get(p.row)==='skip'):[];
   const reportEdits = player => player.edits.map(edit => {
     const before=mapperItemPresentation(library,edit.slot,edit.before?.itemAssetName);
     const after=mapperItemPresentation(library,edit.slot,edit.after?.itemAssetName);
     return {...edit,beforeLabel:before.name,beforeSource:before.source,afterLabel:after.name,afterSource:after.source};
   });
-  const report={prefix:'equipment-mapper-report',headings:['Row','Team','Player','Position','Status','Reason','RulesJSON','EditsJSON','BeforeRawData','AfterRawData','SaveFingerprint','CapAllocationsJSON','ConflictChoice'],rows:[...preview.changes.map(player=>[player.row,player.team,player.player,displayPosition(player.position),warningReasons.has(player.row)?'Proposed (compatibility warning)':'Proposed',warningReasons.get(player.row)??'',JSON.stringify(rules),JSON.stringify(reportEdits(player)),player.rawData,player.newRawData,fingerprint,JSON.stringify(preview.allocations),player.conflictDecision??'']),...preview.blocked.map(player=>[player.row,player.team,player.player,'','Blocked',player.reason,JSON.stringify(rules),'','','',fingerprint,JSON.stringify(preview.allocations),'']),...skippedByReview.map(player=>[player.row,player.team,player.player,displayPosition(player.position),'Skipped during conflict review','Player kept unchanged',JSON.stringify(rules),'[]',player.rawData,player.rawData,fingerprint,JSON.stringify(preview.allocations),'skip'])]};
-  const result={resultKind:TOOL_ID,mode:'preview',status:'preview',savePath:context.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:TOOL_ID,toolName:TOOL_NAME}),historySummary:[{label:'Players changed',value:rows.length},{label:'Mapping conflicts',value:preview.blocked.length},{label:'Compatibility warnings',value:compatibilityWarnings.length}],summary:[{label:'Players to change',value:rows.length},{label:'Queued mappings',value:rules.length},{label:'Conflicts to resolve',value:preview.blocked.length},{label:'Players with compatibility warnings',value:compatibilityWarnings.length}],details:{conflictReview,impact,ruleSummaries:rules.map(rule=>MapperEditor.describe(rule,library.items).sentence),ruleSources:rules.map(rule=>MapperEditor.sourceSummary(rule,library.items)),storageSkipped:(parent?reviewSource.storageSkipped:0)+skipped,skipped:(parent?reviewSource.storageSkipped:0)+skipped,canApply:rows.length>0&&preview.blocked.length===0&&!conflictReview?.pending,blocked:preview.blocked,compatibilityWarnings,requiresCompatibilityConfirmation:compatibilityWarnings.length>0,statistics:preview.statistics,allocations:preview.allocations,totalPreviewRows:rows.length,totalCorrectionActions:rows.reduce((sum,row)=>sum+row.edits.length,0),changes:rows.slice(0,1000),warnings:[...(skipped?[`${skipped.toLocaleString()} players skipped.`]:[]),'Mappings match the original equipment. Conflicting assignments to the same item slot must be resolved before Apply. Related helmet/facemask and item override changes are included explicitly. Other equipment and player data stay unchanged.']}};
+  const report={prefix:'equipment-mapper-report',headings:['Row','Team','Player','Position','Status','Reason','RulesJSON','EditsJSON','BeforeRawData','AfterRawData','SaveFingerprint','CapAllocationsJSON','ConflictChoice'],rows:[...preview.changes.map(player=>[player.row,player.team,player.player,displayPosition(player.position),pendingRows.has(player.row)?'Needs decision':warningReasons.has(player.row)?'Proposed (compatibility warning)':'Proposed',warningReasons.get(player.row)??[...new Set(player.edits.map(edit=>edit.automaticFitReason).filter(Boolean))].join(' '),JSON.stringify(rules),JSON.stringify(reportEdits(player)),player.rawData,player.newRawData,fingerprint,JSON.stringify(preview.allocations),player.conflictDecision??'']),...preview.blocked.map(player=>[player.row,player.team,player.player,'','Blocked',player.reason,JSON.stringify(rules),'','','',fingerprint,JSON.stringify(preview.allocations),'']),...skippedByReview.map(player=>[player.row,player.team,player.player,displayPosition(player.position),'Skipped during conflict review','Player kept unchanged',JSON.stringify(rules),'[]',player.rawData,player.rawData,fingerprint,JSON.stringify(preview.allocations),'skip'])]};
+  const result={resultKind:TOOL_ID,mode:'preview',status:'preview',savePath:context.savePath,backupPath:null,reportPath:context.reports.create({...report,toolId:TOOL_ID,toolName:TOOL_NAME}),historySummary:[{label:'Players changed',value:rows.length},{label:'Mapping conflicts',value:preview.blocked.length},{label:'Compatibility warnings',value:compatibilityWarnings.length}],summary:[{label:'Players to change',value:rows.length},{label:'Queued mappings',value:rules.length},{label:'Conflicts to resolve',value:preview.blocked.length},{label:'Players with compatibility warnings',value:compatibilityWarnings.length}],details:{conflictReview,automaticFits,impact,ruleSummaries:rules.map(rule=>MapperEditor.describe(rule,library.items).sentence),ruleSources:rules.map(rule=>MapperEditor.sourceSummary(rule,library.items)),storageSkipped:(parent?reviewSource.storageSkipped:0)+skipped,skipped:(parent?reviewSource.storageSkipped:0)+skipped,canApply:rows.length>0&&preview.blocked.length===0&&!conflictReview?.pending,blocked:preview.blocked,compatibilityWarnings,requiresCompatibilityConfirmation:Boolean(reviewed&&compatibilityWarnings.length),statistics:preview.statistics,allocations:preview.allocations,totalPreviewRows:rows.length,totalCorrectionActions:rows.reduce((sum,row)=>sum+row.edits.length,0),changes:rows.slice(0,1000),warnings:[...(skipped?[`${skipped.toLocaleString()} players skipped.`]:[]),'Mappings match the original equipment. Conflicting assignments to the same item slot must be resolved before Apply. Related helmet/facemask and item override changes are included explicitly. Other equipment and player data stay unchanged.']}};
   if(loaded.userProtection.playerRows.size){result.details.rtgProtection=equipmentUserProtectionAudit(loaded);result.details.warnings.push("Your RTG player is protected and will not be changed.");}
   if(saveFingerprint(context.savePath)!==fingerprint)throw new Error('The Active Save changed during Preview. Run Preview again.');
   return {...result,planId:cacheEquipmentPlan({toolId:TOOL_ID,toolName:TOOL_NAME,savePath:context.savePath,saveFingerprint:fingerprint,needsVisuals:true,assignments,previewRows:rows,report,result,mapperReviewSource:reviewSource})};

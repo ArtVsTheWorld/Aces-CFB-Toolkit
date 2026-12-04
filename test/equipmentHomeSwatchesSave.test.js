@@ -17,10 +17,14 @@ test('Patcher preparation surfaces every stock swatch and real replacement teams
   const base=await prepare(fixtures[0]), mixed=await prepare(fixtures[1]);
   assert.equal(Object.values(base.teamColors).filter(palette=>palette.source==='stock-home').length,143);
   for (const [name,palette] of Object.entries(base.teamColors)) {
-    const mix=base.accessoryColorDefaults[name];
+    const mix=base.accessoryColorDefaults[name], tape=base.tapeColorDefaults[name];
     const colors=[accessoryNeutral(palette.primary),accessoryNeutral(palette.secondary)];
     assert.equal(Object.values(mix).reduce((a,b)=>a+b),100,name);
-    for(const color of colors.filter(Boolean)) assert.equal(mix[color],0,name+' '+color);
+    assert.equal(Object.values(tape).reduce((a,b)=>a+b),100,name);
+    for(const color of colors.filter(Boolean)) {
+      assert.equal(mix[color],0,name+' '+color);
+      assert.equal(tape[color],0,name+' '+color+' tape');
+    }
   }
   assert.equal(Object.values(mixed.teamColors).filter(palette=>palette.source==='stock-home').length,133);
   assert.equal(Object.values(mixed.teamColors).filter(palette=>palette.source==='teambuilder').length,10);
@@ -32,5 +36,11 @@ test('Patcher preparation surfaces every stock swatch and real replacement teams
   assert.deepEqual(mixed.accessoryColorDefaults['east point'],{white:75,black:5,primary:10,secondary:10});
   assert.deepEqual(mixed.accessoryColorDefaults.idaho,{white:0,black:0,primary:90,secondary:10});
   assert.deepEqual(mixed.accessoryColorDefaults['illinois state'],{white:0,black:5,primary:10,secondary:85});
-  assert.equal(base.tapeColorDefaults.georgia.black,100);
+  assert.deepEqual(base.tapeColorDefaults.georgia,{white:0,black:0,primary:100,secondary:0});
+  assert.deepEqual(base.tapeColorDefaults.army,{white:0,black:0,primary:100,secondary:0});
+  assert.deepEqual(base.tapeColorDefaults['north carolina'],{white:0,black:5,primary:95,secondary:0});
+  assert.deepEqual(base.teamColorSlots.army,{white:'white',black:'primary'});
+  assert.deepEqual(base.teamColorSlots['north carolina'],{white:'primary',black:'black'});
+  assert.deepEqual(mixed.tapeColorDefaults.idaho,{white:95,black:0,primary:5,secondary:0});
+  assert.deepEqual(mixed.tapeColorDefaults['illinois state'],{white:0,black:5,primary:0,secondary:95});
 });

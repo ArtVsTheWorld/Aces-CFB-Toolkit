@@ -210,57 +210,10 @@ const originalCollectOptions = collectOptions; collectOptions = toolId => { cons
 const originalCommentaryOptions = commentaryOptionsFromForm; commentaryOptionsFromForm = () => ({ ...originalCommentaryOptions(), scope: extraScope('commentary') });
 for (const name of ['runEquipment','runJersey','runForceWin','runDealbreaker','runTool','analyzeCommentary']) {
   const original = window[name]; if (typeof original !== 'function') continue;
-  window[name] = async (...args) => { const error = validateSelectionModes(); if (error && args[1] !== 'apply') { toast(error); return; } if (name === 'runTool' && args[0] === 'nil-toggle' && args[1] === 'preview' && affectedScopeSummary().startsWith('ENTIRE DYNASTY') && !await appConfirm('Change NIL Flags Across the Dynasty?', 'Every eligible rostered player will be included. This changes in-game editing eligibility, not the Toolkit’s built-in original EA roster protection.', 'Build Dynasty Preview')) return; return original(...args); };
+  window[name] = async (...args) => { const error = validateSelectionModes(); if (error && args[1] !== 'apply') { toast(error); return; } return original(...args); };
 }
 
-const defaultsVisited = new Set(), pendingDefaults = new Set();
-function availableOldToolDefault(toolId) {
-  const settings = state.bootstrap?.settings;
-  if (settings?.retiredToolDefaults?.[toolId] || settings?.toolLastUsed?.[toolId]) return null;
-  return settings?.toolDefaults?.[toolId];
-}
-const jerseyPageBeforePersonalDefault = jerseyPage;
-jerseyPage = tool => {
-  const configuration = availableOldToolDefault('jersey-renumber');
-  if (configuration && !defaultsVisited.has('jersey-renumber') && !state.toolSettings.has('jersey-renumber')) state.jerseyMode = configuration.jerseyMode === 'no-duplicates' ? 'no-duplicates' : 'standard';
-  return jerseyPageBeforePersonalDefault(tool);
-};
-let personalDefaultEditVersion = 0;
-document.addEventListener('input', event => { if (event.isTrusted && (content.contains(event.target) || event.target.closest('dialog.configuration-dialog'))) { personalDefaultEditVersion++; defaultsVisited.add(state.page); pendingDefaults.delete(state.page); } }, true);
-document.addEventListener('pointerdown', event => { if (event.isTrusted && event.target.closest('dialog.configuration-dialog')) { personalDefaultEditVersion++; defaultsVisited.add(state.page); pendingDefaults.delete(state.page); } }, true);
-const restoreBeforeRefinement = restoreToolSettings;
-restoreToolSettings = () => {
-  const tool = state.bootstrap?.registry?.tools.find(item => item.id === state.page), configuration = availableOldToolDefault(tool?.id);
-  if (tool && configuration && !defaultsVisited.has(tool.id) && (!state.toolSettings.has(tool.id) || pendingDefaults.has(tool.id))) {
-    pendingDefaults.add(tool.id);
-    const delayed = Object.keys(configuration.values ?? {}).some(id => /^(?:commentary|boost)-(?:classes|redshirt|players)|^boost-position-ranges|^jersey-custom-json|^db-protected-/.test(id) && !document.getElementById(id)) || Object.keys(configuration.teamSelections ?? {}).some(id => !document.getElementById(id));
-    if (!delayed) {
-      defaultsVisited.add(tool.id); pendingDefaults.delete(tool.id);
-      const donor = configuration.values?.['equipment-donor']?.trim();
-      if (donor) loadPersonalDonorDefault(tool, configuration, donor);
-      else {
-        const status = presetCompatibility(configuration);
-        if (status.messages.length) toast('Personal default needs review: ' + status.messages[0]);
-        else { installToolPreset(tool.id, configuration, status.values, { renderPage: false }); content.querySelectorAll('[data-session-restored]').forEach(node => delete node.dataset.sessionRestored); }
-      }
-    }
-  }
-  restoreBeforeRefinement();
-};
-async function loadPersonalDonorDefault(tool, configuration, donor) {
-  const save = state.activeSave?.path, form = document.getElementById('equipment-donor'), editVersion = personalDefaultEditVersion;
-  try {
-    const catalog = await window.cfbToolkit.prepareEquipmentDonors({ savePath: donor });
-    if (!form?.isConnected || state.activeSave?.path !== save || state.page !== tool.id || editVersion !== personalDefaultEditVersion) return;
-    const expected = configuration.values?.['equipment-donor-fingerprint'];
-    if (expected && expected !== catalog.donorFingerprint) throw new Error('The donor file changed. Reload it before using this default.');
-    equipmentDonorCatalogs.set(donor, catalog); const status = presetCompatibility(configuration);
-    if (status.messages.length) throw new Error(status.messages[0]);
-    installToolPreset(tool.id, configuration, status.values);
-  } catch (error) { if (form?.isConnected) toast('Personal default not loaded: ' + readableError(error).message); }
-}
 content.addEventListener('change', event => {
-  if (event.isTrusted) { personalDefaultEditVersion++; defaultsVisited.add(state.page); pendingDefaults.delete(state.page); }
   if (!event.target.id || event.target.dataset.previewFacet || event.target.closest('.config-presets')) return;
   if (/^(?:commentary|boost)-|^db-protected-|^jersey-custom-json|^selection-mode-/.test(event.target.id)) {
     const tool = state.page;

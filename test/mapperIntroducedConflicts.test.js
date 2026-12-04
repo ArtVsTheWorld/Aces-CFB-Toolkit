@@ -21,7 +21,7 @@ test('jersey Review Fix changes only the relaxed tee and keeps pre-existing slee
  const before=structuredClone(input),source=review(input,[copy('OuterShirt',jersey)]);
  assert.equal(source.groups.length,1);assert.match(source.groups[0].reason,/Relaxed tees.*jersey/);
  assert.ok(source.fixes.get(1).available);
- const fixed=applyMapperReviewChoices(source,{}).preview.changes[0];
+ const fixed=applyMapperReviewChoices(source,{players:{1:'fix'}}).preview.changes[0];
  assert.deepEqual(fixed.edits.filter(e=>e.compatibilityFix).map(e=>e.slot),['InnerShirt']);
  assert.equal(asset(fixed.newRawData,'OuterShirt'),jersey);assert.equal(asset(fixed.newRawData,'InnerShirt'),'Undershirt_None');
  assert.deepEqual(elements(fixed.newRawData).filter(e=>!['InnerShirt','OuterShirt'].includes(e.slotType)),elements(input.rawData).filter(e=>!['InnerShirt','OuterShirt'].includes(e.slotType)));
@@ -40,7 +40,7 @@ test('an existing left-arm conflict cannot mask a new right-arm conflict with th
  const input=p([e('InnerShirt',sleeveless),e('LeftArmWear',full),e('LeftWristWear',wrist),e('RightArmWear',quarter),e('RightWristWear',wrist)]);
  const source=review(input,[copy('RightArmWear',full)]);
  assert.equal(source.groups.length,1);assert.ok(source.fixes.get(1).available);
- const fixed=applyMapperReviewChoices(source,{}).preview.changes[0];
+ const fixed=applyMapperReviewChoices(source,{players:{1:'fix'}}).preview.changes[0];
  assert.equal(asset(fixed.newRawData,'RightArmWear'),full);assert.match(asset(fixed.newRawData,'RightWristWear'),/None$/);
  assert.equal(asset(fixed.newRawData,'LeftWristWear'),wrist);assert.equal(asset(fixed.newRawData,'LeftArmWear'),full);
  assert.deepEqual(fixed.edits.filter(e=>e.compatibilityFix).map(e=>e.slot),['RightWristWear']);
@@ -50,8 +50,9 @@ test('changing a conflict participant to another incompatible item still warns a
  const input=p([e('LeftArmWear',full),e('LeftWristWear',wrist)]),black=full.replace('White','Black');
  const source=review(input,[copy('LeftArmWear',black),copy('LeftWristWear',wrist)]);
  assert.equal(source.groups.length,1);assert.equal(source.fixes.get(1).available,false);
- assert.throws(()=>applyMapperReviewChoices(source,{}),/no verified fix/);
- assert.equal(asset(applyMapperReviewChoices(source,{players:{1:'anyway'}}).preview.changes[0].newRawData,'LeftWristWear'),wrist);
+ assert.throws(()=>applyMapperReviewChoices(source,{players:{1:'fix'}}),/no verified fix/);
+ assert.throws(()=>applyMapperReviewChoices(source,{players:{1:'anyway'}}),/needs a verified fit/);
+ assert.deepEqual(applyMapperReviewChoices(source,{players:{1:'skip'}}).preview.changes,[]);
 });
 
 test('new longsleeve conflicts are detected even when a sleeve already covered the wrist',()=>{
@@ -60,7 +61,7 @@ test('new longsleeve conflicts are detected even when a sleeve already covered t
  assert.match(mapperCompatibilityIssue(after,['InnerShirt'],p(before),before,{usingUnlockedMod:true}),/Longsleeve undershirts.*arm sleeves/);
  const source=review(p(before),[copy('InnerShirt',after[0].itemAssetName)]);
  assert.ok(source.fixes.get(1).available);
- const fixed=applyMapperReviewChoices(source,{}).preview.changes[0];
+ const fixed=applyMapperReviewChoices(source,{players:{1:'fix'}}).preview.changes[0];
  assert.equal(asset(fixed.newRawData,'InnerShirt'),after[0].itemAssetName);
  assert.match(asset(fixed.newRawData,'LeftArmWear'),/None$/);assert.match(asset(fixed.newRawData,'LeftWristWear'),/None$/);
 });

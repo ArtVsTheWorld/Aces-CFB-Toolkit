@@ -316,8 +316,7 @@ function openConfigurationEditor(source, defaults, specification, refresh) {
     const query = tapeSearch.value.trim().toLowerCase(); draft.querySelectorAll("[data-tape-team-row]").forEach(row => row.hidden = !row.dataset.tapeTeamRow.includes(query));
     configurationRead(draft, "tape-team-empty").hidden = [...draft.querySelectorAll("[data-tape-team-row]")].some(row => !row.hidden);
   });
-  const accessorySearch = configurationRead(draft, "accessory-team-search");
-  accessorySearch?.addEventListener("input", () => filterTeamColorRows(draft, "accessory", accessorySearch.value));
+  bindAccessoryTeamPresets(draft);
   dialog.querySelector("[data-config-reset]").addEventListener("click", () => {
     for (const [id, value] of Object.entries(defaults)) setConfigurationValue(configurationRead(draft, id), value);
     if (configurationRead(draft, 'equipment-donor')) {
@@ -372,6 +371,7 @@ function syncConfigurationDraft(root) {
     control("accessory-color-total").textContent = `Total: ${total}% — must equal 100%.`;
     control("accessory-color-total").classList.toggle("invalid", total !== 100);
     root.querySelectorAll("[data-tape-team-row],[data-accessory-team-row]").forEach(syncTeamTapeWeights);
+    syncAccessoryTeamEditor(root);
   }
   if (control("db-total")) {
     const total = [...root.querySelectorAll(".db-percent")].reduce((sum, input) => sum + Number(input.value), 0);
@@ -425,7 +425,7 @@ function bindConfigurationWindows() {
     feature("#unlocked-tattoo-field", { title: "Tattoo Settings", description: "Choose a per-team frequency and the designs that may be added. Existing tattoos are kept. Japanese and Polynesian styles start unchecked.", dependencies: ["fix-unlocked-tattoos"], enabled: () => get("#fix-unlocked-tattoos").checked, summary: root => `${configurationRead(root, "unlocked-tattoo-cap").value}% per-team frequency · ${[...configurationRead(root, "unlocked-tattoo-pool").selectedOptions].filter(option=>isActivePatcherTattooChoice(option.value)).length} designs selected` });
     if (get('[data-patcher-flow]')) feature('#bears-pads-style-field', { title: 'Sleeve Fit Settings', description: 'Choose how affected sleeves are replaced. Shooter sleeves keep the existing color where available.', dependencies: ['fix-bears-pads'], enabled: () => get('#fix-bears-pads').checked, summary: root => configurationLabel(root, 'bears-pads-style') });
   }
-  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster. Preview shows the matches before anything changes.", summary: root => [...["nil-teams", "nil-players", "nil-positions", "nil-classes"].map(id => `${configurationRead(root, id).selectedOptions.length || "All"} ${id.slice(4)}`), redshirtScopeSummary(root, "nil-redshirts"), skinToneScopeSummary(root,'nil')].filter(Boolean).join(" · ") });
+  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster.", summary: root => [...["nil-teams", "nil-players", "nil-positions", "nil-classes"].map(id => `${configurationRead(root, id).selectedOptions.length || "All"} ${id.slice(4)}`), redshirtScopeSummary(root, "nil-redshirts"), skinToneScopeSummary(root,'nil')].filter(Boolean).join(" · ") });
   if (state.page === "dealbreaker-fixer") feature('.ops-section:nth-of-type(2) .ops-section-body', { title: "Starting Dealbreaker Mix", description: "Choose which dealbreakers should be common or rare. A bigger percentage makes one more likely, but each player’s situation still matters. None sets the minimum share of players who have no dealbreaker.", summary: root => [...root.querySelectorAll(".db-percent")].filter(input => Number(input.value)).map(input => `${dealbreakerLabels[input.dataset.value]} ${input.value}%`).join(" · ") });
   // Large selectors use the same searchable window. Small year/body lists stay
   // as compact checkbox choices, and selectors already inside an editor expand.

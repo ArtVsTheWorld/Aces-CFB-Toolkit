@@ -234,7 +234,6 @@ function addPresetControls() {
       try {
         const settings = await window.cfbToolkit.setToolDefault({ toolId: tool.id, configuration });
         state.bootstrap.settings.toolDefaults = settings.toolDefaults;
-        state.bootstrap.settings.retiredToolDefaults = settings.retiredToolDefaults;
         const loadDefault = menu.querySelector('[data-preset-previous-default]');
         if (loadDefault) loadDefault.hidden = false;
       } catch (error) { throw new Error('Preset saved. Could not set it as the default. ' + readableError(error).message); }
@@ -275,7 +274,7 @@ function promptPresetName() {
   const body = dialog.querySelector('.configuration-body');
   body.innerHTML = `<label for="preset-name">Preset Name</label>
     <input class="input" id="preset-name" data-preset-control required maxlength="80" autofocus>
-    <label class="check-row"><input type="checkbox" data-preset-personal-default> Set as my default</label><small class="muted">Load My Default is available from the preset menu. Last-used settings are still remembered.</small>`;
+    <label class="check-row"><input type="checkbox" data-preset-personal-default> Save as My Default</label><small class="muted">Find Load My Default in the preset menu. Each launch starts with Toolkit defaults.</small>`;
   dialog.querySelector('[data-config-reset]').hidden = true;
   dialog.querySelector('[data-config-dirty]').textContent = '';
   const name = body.querySelector('#preset-name');

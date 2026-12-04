@@ -73,7 +73,8 @@ test('pool candidates respect current colors and team brands without escaping th
 });
 test('category edits retain conflict review, requested-slot protection and structural shared-row blocks',()=>{
  const tee=find('G_CompressionT_Crew_ShortSleeve_99Club_B_GOL'),input=players(2,[element('InnerShirt',tee.asset)]),preview=buildMapperPreview(input,library,[rule()]);assert.equal(preview.compatibilityWarnings.length,2);
- const reviewed=applyMapperReviewChoices(createMapperReviewSource(preview,library),{});assert.equal(reviewed.preview.compatibilityWarnings.length,0);for(const p of reviewed.preview.changes)assert.equal(asset(p,'NeckWear'),asset(preview.changes.find(old=>old.row===p.row),'NeckWear'));
+ const review=createMapperReviewSource(preview,library);
+ const reviewed=applyMapperReviewChoices(review,{groups:Object.fromEntries(review.groups.map(group=>[group.id,'fix']))});assert.equal(reviewed.preview.compatibilityWarnings.length,0);for(const p of reviewed.preview.changes)assert.equal(asset(p,'NeckWear'),asset(preview.changes.find(old=>old.row===p.row),'NeckWear'));
  const shared=buildMapperPreview([{...input[0],shared:true}],library,[rule()]);assert.equal(shared.changes.length,0);assert.match(shared.blocked[0].reason,/shares CharacterVisuals/);
 });
 test('category IDs cannot be forged, cross slots or bypass the installed-mod catalog',()=>{

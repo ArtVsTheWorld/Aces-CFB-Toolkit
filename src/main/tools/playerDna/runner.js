@@ -102,6 +102,7 @@ async function preview(context) {
   const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, scope.skinToneGroups);
   const assignments = [], rows = [];
   let matched = 0, protectedPlayers = 0, bodyChanges = 0, animationChanges = 0, skipped = 0, animationSlotsSkipped = 0;
+  let animationRecordsReused = 0, animationSlotsAllocated = 0;
   const eligible = [];
   for (const [row, team] of loaded.teamNames) {
     const player = loaded.players.records[row];
@@ -131,7 +132,7 @@ async function preview(context) {
       notices.push('Body type left alone because the measurements or current build are unfamiliar.');
     }
     const reference = gameplay ? player.CharacterGameplay : null;
-    const animation = gameplay && planGameplay(gameplay, reference, current => rollAnimations(current, {
+    const animation = gameplay && planGameplay(gameplay, reference, player.Position, current => rollAnimations(current, {
       position:player.Position, height:player.Height, build:body ?? before
     }, enabled.replaceExisting));
     if (animation?.capacityExhausted) animationSlotsSkipped++;
@@ -140,7 +141,9 @@ async function preview(context) {
       changes.push(...animation.changes);
       animationChanges += animation.changes.length;
     }
-    if (changes.length) assignments.push({row, before, body, reference, animation:animation?.bytes ? animation : null});
+    if (animation?.reused) animationRecordsReused++;
+    else if (animation?.reference) animationSlotsAllocated++;
+    if (changes.length) assignments.push({row, before, body, reference, animation:animation?.changes?.length ? animation : null});
     if (notices.length || animation?.capacityExhausted) skipped++;
     if (changes.length || notices.length) rows.push({
       row, team, player:`${player.FirstName} ${player.LastName}`, position:displayPosition(player.Position),
@@ -167,7 +170,8 @@ async function preview(context) {
   const result = {
     resultKind:ID, mode:'preview', status:'preview', savePath:loaded.savePath, backupPath:null,
     reportPath:context.reports.create(report), summary, historySummary:summary.slice(1,4),
-    details:{canApply:assignments.length > 0, animationSlotsSkipped, protectOriginalEaPlayers:enabled.protectOriginalEaPlayers,
+    details:{canApply:assignments.length > 0, animationSlotsSkipped, animationRecordsReused, animationSlotsAllocated,
+      protectOriginalEaPlayers:enabled.protectOriginalEaPlayers,
       protectedRtgPlayers:loaded.protectedRtgRows.size, warnings, totalPreviewRows:rows.length, changes:rows.slice(0,100)}
   };
   return {...result, planId:storePlan({
@@ -183,7 +187,7 @@ async function writeVerifiedCandidate(loaded, context, plan, gameplay) {
     const record = loaded.players.records[change.row];
     if (change.body) record.CharacterBodyType = change.body;
     if (!change.animation) continue;
-    writeGameplay(gameplay, change.animation);
+    writeGameplay(gameplay, change.animation, change.reference, record.Position);
     if (change.animation.reference) record.CharacterGameplay = change.animation.reference;
   }
   loaded.players.updateBuffer();

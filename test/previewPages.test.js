@@ -5,6 +5,27 @@ import {storePlan,takePlan,pagePlanResult,searchPlanRows,snapshotPlanRows,comple
 
 const rows=Array.from({length:12087},(_,row)=>({row,team:row%2?'LSU':'Florida',player:'Player '+String(row).padStart(5,'0'),position:row%3?'WR':'QB',classYear:'Freshman',changes:Array.from({length:34},(_,n)=>({type:'gear '+n,currentValue:'Old',proposedValue:row===12086&&n===33?'Final equipment needle':'New'}))}));
 
+test('Mapper Decision Queue filters the full review while preserving the write plan', () => {
+  const previewRows = Array.from({length:210}, (_,row) => ({
+    row, player:`Player ${row}`, team:row % 2 ? 'Texas' : 'LSU',
+    compatibilityReason:row % 3 ? '' : 'Fit conflict'
+  }));
+  const assignments = previewRows.map(({row}) => ({row}));
+  const id = storePlan({toolId:'equipment-mapper', previewRows, assignments});
+  try {
+    const conflicts = searchPlanRows(id,'',20,{reviewQueue:'conflicts'},3);
+    assert.equal(conflicts.totalMatches,70);
+    assert.equal(conflicts.changes.length,10);
+    assert.ok(conflicts.changes.every(row => row.compatibilityReason));
+    const ready = searchPlanRows(id,'',100,{reviewQueue:'ready',team:'LSU'},0);
+    assert.equal(ready.totalMatches,70);
+    assert.ok(ready.changes.every(row => row.team === 'LSU' && !row.compatibilityReason));
+    assert.equal(takePlan(id).assignments,assignments);
+  } finally {
+    completePlan(id);
+  }
+});
+
 test('large previews page every player exactly once in stable display order without changing the plan',()=>{
   const assignments=rows.map(row=>({row:row.row,newValue:'reviewed'})),result={resultKind:'equipment-quickstart',mode:'preview',details:{changes:rows.slice(0,1000),totalPreviewRows:rows.length,canApply:true}};
   const id=storePlan({toolId:result.resultKind,previewRows:rows,assignments,result});result.planId=id;

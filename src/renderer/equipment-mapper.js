@@ -239,7 +239,11 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
         }
       })();
     }
-    document.getElementById('run-output').addEventListener('click',event=>{const button=event.target.closest('[data-mapper-conflict-rule]');if(!button)return;const index=Number(button.dataset.mapperConflictRule);if(!read()[index])return;showStandardPreviewStage(false);edit(index);});
+    const editConflictRule=index=>{if(!read()[index])return;showStandardPreviewStage(false);edit(index);};
+    document.getElementById('run-output').addEventListener('click',event=>{
+      const button=event.target.closest('[data-mapper-conflict-rule]');
+      if(button)editConflictRule(Number(button.dataset.mapperConflictRule));
+    });
     let confirmingCompatibility=false;
     const run=async mode=>{
       if(busy||refreshing)return;
@@ -281,7 +285,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
     const review=preview=>{
       const draft=document.getElementById('run-output')?.focusedMapperDraft;
       const conflictReview={...preview.details.conflictReview,...(draft?{decisions:draft}:{})};
-      return openMapperConflictReview({...preview,details:{...preview.details,conflictReview}},decisions=>updateReview(preview,decisions));
+      return openMapperConflictReview({...preview,details:{...preview.details,conflictReview}},decisions=>updateReview(preview,decisions),editConflictRule);
     };
     document.getElementById('run-output').addEventListener('focused-mapper-update',async event=>{
       const output=event.currentTarget,preview=state.genericPreviews.get(tool.id);
@@ -325,7 +329,8 @@ function mapperPreviewExplanation(result){
   const summaries=result.details.ruleSummaries??[],reasons=result.details.impact?.unchangedReasons??[];
   const sourceText=index=>(result.details.ruleSources?.[index]??[]).map(([role,label])=>role+': '+label).join(' · '),sourceMarkup=index=>sourceText(index)?`<small class="mapper-rule-sources">${escapeHtml(sourceText(index))}</small>`:'';
   const rules=summaries.length===1?`<p class="mapper-preview-rule">${escapeHtml(summaries[0])}${sourceMarkup(0)}</p>`:summaries.length?`<details><summary>${summaries.length} equipment rules</summary><ul>${summaries.map((text,index)=>`<li>${escapeHtml(text)}${sourceMarkup(index)}</li>`).join('')}</ul></details>`:'';
-  const review=result.mode==='preview'&&result.details.conflictReview&&state.page!=='saved-review'?`<section class="mapper-review-entry"><div><strong>${result.details.conflictReview.pending?'Review Equipment Conflicts':'Conflict Choices Reviewed'}</strong><p>${result.details.conflictReview.pending?'Choose Skip, Apply Anyway, or review a proposed outfit fix.':`${result.details.conflictReview.summary.fixed.toLocaleString()} fixed · ${result.details.conflictReview.summary.skipped.toLocaleString()} skipped · ${result.details.conflictReview.summary.anyway.toLocaleString()} apply anyway`}</p></div><button type="button" class="button secondary" data-mapper-review-conflicts>${result.details.conflictReview.pending?'Review Conflicts':'Edit Choices'}</button></section>`:'';
+  const conflict=result.details.conflictReview;
+  const review=result.mode==='preview'&&conflict&&state.page!=='saved-review'?`<section class="mapper-review-entry"><div><strong>${conflict.pending?'Review Equipment Conflicts':'Conflict Choices Reviewed'}</strong><p>${conflict.pending?'Review the proposed outfit changes and available choices for the affected players.':`${conflict.summary.fixed.toLocaleString()} fixed · ${conflict.summary.skipped.toLocaleString()} skipped · ${conflict.summary.anyway.toLocaleString()} kept conflicts`}</p></div><button type="button" class="button secondary" data-mapper-review-conflicts>${conflict.pending?'Review Conflicts':'Edit Choices'}</button></section>`:'';
   return review+rules+(reasons.length?`<details class="mapper-unchanged"><summary>Why players are left unchanged</summary><ul>${reasons.map(item=>`<li>${escapeHtml(item.reason)}: ${item.players.toLocaleString()} player${item.players===1?'':'s'}</li>`).join('')}</ul></details>`:'');
 }
 function mapperResults(result){

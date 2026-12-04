@@ -2,12 +2,130 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {animationStyles, bodyTypeOdds, bodyTypeNeedsMeasurementReview, buildLabel, chooseBodyType, rollAnimations} from '../src/main/tools/playerDna/styles.js';
 import {validatePickedSaveName} from '../src/main/services/savePicker.js';
-import {byAnimationPriority} from '../src/main/tools/playerDna/gameplay.js';
+import {byAnimationPriority, GAMEPLAY_TABLE_UID, NULL_REFERENCE, openGameplay, planGameplay, writeGameplay} from '../src/main/tools/playerDna/gameplay.js';
 
 test('limited animation slots favor higher ratings and rotate between comparable teams', () => {
   const players = [[90,1],[92,1],[94,1],[90,2],[84,3],[94,3],[93,3],[89,4]]
     .map(([OverallRating,TeamIndex],row)=>({row,player:{OverallRating,TeamIndex}}));
   assert.deepEqual(byAnimationPriority(players).map(player=>player.row),[2,5,3,1,6,0,7,4]);
+});
+
+async function gameplayFixture(documents, assignments, freeSlots) {
+  const blockBytes = 152;
+  const recordCapacity = documents.length + freeSlots, table1StartIndex = 4;
+  const table3StartIndex = table1StartIndex + recordCapacity * 4;
+  const table3Length = recordCapacity * blockBytes;
+  const data = Buffer.alloc(table3StartIndex + table3Length);
+  const header = {uniqueId:GAMEPLAY_TABLE_UID, tableId:51, recordCapacity, table1StartIndex,
+    table3StartIndex, table3Length, table2Length:0, nextRecordToUse:documents.length, numMembers:1,
+    record1Size:4, offsetStart:4};
+  const binary = (number, width) => number.toString(2).padStart(width, '0');
+  const reference = row => binary(header.tableId, 15) + binary(row, 17);
+  const strategy = {
+    setUnformattedValueFromFormatted(json) {
+      const encoded = Buffer.from(json);
+      const bytes = Buffer.alloc(blockBytes);
+      bytes.writeUInt16LE(encoded.length);
+      encoded.copy(bytes, 2);
+      return bytes;
+    },
+    getFormattedValueFromUnformatted(bytes) {
+      return bytes.subarray(2, 2 + bytes.readUInt16LE()).toString();
+    }
+  };
+  data.writeUInt32BE(documents.length);
+  const records = Array.from({length:recordCapacity}, (_, row) => {
+    const pointerOffset = table1StartIndex + row * 4;
+    const isEmpty = row >= documents.length;
+    data.writeUInt32BE(isEmpty ? row + 1 : row * blockBytes, pointerOffset);
+    if (!isEmpty) {
+      strategy.setUnformattedValueFromFormatted(JSON.stringify(documents[row])).copy(data, table3StartIndex + row * blockBytes);
+    }
+    const field = {
+      maxLength:blockBytes - 2,
+      strategy,
+      get unformattedValue() {
+        const offset = table3StartIndex + data.readUInt32BE(pointerOffset);
+        return data.subarray(offset, offset + blockBytes);
+      }
+    };
+    return {
+      isEmpty,
+      get RawData() { return strategy.getFormattedValueFromUnformatted(field.unformattedValue); },
+      getFieldByKey() { return {thirdTableField:field}; }
+    };
+  });
+  const players = {header:{}, records:assignments.map(([row, Position]) => ({CharacterGameplay:reference(row), Position}))};
+  const table = {name:'CharacterGameplay', offset:0, header, data, records,
+    getBinaryReferenceToRecord:reference, async readRecords() {}};
+  const storage = await openGameplay({tables:[table, players], unpackedFileContents:data}, players);
+  return {data, records, reference, storage};
+}
+
+const carryStyle = bcCarryStyle => ({characterAnimations:{bcCarryStyle}});
+const setCarry = bcCarryStyle => animations => ({animations:{...animations, bcCarryStyle}, changes:[{label:'Ball Carry Style'}]});
+
+test('animation reuse compares same-position full documents, including unrecognized settings', async () => {
+  const differingAnimation = {characterAnimations:{bcCarryStyle:3, unknown:{a:1, b:[2, 3]}}, metadata:{foo:false}};
+  const differentField = {characterAnimations:{bcCarryStyle:3, unknown:{a:1, b:[3, 2]}}, metadata:{foo:0}};
+  const exactTarget = {metadata:{foo:false}, characterAnimations:{unknown:{b:[3, 2], a:1}, bcCarryStyle:3}};
+  const original = {characterAnimations:{bcCarryStyle:2, unknown:{a:1, b:[3, 2]}}, metadata:{foo:false}};
+  const documents = [differingAnimation, differentField, exactTarget, exactTarget, exactTarget, original];
+  const owners = [[0,'WR'], [1,'WR'], [2,'HB'], [3,'WR'], [3,'HB'], [4,'WR'], [5,'WR']];
+  const fixture = await gameplayFixture(documents, owners, 0);
+  const reuse = planGameplay(fixture.storage, fixture.reference(5), 'WR', setCarry(3));
+  assert.equal(reuse.row, 4);
+  assert.equal(reuse.reused, true);
+  assert.equal(reuse.bytes, undefined);
+  assert.deepEqual(reuse.proposal, exactTarget);
+  const apply = await gameplayFixture(documents, owners, 0);
+  const before = Buffer.from(apply.data);
+  writeGameplay(apply.storage, reuse, apply.reference(5), 'WR');
+  assert.deepEqual(apply.data, before);
+  assert.throws(() => writeGameplay(apply.storage, reuse, apply.reference(5), 'HB'), /reused animation record changed/);
+});
+
+test('planned allocation can be shared and a shared owner changing styles gets a separate record', async () => {
+  const documents = [carryStyle(2)];
+  const owners = [[0,'WR']];
+  const fixture = await gameplayFixture(documents, owners, 1);
+  const {storage, reference} = fixture;
+  const existing = planGameplay(storage, NULL_REFERENCE, 'WR', setCarry(2));
+  assert.equal(existing.reused, true);
+  assert.equal(existing.reference, reference(0));
+  const split = planGameplay(storage, reference(0), 'WR', setCarry(3));
+  assert.equal(split.reference, reference(1));
+  assert.ok(split.bytes);
+  const same = planGameplay(storage, NULL_REFERENCE, 'WR', setCarry(3));
+  assert.equal(same.reference, split.reference);
+  assert.equal(same.reused, true);
+  assert.deepEqual(planGameplay(storage, NULL_REFERENCE, 'HB', setCarry(3)), {capacityExhausted:true});
+  const apply = await gameplayFixture(documents, owners, 1);
+  writeGameplay(apply.storage, existing, NULL_REFERENCE, 'WR');
+  assert.throws(() => writeGameplay(apply.storage, same, NULL_REFERENCE, 'WR'), /reused animation record changed/);
+  writeGameplay(apply.storage, split, reference(0), 'WR');
+  writeGameplay(apply.storage, same, NULL_REFERENCE, 'WR');
+  assert.deepEqual(JSON.parse(apply.records[0].RawData), carryStyle(2));
+  assert.deepEqual(JSON.parse(apply.records[1].RawData), carryStyle(3));
+  assert.equal(apply.storage.owners.get(0), 1);
+  assert.equal(apply.storage.owners.get(1), 2);
+  assert.equal(apply.storage.table.header.nextRecordToUse, 2);
+});
+
+test('an in-place animation change replaces the old reusable style before planning later players', async () => {
+  const documents = [carryStyle(2)];
+  const owners = [[0,'WR']];
+  const fixture = await gameplayFixture(documents, owners, 0);
+  const update = planGameplay(fixture.storage, fixture.reference(0), 'WR', setCarry(3));
+  assert.equal(update.reference, undefined);
+  assert.deepEqual(planGameplay(fixture.storage, NULL_REFERENCE, 'WR', setCarry(2)), {capacityExhausted:true});
+  const reuse = planGameplay(fixture.storage, NULL_REFERENCE, 'WR', setCarry(3));
+  assert.equal(reuse.reused, true);
+  assert.equal(reuse.reference, fixture.reference(0));
+  const apply = await gameplayFixture(documents, owners, 0);
+  writeGameplay(apply.storage, update, apply.reference(0), 'WR');
+  writeGameplay(apply.storage, reuse, NULL_REFERENCE, 'WR');
+  assert.deepEqual(JSON.parse(apply.records[0].RawData), carryStyle(3));
 });
 
 test('physique odds follow adjacent smoothstep bands with no old weight gates', () => {

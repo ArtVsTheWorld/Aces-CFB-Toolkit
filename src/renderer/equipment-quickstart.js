@@ -182,7 +182,7 @@ function quickstartPoolCategoryMarkup(prepared, groupName, match) {
   return Object.entries(prepared.quickstartPoolCategories ?? {}).flatMap(([source, categories]) =>
     categories.filter(category => match(category, source)).map(category => {
       const pool = QUICKSTART_MOD_CHOICES.find(([key]) => key === source)?.[2] ?? 'Base Game Equipment';
-      const label = category.id.startsWith('qa') || category.legacyItemIds ? category.label :
+      const label = category.id.startsWith('qa') || category.legacyItemIds || category.requiresPositiveChance ? category.label :
         groupName === 'neckwear' ? `${category.id === 'neckwear' && source !== 'ace' ? 'Turtlenecks' : 'Necklaces'} · ${pool}` : pool;
       const id = `quickstart-pool-${source}-${category.id}`;
       return `<section class="quickstart-pool-category" data-quickstart-pool="${source}" data-category="${category.id}">
@@ -238,6 +238,7 @@ function quickstartCustomizeMarkup(prepared) {
       ${equipmentInstallationStatusMarkup(installed[source])}${modelHelpButton(label, help)}</div>`
   ).join('');
   const qaExtra=quickstartPoolCategoryMarkup(prepared,'qa-fit',category=>['qaElbowGear','qaShoulderPads'].includes(category.id));
+  const optionalAceGear = quickstartPoolCategoryMarkup(prepared, 'optional-ace-gear', category => category.requiresPositiveChance);
   return `<div id="quickstart-customize-source">
     <details class="ui-config-review" name="quickstart-customize" open><summary>Donor Source</summary><div>
       <input type="hidden" id="quickstart-donor-file" value="">
@@ -264,6 +265,7 @@ function quickstartCustomizeMarkup(prepared) {
       ${quickstartPoolCategoryMarkup(prepared, 'waist-playcalls', category => category.id === 'waistPlaycalls')}</div>
     </details>
     ${qaExtra ? `<details class="ui-config-review" name="quickstart-customize"><summary>Elbow Bands & Shoulder Pads</summary><div>${qaExtra}</div></details>` : ''}
+    ${optionalAceGear ? `<details class="ui-config-review" name="quickstart-customize"><summary>Optional AEA Gear</summary><div>${optionalAceGear}</div></details>` : ''}
     <details class="ui-config-review" name="quickstart-customize"><summary>Accessory Colors</summary><div>
       <p class="muted">These settings apply when Unlocked is enabled in Quickstart.</p>
       ${secondaryAccessoryThemeMarkup('quickstart', true)}

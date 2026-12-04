@@ -35,6 +35,7 @@ import {equipmentSettingsDonors} from '../equipment/preparationData.js';
 import {loadEquipmentSettingsTables,prepareEquipment} from '../equipment/shared.js';
 import {DEFAULT_VISOR_FREQUENCIES} from '../equipment/core/passSettings.js';
 import {modPoolDefinitions,modPoolEditorCatalog} from '../equipment/core/modPools.js';
+import { ACE_171_POOLS } from '../equipment/aceInventory.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
 import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equipment/core/mouthpieceSettings.js';
 
@@ -52,7 +53,7 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   vanilla: ['neckwear','facepaint','waistPlaycalls'],
   unlocked: ['neckwear','facepaint'],
   raw: ['neckwear','necklaces','facepaint'],
-  ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads']
+  ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads', ...Object.keys(ACE_171_POOLS)]
 });
 const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
 const AEA_CUTOFF_CAPS = Object.freeze({
