@@ -111,12 +111,12 @@ test("install is unavailable before a validated download", async () => {
 test("snapshots are isolated from renderer mutations", () => {
   const { service } = fixture(); const state = service.snapshot(); state.phase = "downloaded"; assert.equal(service.snapshot().phase, "idle");
 });
-test("installer metadata preserves persistence IDs and publishes only Windows release assets", () => {
+test("installer metadata preserves persistence IDs and stages Windows release assets locally", () => {
   const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url)));
   assert.equal(pkg.name, "cfb-toolkit"); assert.equal(pkg.build.appId, "com.artvstheworld.cfbtoolkit");
   assert.deepEqual(pkg.build.publish, { provider: "github", owner: "ArtVsTheWorld", repo: "Aces-CFB-Toolkit", releaseType: "draft" });
   assert.equal(pkg.build.nsis.deleteAppDataOnUninstall, false); assert.notEqual(pkg.build.nsis.artifactName, pkg.build.artifactName);
-  assert.match(pkg.scripts.build, /nsis.*--publish never/); assert.match(pkg.scripts.release, /nsis.*--publish always/);
+  assert.match(pkg.scripts.build, /nsis.*--publish never/); assert.match(pkg.scripts.release, /nsis.*--publish never/);
   const main = fs.readFileSync(new URL("../src/main/main.js", import.meta.url), "utf8");
   assert.match(main, /IPC.prepareTool, async \(event, request\) => toolOperation/);
   assert.match(main, /IPC.runTool, async \(event, request\) => toolOperation/);

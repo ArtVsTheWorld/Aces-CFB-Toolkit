@@ -43,6 +43,7 @@ export function auditRemovalCatalog(){
     let reason;
     if(RETIRED_EQUIPMENT_ITEMS.has(row.id))reason='Retired broken/unverified item';
     else if(offered.has(row.id))reason='Offered';
+    else if(item?.displayOnly && item.assignmentIssue && row.id === 'CalfGear_Ace_ThinBand_White')reason='Legacy display-only calf band has no supported None option';
     else if(item?.origin==='ace'&&item.tattoo&&!item.verifiedPlacement)reason='Ace tattoo placement needs in-game verification';
     else if(/(?:^|_)None$/i.test(row.id)||['FaceGear_BalaclavaNone','waistband_none_v36','LegTattoo_TEST','GuardianCap_RawLongDreadlocksNone'].includes(row.id))reason='Empty/default choice';
     else if(item?.slots?.some(slot=>blocked.has(slot))||/^gearhelmet_/i.test(row.id))reason='Protected required equipment';

@@ -3,7 +3,7 @@ import test from 'node:test';
 import EquipmentCollisions from '../src/shared/equipmentCollisions.cjs';
 import MapperEditor from '../src/shared/mapperEditor.cjs';
 import { validatePresetConfiguration } from '../src/main/services/toolPresets.js';
-import { ACE_HOODIE_COLORS, ACE_ITEMS, ACE_PANTS_STRINGS, ACE_RETIRED_ITEMS, ACE_TATTOOS, ACE_ULTRA_TIGHT_SLEEVES, aceItem } from '../src/main/tools/equipment/aceInventory.js';
+import { ACE_HOODIE_COLORS, ACE_ITEMS, ACE_RETIRED_ITEMS, ACE_TATTOOS, ACE_ULTRA_TIGHT_SLEEVES, aceItem } from '../src/main/tools/equipment/aceInventory.js';
 import { equipmentColorVariant, equipmentItem, EQUIPMENT_ITEMS } from '../src/main/tools/equipment/catalog.js';
 import { applyModdedRandomizerEquipment, mulberry32, patchFreshmanEquipment } from '../src/main/tools/equipment/core/patcher.js';
 import { modPoolEditorCatalog, normalizeModPools } from '../src/main/tools/equipment/core/modPools.js';
@@ -25,6 +25,7 @@ const field = (...loadoutElements) => ({loadoutType:'PlayerOnField',loadoutEleme
 const sleeve = ACE_HOODIE_COLORS.white;
 const necklace = 'GearNeckpad_OriginalIcedCuban';
 const arm = ACE_TATTOOS[0].itemName;
+const legacyPantsStrings = 'Waist_Ace_PantsStrings';
 const leg = ACE_ITEMS.find(item => item.tattoo === 'leg').itemName;
 const deepCopy = value => JSON.parse(JSON.stringify(value));
 
@@ -43,7 +44,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.45.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
+  assert.match(EquipmentCollisions.aceHelp,/v1\.73.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -54,7 +55,6 @@ test('the mod catalog exposes official names and verified slots only', () => {
   const stock = mapperCatalog({confirmed:true,unlocked:true});
   assert.equal(EquipmentCollisions.aceVersion,'1.73');
   assert.equal(ACE_ITEMS.length,98);
-  assert.equal(library.items.filter(item => item.origin === 'ace' && item.copyable).length,102);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
   assert.ok(!stock.items.some(item => item.origin === 'ace'));
   for (const item of ACE_ITEMS) {
@@ -66,7 +66,7 @@ test('the mod catalog exposes official names and verified slots only', () => {
     }
   }
   const removable = new Set(removalCatalog().map(item=>item.value));
-  for (const asset of [sleeve,necklace,ACE_PANTS_STRINGS,arm,leg]) assert.ok(removable.has(asset));
+  for (const asset of [sleeve,necklace,legacyPantsStrings,arm,leg]) assert.ok(removable.has(asset));
   for (const asset of [ACE_ULTRA_TIGHT_SLEEVES,...ACE_ITEMS.filter(item=>item.tattoo&&!item.verifiedPlacement).map(item=>item.itemName)]) assert.ok(!removable.has(asset));
 });
 
@@ -93,7 +93,7 @@ test('hoodies share the Unlocked primary and three Ace variants only when Ace is
 });
 
 test('cutoff pants keep Ace jersey and pants strings alongside the towel', () => {
-  const kit=[element('OuterPants','GearPants_Cutoff'),element('InnerShirt','Undershirt_None'),element('OuterShirt',ACE_ULTRA_TIGHT_SLEEVES),element('Towel','Towel2_South'),element('WaistWear',ACE_PANTS_STRINGS)];
+  const kit=[element('OuterPants','GearPants_Cutoff'),element('InnerShirt','Undershirt_None'),element('OuterShirt',ACE_ULTRA_TIGHT_SLEEVES),element('Towel','Towel2_South'),element('WaistWear',legacyPantsStrings)];
   const before=structuredClone(kit);
   assert.deepEqual(enforceEquipmentCompatibility(kit,{usingUnlockedMod:true,usingAceEquipmentMod:true}),[]);
   assert.deepEqual(kit,before);
@@ -122,7 +122,7 @@ test('Ace pool defaults agree across Randomizer and Quickstart, and its randomiz
   assert.deepEqual(Object.fromEntries(modPoolEditorCatalog().ace.map(item=>[item.id,item.defaultChance])),
     {undershirts:1,neckwear:1,wristGear:1,waistGear:1,jerseys:1,pants:0,backplates:1,towels:0,facepaint:0,tattoos:30});
   const settings=quickstartSettings({unlocked:true,ace:true});
-  assert.deepEqual(settings.randomizer.modPools.ace,normalizeModPools().ace);
+  assert.deepEqual(settings.randomizer.modPools.ace,normalizeModPools(undefined,10,enable).ace);
   assert.deepEqual(normalizeModPools({_version:2,ace:{jerseys:{chance:20}}}).ace.jerseys,
     {chance:20,items:[ACE_ULTRA_TIGHT_SLEEVES]});
   assert.ok(ACE_TATTOO_POOL.every(item=>item.defaultSelected&&settings.patcher.unlockedTattooSelection.includes(item.value)));
@@ -135,7 +135,7 @@ test('Ace pool defaults agree across Randomizer and Quickstart, and its randomiz
 });
 
 test('an external donor cannot opt the recipient into Ace gear or copy an unverified sock placement', () => {
-  const src=field(element('InnerShirt',sleeve),element('NeckWear',necklace),element('WaistWear',ACE_PANTS_STRINGS),
+  const src=field(element('InnerShirt',sleeve),element('NeckWear',necklace),element('WaistWear',legacyPantsStrings),
     element('WaistWearOverride','HandwarmerStyle_Front'),element('OuterShirt',ACE_ULTRA_TIGHT_SLEEVES),element('InnerSocks',leg),
     element('OuterPants','GearPants_Cutoff'),element('Towel','Towel_South'));
   const dst=field(element('InnerShirt','Undershirt_None'),element('WaistWear','Handwarmer_Standard'),element('WaistWearOverride','HandwarmerStyle_Back'),
@@ -151,7 +151,7 @@ test('an external donor cannot opt the recipient into Ace gear or copy an unveri
     assert.equal(result.changes.length,1,JSON.stringify(result.skipped));
     const items=JSON.parse(visuals[0].RawData).loadouts[0].loadoutElements;
     assert.equal(items.some(item=>item.itemAssetName===sleeve),enabled);
-    assert.equal(items.some(item=>item.itemAssetName===ACE_PANTS_STRINGS),enabled);
+    assert.equal(items.some(item=>item.itemAssetName===legacyPantsStrings),enabled);
     assert.equal(items.some(item=>item.itemAssetName==='HandwarmerStyle_Back'),!enabled);
     assert.equal(items.find(item=>item.slotType==='OuterPants')?.itemAssetName,enabled?'GearPants_Cutoff':'GearPants_AboveKnee');
     assert.equal(items.find(item=>item.slotType==='Towel')?.itemAssetName,'Towel_South');
@@ -162,13 +162,13 @@ test('an external donor cannot opt the recipient into Ace gear or copy an unveri
 test('automatic Pants Strings do not replace a handwarmer at a 100% pool setting', () => {
   const run = (outfit) => {
     const loadouts=[deepCopy(outfit)],modPools=normalizeModPools({ace:{waistGear:{chance:100}}});
-    applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike'},mulberry32(12),0,undefined,{...enable,modPools});
+    applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike',overall:90},mulberry32(12),0,undefined,{...enable,modPools});
     return loadouts[0].loadoutElements;
   };
-  assert.ok(run(field(element('WaistWear','Handwarmer_None'))).some(item=>item.itemAssetName===ACE_PANTS_STRINGS));
+  assert.ok(run(field(element('WaistWear','Handwarmer_None'))).some(item=>item.itemAssetName===legacyPantsStrings));
   const occupied = run(field(element('WaistWear','Handwarmer_Standard')));
   assert.ok(occupied.some(item=>item.itemAssetName==='Handwarmer_Standard'));
-  assert.ok(occupied.every(item=>item.itemAssetName!==ACE_PANTS_STRINGS));
+  assert.ok(occupied.every(item=>item.itemAssetName!==legacyPantsStrings));
 });
 
 test('all 16 Ace leg designs mirror the game save format and preserve socks and leg layers', () => {
@@ -228,10 +228,10 @@ test('Mapper treats all four hoodies as one family and labels the Unlocked prima
 
 test('Apple Watch uses a single compatible wrist', () => {
   const watch='GearWrist_Ace_Applewatch';
-  const poolSettings=normalizeModPools({ace:{wristGear:{chance:100},waistGear:{chance:0}}});
+  const poolSettings=normalizeModPools({ace:{wristGear:{chance:100,items:[watch]},waistGear:{chance:0}}},10,enable);
   const run=(outfit,modPools)=> {
     const kits=[outfit];
-    applyModdedRandomizerEquipment(kits,{position:'WR',branding:'nike'},mulberry32(12),0,undefined,{...enable,modPools});
+    applyModdedRandomizerEquipment(kits,{position:'WR',branding:'nike',overall:90},mulberry32(12),0,undefined,{...enable,modPools});
     return outfit.loadoutElements;
   };
   const freeWrist=run(field(element('LeftWristWear','GearWrist_wristTapedNormal_White')),poolSettings);

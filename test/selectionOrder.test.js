@@ -15,6 +15,7 @@ test('other selections use natural alphabetical ordering with placeholders and e
  const items=[{value:'z',label:'Zulu'},{value:'',label:'All Teams'},{value:'a',label:'Alabama'}];assert.deepEqual(values(Order.sortChoices('teams',items)),['','a','z']);assert.deepEqual(items.map(item=>item.value),['z','','a']);
 });
 test('removed summaries and jump navigation have no production generator',()=>{
- const source=fs.readFileSync(new URL('../src/renderer/refinements.js',import.meta.url),'utf8');assert.doesNotMatch(source,/function addScopeNotice|function addDialogSections|Who This Will Affect|headings\.forEach/);assert.match(source,/Change NIL Flags Across the Dynasty/);
+ const source=fs.readFileSync(new URL('../src/renderer/refinements.js',import.meta.url),'utf8');assert.doesNotMatch(source,/function addScopeNotice|function addDialogSections|Who This Will Affect|headings\.forEach/);
+ const workspace=fs.readFileSync(new URL('../src/renderer/focused-workspace.js',import.meta.url),'utf8');assert.match(workspace,/'nil-toggle': \['Set Player NIL Flags'/);
  const order=fs.readFileSync(new URL('../src/renderer/selection-order.js',import.meta.url),'utf8');assert.match(order,/option\.selected=selected\.has/);assert.doesNotMatch(order,/dispatchEvent/);
 });

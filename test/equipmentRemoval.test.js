@@ -9,8 +9,8 @@ import {auditRemovalCatalog} from '../scripts/audit-equipment-removal.mjs';
 test('all named assets in every inventory and the readable reference are accounted for',()=>{
  const audit=auditRemovalCatalog();assert.ok(audit.namedAssets>1100);assert.deepEqual(audit.missing,[]);
  assert.ok(audit.rows.filter(row=>row.sources.includes('docs/catalogs/gear-catalog-readable.md')).length>300);
- const ids=new Set(removalCatalog().map(item=>item.value));
  const choices=new Map([...removalCatalog(),...removalCatalog({usingAceEquipmentMod:true})].map(item=>[item.value,item]));
+ const ids=new Set(choices.keys());
  assert.ok(audit.rows.filter(row=>row.sources.includes('docs/catalogs/gear-catalog-readable.html')).length>300);
  for(const row of audit.rows.filter(row=>row.reason==='Offered'))for(const name of row.labels){const choice=choices.get(row.id);assert.ok(choice.label.includes(name)||choice.searchAliases.includes(name),`${row.id}: ${name} remains searchable`);}
  for(const item of [...REMOVAL_NAMED_ITEMS,...EQUIPMENT_ITEMS.filter(item=>item.slots.includes('InnerPants'))])assert.ok(ids.has(item.itemName),item.itemName);
