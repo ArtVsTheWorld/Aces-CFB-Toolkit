@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import PreviewPages from '../src/shared/previewPages.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import {loadEquipmentTables, snapshotVisualRawData} from '../src/main/tools/equi
 import {mapperPlayers, runEquipmentMapper} from '../src/main/tools/equipmentMapper/runner.js';
 import {saveFingerprint, takePlan} from '../src/main/tools/jersey/planStore.js';
 
-test('reviewing Schutt F7 to F7 Pro updates the exact helmet and facemask plan before backed-up Apply', {timeout:180000}, async t => {
+test('Schutt F7 to F7 Pro includes verified closest fits in the first Preview and writes that exact plan', {timeout:180000}, async t => {
   const source = path.resolve('../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEPRESZN');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mapper-helmet-review-'));
   t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
@@ -31,36 +32,29 @@ test('reviewing Schutt F7 to F7 Pro updates the exact helmet and facemask plan b
     sourceId:`catalog:HeadWear:${from}`, replacementId:`catalog:HeadWear:${to}`}];
 
   const initial = await runEquipmentMapper({...context, mode:'preview', options:{mods:{confirmed:true}, fingerprint, rules}});
-  const review = initial.details.conflictReview;
-  assert.equal(initial.details.canApply, false);
-  assert.equal(review.pending, true);
-  assert.equal(review.readyPlayers, 1);
-  assert.equal(review.groups.length, 1);
-  const [group] = review.groups;
-  assert.equal(group.requiresVerifiedFix, true);
-  assert.deepEqual(group.players.map(player => player.row), [2, 29]);
-  assert.match(group.reason, /Schutt F7 3 Bar RB.*Schutt F7 Pro/);
-  assert.equal(group.variants[0].changes[0].slot, 'FaceMask');
-  await assert.rejects(runEquipmentMapper({...context, mode:'apply', options:{planId:initial.planId}}), /Review the equipment conflicts/);
-  await assert.rejects(runEquipmentMapper({...context, mode:'preview', options:{reviewPlanId:initial.planId,
-    reviewDecisions:{groups:{[group.id]:'anyway'}}}}), /needs a verified facemask/);
-
-  const reviewed = await runEquipmentMapper({...context, mode:'preview', options:{reviewPlanId:initial.planId,
-    reviewDecisions:{players:{2:'fix',29:'skip'}}}});
-  assert.notEqual(reviewed.planId, initial.planId);
-  assert.equal(reviewed.details.conflictReview.pending, false);
-  assert.equal(reviewed.details.canApply, true);
-  assert.deepEqual(reviewed.details.changes.map(player => player.row), [2, 24]);
-  assert.match(reviewed.details.changes[0].changes[0].proposedValue, /Schutt F7 Pro/);
-  const fit = reviewed.details.changes[0].edits.find(edit => edit.slot === 'FaceMask');
-  assert.ok(fit.compatibilityFix);
+  assert.equal(initial.details.canApply, true);
+  assert.equal(initial.details.conflictReview, null);
+  assert.equal(initial.details.automaticFits.players, 2);
+  assert.equal(initial.details.automaticFits.groups.length, 1);
+  assert.equal(initial.details.automaticFits.groups[0].players, 2);
+  assert.deepEqual(initial.details.changes.map(player => player.row), playerRows);
+  const [fitted, retained] = initial.details.changes;
+  assert.match(fitted.changes[0].proposedValue, /Schutt F7 Pro/);
+  const fit = fitted.edits.find(edit => edit.slot === 'FaceMask');
+  assert.match(fit.automaticFitReason, /Facemask changed to fit the Schutt F7 Pro/);
+  assert.equal(fit.after.itemAssetName,'GearFaceMask_F7Pro3BarRB');
   assert.ok(facemaskAllowedForPositions(fit.after.itemAssetName, to, [players[0].position]));
-  assert.ok(!reviewed.details.changes[1].edits.some(edit => edit.slot === 'FaceMask'));
-  assert.equal(saveFingerprint(savePath), fingerprint, 'Neither preview wrote the save');
+  const group=initial.details.automaticFits.groups[0];
+  const page=PreviewPages.page(PreviewPages.createIndex(takePlan(initial.planId).previewRows),{filters:{automaticFit:group.id},size:1});
+  assert.equal(page.totalMatches,2);
+  assert.equal(page.previewPage.pages,2);
+  assert.equal(page.totalPreviewRows,3);
+  assert.equal(retained.edits.some(edit => edit.slot === 'FaceMask'),false);
+  assert.equal(saveFingerprint(savePath), fingerprint, 'Preview did not write the save');
 
-  const assignments = takePlan(reviewed.planId).assignments;
+  const assignments = takePlan(initial.planId).assignments;
   const expected = new Map(assignments.filter(change => change.field === 'RawData').map(change => [change.row, change.newValue]));
-  const applied = await runEquipmentMapper({...context, mode:'apply', options:{planId:reviewed.planId}});
+  const applied = await runEquipmentMapper({...context, mode:'apply', options:{planId:initial.planId}});
   assert.equal(applied.status, 'completed');
   assert.equal(saveFingerprint(applied.backupPath), fingerprint, 'Backup matches the original copy');
   const reopened = await loadEquipmentTables(savePath, schemaPath);

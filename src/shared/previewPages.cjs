@@ -29,11 +29,12 @@
     return {rows:[...source].map((row,index)=>({row,index})).sort((a,b)=>compare(a.row,b.row)||a.index-b.index).map(item=>item.row),text:new Map(),key:null,matches:null};
   }
   function page(index,{query='',filters={},page=0,size=PAGE_SIZE,sort=''}={}){
-    const needle=String(query??'').trim().toLowerCase(),selected=FIELDS.map(field=>String(filters?.[field]??'').trim()),fix=String(filters.fix??''),queue=filters.reviewQueue,key=JSON.stringify([needle,...selected,fix,queue,sort]);
+    const needle=String(query??'').trim().toLowerCase(),selected=FIELDS.map(field=>String(filters?.[field]??'').trim()),fix=String(filters.fix??''),queue=filters.reviewQueue,automaticFit=filters.automaticFit,key=JSON.stringify([needle,...selected,fix,queue,automaticFit,sort]);
     if(index.key!==key){
       index.matches=index.rows.filter(row=>{
         if(!FIELDS.every((field,i)=>!selected[i]||String(row?.[field]??'').trim()===selected[i]))return false;
         if(fix&&!row.changes?.some(change=>change.type===fix))return false;
+        if(automaticFit&&!row.automaticFits?.includes(automaticFit))return false;
         if ((queue === 'conflicts' && !row.compatibilityReason) || (queue === 'ready' && row.compatibilityReason)) return false;
         if(!needle)return true;
         if(!index.text.has(row))index.text.set(row,JSON.stringify(row).toLowerCase());

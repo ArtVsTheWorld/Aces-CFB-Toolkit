@@ -80,7 +80,8 @@ test('Mapper can assign cutoff pants and a towel in either order without conflic
  const unlocked=mapperCatalog({confirmed:true,unlocked:true,raw:true});
  const restricted=buildMapperPreview([player('GearPants_AboveKnee')],unlocked,[{action:'copy',replacementId:id('OuterPants',CUTOFF_PANTS),scope:'all'}]);
  assert.match(restricted.compatibilityWarnings[0].reason,/Towels cannot be worn with cutoff pants/);
- const reviewed=applyMapperReviewChoices(createMapperReviewSource(restricted,unlocked),{}).preview;
+ const review=createMapperReviewSource(restricted,unlocked);
+ const reviewed=applyMapperReviewChoices(review,{groups:{[review.groups[0].id]:'fix'}}).preview;
  assert.equal(reviewed.compatibilityWarnings.length,0);
  const reviewedGear=JSON.parse(reviewed.changes[0].newRawData).loadouts[0].loadoutElements;
  assert.equal(at(reviewedGear,'OuterPants'),CUTOFF_PANTS);

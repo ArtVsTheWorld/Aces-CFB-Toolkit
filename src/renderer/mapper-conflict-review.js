@@ -13,27 +13,26 @@ function openMapperConflictReview(preview,onSave,editRule){
     ...(!group.requiresVerifiedFix?[['anyway',labels.anyway,'Keep your mapping even if the gear clips or overlaps.']]:[])
   ];
   let groupIndex=0,page=0,query='',team='',busy=false;
-  for(const group of groups)decisions.groups[group.id]??='fix';
   const variants=new Map(groups.map(g=>[g.id,new Map(g.variants.map(v=>[v.id,v]))]));
   const action=(group,p)=>decisions.players[p.row]??decisions.groups[group.id];
   const variant=(group,p)=>variants.get(group.id).get(p.variantId);
-  const unresolved=()=>groups.reduce((total,g)=>total+g.players.filter(p=>action(g,p)==='fix'&&!variant(g,p).available).length,0);
+  const unresolved=()=>groups.reduce((total,g)=>total+g.players.filter(p=>!action(g,p)||action(g,p)==='fix'&&!variant(g,p).available).length,0);
   body.innerHTML=`<div class="mapper-review-nav"${groups.length===1?' hidden':''}><button type="button" class="button secondary" data-mcr-step="-1">Previous Conflict</button><label>Conflict Group<select data-mcr-group data-order="preserve">${groups.map((g,i)=>`<option value="${i}">${i+1} of ${groups.length} · ${g.players.length.toLocaleString()} players</option>`).join('')}</select></label><button type="button" class="button secondary" data-mcr-step="1">Next Conflict</button></div><div data-mcr-workspace></div>`;
   dialog.querySelector('[data-config-reset]').textContent='Reset Choices';
   dialog.querySelector('.configuration-footer [data-config-cancel]').textContent='Back';
   const changesMarkup=changes=>`<ul class="mapper-fix-changes">${changes.map(c=>`<li><strong>${escapeHtml(mapperSlotLabel(c.slot))}${c.loadout>0?` · Outfit ${c.loadout+1}`:''}</strong><span>${mapperItemCaption(c.before,c.beforeSource)} → ${mapperItemCaption(c.after,c.afterSource)}</span></li>`).join('')}</ul>`;
   const status=()=>{
     const count=unresolved();save.disabled=busy||count>0;
-    error.textContent=count?`${count.toLocaleString()} player${count===1?' has':'s have'} no verified fix. Choose another available action or edit the rule.`:'';
+    error.textContent=count?`${count.toLocaleString()} player${count===1?' needs':'s need'} a decision. Choose an available action or edit the rule.`:'';
     error.hidden=count===0;
-    const totals={fix:0,skip:0,anyway:0};for(const g of groups)for(const p of g.players)totals[action(g,p)]++;
+    const totals={fix:0,skip:0,anyway:0};for(const g of groups)for(const p of g.players){const choice=action(g,p);if(choice)totals[choice]++;}
     save.textContent='Update Preview';
     const ready=Number(review.readyPlayers??0).toLocaleString();
     dialog.querySelector('[data-config-dirty]').textContent=`${ready} other player changes ready · ${totals.fix.toLocaleString()} to fix · ${totals.skip.toLocaleString()} to skip${totals.anyway?` · ${totals.anyway.toLocaleString()} kept conflicts`:''}`;
   };
   const renderFix=()=>{
     const group=groups[groupIndex],v=group.variants.find(v=>v.id===body.querySelector('[data-mcr-variant]')?.value)??group.variants[0],host=body.querySelector('[data-mcr-fix-details]');
-    const actions=group.players.map(player=>action(group,player)),usingFix=actions.includes('fix');
+    const actions=group.players.map(player=>action(group,player)),usingFix=actions.includes('fix')||actions.includes(undefined);
     body.querySelector('[data-mcr-variant]').parentElement.hidden=!usingFix||group.variants.length===1;
     body.querySelector('[data-mcr-fix-title]').textContent=usingFix?'Additional Outfit Changes':'Your Conflict Choices';
     if(!usingFix){
@@ -46,7 +45,7 @@ function openMapperConflictReview(preview,onSave,editRule){
     const group=groups[groupIndex],needle=query.trim().toLocaleLowerCase(),matches=group.players.filter(p=>(!team||p.team===team)&&(!needle||[p.player,p.team,localizedPosition(p.position)].join(' ').toLocaleLowerCase().includes(needle))),pages=Math.max(1,Math.ceil(matches.length/50));page=Math.min(page,pages-1);
     const rows=matches.slice(page*50,(page+1)*50);
     body.querySelector('[data-mcr-count]').textContent=matches.length?`${page*50+1}–${Math.min((page+1)*50,matches.length)} of ${matches.length.toLocaleString()} players`:'No players match these filters.';
-    body.querySelector('[data-mcr-rows]').innerHTML=rows.map(p=>{const v=variant(group,p);return `<tr><td><strong>${escapeHtml(p.player)}</strong><small>${escapeHtml(p.team)} · ${escapeHtml(localizedPosition(p.position))}</small></td><td><select data-mcr-player="${p.row}" aria-label="Conflict choice for ${escapeHtml(p.player)}" data-order="preserve"><option value="">Use group (${labels[decisions.groups[group.id]]})</option>${groupChoices(group).map(([value])=>`<option value="${value}"${value==='fix'&&!v.available?' disabled':''}>${labels[value]}</option>`).join('')}</select></td><td>${v.available?`<details><summary>View Fix</summary>${changesMarkup(v.changes)}</details>`:'<span class="mapper-fix-unavailable">No verified fix</span>'}</td></tr>`;}).join('')||'<tr><td colspan="3">No matching players.</td></tr>';
+    body.querySelector('[data-mcr-rows]').innerHTML=rows.map(p=>{const v=variant(group,p);return `<tr><td><strong>${escapeHtml(p.player)}</strong><small>${escapeHtml(p.team)} · ${escapeHtml(localizedPosition(p.position))}</small></td><td><select data-mcr-player="${p.row}" aria-label="Conflict choice for ${escapeHtml(p.player)}" data-order="preserve"><option value="">${decisions.groups[group.id] ? `Use group (${labels[decisions.groups[group.id]]})` : 'Choose action'}</option>${groupChoices(group).map(([value])=>`<option value="${value}"${value==='fix'&&!v.available?' disabled':''}>${labels[value]}</option>`).join('')}</select></td><td>${v.available?`<details><summary>View Fix</summary>${changesMarkup(v.changes)}</details>`:'<span class="mapper-fix-unavailable">No verified fix</span>'}</td></tr>`;}).join('')||'<tr><td colspan="3">No matching players.</td></tr>';
     for(const select of body.querySelectorAll('[data-mcr-player]'))select.value=decisions.players[select.dataset.mcrPlayer]??'';
     body.querySelector('[data-mcr-page-label]').textContent=`Page ${page+1} of ${pages}`;body.querySelector('[data-mcr-page="-1"]').disabled=page===0;body.querySelector('[data-mcr-page="1"]').disabled=page===pages-1;
     status();
@@ -75,7 +74,7 @@ function openMapperConflictReview(preview,onSave,editRule){
     if(button.dataset.mcrEdit!==undefined){dialog.closeEditor();editRule(Number(button.dataset.mcrEdit));}
     else if(button.dataset.mcrStep){groupIndex+=Number(button.dataset.mcrStep);page=0;query='';team='';render();}else{page+=Number(button.dataset.mcrPage);renderRows();}
   });
-  dialog.querySelector('[data-config-reset]').onclick=()=>{decisions.groups=Object.fromEntries(groups.map(g=>[g.id,'fix']));decisions.players={};render();};
+  dialog.querySelector('[data-config-reset]').onclick=()=>{decisions.groups={};decisions.players={};render();};
   const close=dialog.closeEditor;dialog.closeEditor=()=>{if(!busy)close();};
   dialog.addEventListener('cancel',event=>{if(busy){event.preventDefault();event.stopImmediatePropagation();}},true);
   const setBusy=value=>{busy=value;for(const control of dialog.querySelectorAll('input,select,button'))control.disabled=value;if(!value){render();status();}};

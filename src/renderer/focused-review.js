@@ -62,14 +62,15 @@ function reviewEquipmentEdits(row, fix) {
     if (fix && change.type !== fix) continue;
     const label = equipmentCorrectionTitle(change.type ?? change.slot ?? 'Equipment');
     const side = label.match(/^(left|right)\s+(.+)$/i);
-    const key = JSON.stringify([side?.[2], change.currentValue, change.proposedValue, change.currentSource, change.proposedSource, change.colorNote]);
+    const note = change.colorNote;
+    const key = JSON.stringify([side?.[2], change.currentValue, change.proposedValue, change.currentSource, change.proposedSource, note]);
     const pair = side && edits.find(item => item.key === key && item.side && item.side !== side[1]);
     if (pair) {
       pair.label = side[2] + ' (both sides)';
       pair.side = null;
     } else {
       edits.push({ label, key, side: side?.[1], before: change.currentValue, after: change.proposedValue,
-        beforeSource: change.currentSource, afterSource: change.proposedSource, note: change.colorNote });
+        beforeSource: change.currentSource, afterSource: change.proposedSource, note });
     }
   }
   return edits;
@@ -88,6 +89,8 @@ function reviewComparison(edits, [before,after] = ['Current','Proposed']) {
 
 function reviewEquipmentReason(row, result) {
   const changes = row.changes ?? [];
+  const fitReasons = [...new Set(changes.map(change => change.automaticFitReason).filter(Boolean))];
+  if (fitReasons.length) return fitReasons.join(' ');
   if (changes.some(change => /towel/i.test(change.type) && /(?:none|removed|^no\b)/i.test(change.proposedValue)) &&
       changes.some(change => /cutoff/i.test(change.proposedValue))) return 'Cutoff pants are worn without a towel.';
   const note = changes.find(change => change.colorNote)?.colorNote;
@@ -134,8 +137,8 @@ function focusedMapperReview(result, readOnly) {
     const variants = new Map(group.variants.map(variant => [variant.id, variant]));
     return group.players.map(player => ({ player, group, variant: variants.get(player.variantId) }));
   });
-  const choice = entry => decisions.players[entry.player.row] ?? decisions.groups[entry.group.id] ?? 'fix';
-  const unresolved = () => entries.filter(entry => choice(entry) === 'fix' && !entry.variant?.available).length;
+  const choice = entry => decisions.players[entry.player.row] ?? decisions.groups[entry.group.id] ?? (review.pending ? '' : 'fix');
+  const unresolved = () => entries.filter(entry => !choice(entry) || choice(entry) === 'fix' && !entry.variant?.available).length;
   return {entries, decisions, choice, unresolved, enabled: !readOnly, pending: review.pending,
     readyPlayers: review.readyPlayers};
 }
@@ -148,7 +151,7 @@ function focusedMapperBody(row, conflict, mapper) {
   }
   const additional = (variant?.changes ?? []).map(change => ({label:mapperSlotLabel(change.slot),...change}));
   const edits = [...requested,...additional.map(change => ({...change,label:change.label + ' (proposed fix)'}))];
-  const ruleIndex = player.ruleIndexes?.[0];
+  const ruleIndexes = player.ruleIndexes ?? [];
   const actions = mapperReviewChoices.filter(([action]) => (action !== 'fix' || variant?.available) &&
     (action !== 'anyway' || !group.requiresVerifiedFix));
   return `<p class="focused-review-reason focused-conflict"><strong>${group.requiresVerifiedFix ? 'Blocked until reviewed.' : 'Equipment conflict.'}</strong> ${escapeHtml(group.reason)}</p>
@@ -157,7 +160,7 @@ function focusedMapperBody(row, conflict, mapper) {
     ${mapper.enabled ? `<div class="focused-mapper-actions" role="group" aria-label="Conflict choice for this player">
       ${actions.map(([action,label]) => `<button class="button secondary" data-fr-conflict-choice="${action}" type="button"
       aria-pressed="${mapper.choice(conflict) === action}">${label}</button>`).join('')}
-      ${Number.isInteger(ruleIndex) ? `<button class="button secondary" type="button" data-mapper-conflict-rule="${ruleIndex}">Edit Rule</button>` : ''}
+      ${ruleIndexes.map(ruleIndex => `<button class="button secondary" type="button" data-mapper-conflict-rule="${ruleIndex}">Edit Rule${ruleIndexes.length > 1 ? ' ' + (ruleIndex + 1) : ''}</button>`).join('')}
     </div>` : ''}
     ${reviewComparison(edits)}
     ${mapper.enabled ? '<div class="focused-mapper-actions"><button class="button secondary" type="button" data-mapper-review-conflicts>Group Choices &amp; Exceptions</button></div>' : ''}`;
@@ -180,6 +183,8 @@ function focusedReviewScope(output, result, page, view) {
   const summaryCount = result.summary?.find(entry => /^(?:players (?:changed|updated|regenerated|to replace)|nil flags (?:to change|changed)|changes proposed)$/i.test(entry.label))?.value;
   const count = Number(result.details?.changedPlayers ?? result.details?.impact?.changing ?? summaryCount ?? result.details?.totalPreviewRows ?? page.totalPreviewRows);
   const blocking = result.details?.canApply === false || view.blocked;
+  const automaticCount = result.details?.automaticFits?.players ?? 0;
+  const automaticScope = automaticCount ? ` · ${reviewNumber(automaticCount)} with automatic fits` : '';
   const conflictAction = bar.querySelector('[data-fr-update-conflicts]');
   if (view.mapper?.enabled && (view.mapper.pending || view.mapperDirty)) {
     const conflicts = view.mapper.entries.length;
@@ -201,8 +206,8 @@ function focusedReviewScope(output, result, page, view) {
     const pending = view.mapperDirty ? unresolved : conflicts;
     const headline = pending ? `${reviewNumber(pending)} ${pending === 1 ? 'player needs review' : 'players need review'}` :
       `${reviewNumber(conflicts)} conflict ${conflicts === 1 ? 'decision' : 'decisions'} ready`;
-    title.textContent = `${headline}${Number.isFinite(ready) ? ` · ${reviewNumber(ready)} other player${ready === 1 ? '' : 's'} ready` : ''}`;
-    note.textContent = unresolved ? `${reviewNumber(unresolved)} without a verified fix. Choose Edit Rule or Skip Player.` :
+    title.textContent = `${headline}${Number.isFinite(ready) ? ` · ${reviewNumber(ready)} other player${ready === 1 ? '' : 's'} ready` : ''}${automaticScope}`;
+    note.textContent = unresolved ? 'Choose how to handle each remaining conflict.' :
       'Update Preview to confirm the reviewed changes before Apply.';
     button.hidden = true;
     if (!conflictAction) bar.append(update);
@@ -224,7 +229,7 @@ function focusedReviewScope(output, result, page, view) {
     conflictAction?.remove();
     button.hidden = false;
     button.textContent = count ? `Apply to ${reviewNumber(count)} Player${count === 1 ? '' : 's'}` : 'Apply';
-    title.textContent = `${reviewNumber(page.totalMatches)} matching · ${blocking ? 'Apply unavailable' : `${reviewNumber(count)} will change`}`;
+    title.textContent = `${reviewNumber(page.totalMatches)} matching · ${blocking ? 'Apply unavailable' : `${reviewNumber(count)} will change`}${automaticScope}`;
     note.textContent = blocking ? 'Resolve the issue above, then build a new preview.' : count ? 'A backup will be created.' : 'There are no changes to apply.';
     if (result.resultKind === 'roster-generator' && count && !blocking) note.textContent += ' This replaces players on the selected teams' +
       (result.details.statisticsReset ? ' and resets their season and career stats.' : '.');
@@ -270,6 +275,7 @@ function mountFocusedReview(output, result, archive) {
   const facets = archive?.facets ?? details.previewFacets ?? Object.fromEntries(ToolkitPreviewPages.FIELDS.map(field =>
     [field,[...new Set(allRows.map(row => row[field]).filter(Boolean))].sort()]));
   const equipment = focusedEquipmentKinds.has(result.resultKind);
+  const automaticFits = details.automaticFits;
   const initial = index ? ToolkitPreviewPages.page(index, {size: 100}) : {
     changes: details.changes ?? [], totalMatches: details.totalMatches ?? details.totalPreviewRows ?? details.changes?.length ?? 0,
     totalPreviewRows: details.totalPreviewRows, previewPage: details.previewPage
@@ -310,6 +316,11 @@ function mountFocusedReview(output, result, archive) {
           return `<button type="button" class="button secondary" data-fr-mapper-bulk="${action}" ${count ? '' : 'disabled'}>${label} · ${reviewNumber(count)}</button>`;
         }).join('')}
         <p class="focused-review-tally">Fix and Keep apply only where allowed.</p>
+      </div></details>` : ''}
+      ${automaticFits?.players ? `<details class="focused-review-filters focused-review-menu" data-fr-automatic><summary>Automatic Fits · ${reviewNumber(automaticFits.players)}</summary><div>
+        ${automaticFits.groups.map(group => `<button type="button" class="button secondary" data-fr-automatic-fit="${escapeHtml(group.id)}"
+          aria-label="${escapeHtml(`Show ${reviewNumber(group.players)} players with ${group.before} changed to ${group.after}`)}">
+          ${escapeHtml(group.before)} → ${escapeHtml(group.after)} · ${reviewNumber(group.players)}</button>`).join('')}
       </div></details>` : ''}
       <div class="focused-review-chips" data-fr-chips hidden></div>
     </div>
@@ -413,7 +424,7 @@ function mountFocusedReview(output, result, archive) {
       <span><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ?
         !view.mapper.pending && item.conflictDecision === 'fix' ? '<small>Verified fit included</small>' :
         `<small class="focused-conflict" data-fr-row-decision=${i}>${escapeHtml(mapperDecisionLabel(conflictRows.get(reviewRowKey(item))))}</small>` :
-      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : ''}</span></button></div>`).join('');
+      view.real ? `<small>${realPlayerActionLabels[item.action ?? 'unavailable']}</small>` : item.automaticFits?.length ? '<small>Automatic fit included</small>' : ''}</span></button></div>`).join('');
     bindTeamLogoFallbacks(records);
     const info = page.previewPage;
     pages.hidden = !info || info.pages <= 1;
@@ -434,7 +445,8 @@ function mountFocusedReview(output, result, archive) {
     const selectedFacets = [...root.querySelectorAll('[data-fr-facet]:not([data-fr-facet="week"])')]
       .filter(field => field.value).map(field => field.selectedOptions[0]?.textContent);
     const sortLabel = view.sort ? root.querySelector('[data-fr-sort]').selectedOptions[0]?.textContent : '';
-    const active = [...selectedFacets,sortLabel].filter(Boolean);
+    const fitGroup = automaticFits?.groups.find(group => group.id === view.filters.automaticFit);
+    const active = [...selectedFacets,sortLabel,fitGroup && `${fitGroup.before} → ${fitGroup.after}`].filter(Boolean);
     chips.hidden = !active.length;
     chips.innerHTML = active.length ? `<span>${escapeHtml(active.join(' · '))}</span><button type="button" class="button secondary" data-fr-clear>Clear</button>` : '';
     drawDetail(row);
@@ -469,7 +481,7 @@ function mountFocusedReview(output, result, archive) {
   }
 
   function mapperDecisionLabel(entry) {
-    const action = view.mapper.decisions.players[entry.player.row];
+    const action = view.mapper.choice(entry);
     if (action === 'skip') return 'Will skip';
     if (action === 'anyway') return 'Keep conflict';
     if (action === 'fix') return 'Use verified fix';
@@ -593,7 +605,18 @@ function mountFocusedReview(output, result, archive) {
       refresh();
     } else if (button.matches('[data-fr-queue]')) {
       view.filters.reviewQueue = button.dataset.frQueue;
+      delete view.filters.automaticFit;
       root.querySelectorAll('[data-fr-queue]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      refresh();
+    } else if (button.matches('[data-fr-automatic-fit]')) {
+      view.filters.automaticFit = button.dataset.frAutomaticFit;
+      if (view.mapper?.pending) {
+        view.filters.reviewQueue = 'ready';
+        root.querySelectorAll('[data-fr-queue]').forEach(item => item.setAttribute('aria-pressed',String(item.dataset.frQueue === 'ready')));
+      }
+      const menu = button.closest('details');
+      menu.open = false;
+      menu.querySelector('summary').focus({preventScroll:true});
       refresh();
     } else if (button.matches('[data-fr-clear]')) {
       view.query = view.sort = '';
@@ -630,7 +653,7 @@ function mountFocusedReview(output, result, archive) {
     }
   });
   view.openFirstConflict = () => {
-    const entry = view.mapper.entries.find(item => view.mapper.choice(item) === 'fix' && !item.variant?.available) ?? view.mapper.entries[0];
+    const entry = view.mapper.entries.find(item => !view.mapper.choice(item) || view.mapper.choice(item) === 'fix' && !item.variant?.available) ?? view.mapper.entries[0];
     const player = currentPage.changes.find(row => reviewRowKey(row) === String(entry.player.row));
     root.dataset.frView = 'detail';
     if (player) {

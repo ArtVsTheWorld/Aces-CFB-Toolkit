@@ -91,7 +91,7 @@ test('combined bundle conflicts keep requested slots locked and Skip leaves the 
   assert.equal(result.compatibilityWarnings.length,1);
   const source=createMapperReviewSource(result,catalog);
   assert.equal(applyMapperReviewChoices(source,{players:{1:'skip'}}).preview.changes.length,0);
-  const fixed=applyMapperReviewChoices(source,{});
+  const fixed=applyMapperReviewChoices(source,{players:{1:'fix'}});
   const final=JSON.parse(fixed.preview.changes[0].newRawData).loadouts[0].loadoutElements;
   assert.ok(final.some(item=>item.itemAssetName===relaxed));
   assert.ok(final.some(item=>item.itemAssetName===wrist('Right','White').itemAssetName));
