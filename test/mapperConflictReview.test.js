@@ -122,6 +122,23 @@ test('close helmet pairings preserve the mask design and fall back only when the
  assert.equal(asset(plan([fallback]).changes[0].newRawData,'FaceMask'),fallback);
  assert.deepEqual(plan([fallback,alternate]).compatibilityWarnings.map(w=>w.row),[1]);
 });
+test('AEA 1.71 automatically fits the visible 3 Bar RB instead of the Myles Garrett Custom',()=>{
+ const from='GearHelmet_SchuttF7',to='GearHelmet_SchuttF7Pro',oldMask='GearFaceMask_F73BarRB';
+ const catalog=mapperCatalog({confirmed:true,unlocked:true,ace:true});
+ const rules=[{action:'replace',sourceId:id('HeadWear',from),replacementId:id('HeadWear',to),matchMode:'asset',scope:'all'}];
+ const players=[
+   player(1,[e('HeadWear',from),e('FaceMask',oldMask)],{position:'DT'}),
+   player(2,[e('HeadWear',from),e('FaceMask','GearFaceMask_F7Robot')])
+ ];
+ const fixed=includeAutomaticMapperFits(buildMapperPreview(players,catalog,rules),catalog);
+ assert.deepEqual(fixed.compatibilityWarnings,[]);
+ assert.equal(asset(fixed.changes[0].newRawData,'FaceMask'),'GearFaceMask_F7Pro3BarLB');
+ const matching=catalog.items.find(item=>item.asset==='GearFaceMask_F7Pro3BarLB');
+ assert.equal(matching?.name,'Schutt F7 Pro 3 Bar RB');
+ assert.equal(catalog.items.find(item=>item.asset==='GearFaceMask_F7Pro3BarRB')?.name,'Schutt F7 Pro Myles Garrett Custom');
+ assert.equal(asset(fixed.changes[1].newRawData,'FaceMask'),'GearFaceMask_F7Robot');
+ assert.equal(fixed.changes[1].edits.length,1);
+});
 test('a cutoff repair involving multiple visible changes stays in the decision queue',()=>{
  const players=[player(1,[e('OuterPants','GearPants_AboveKnee'),e('OuterShirt','Gear_JerseyStyle_SleeveTight'),e('Towel','Towel_South')])];
  const preview=includeAutomaticMapperFits(buildMapperPreview(players,lib,[copy('OuterPants','GearPants_Cutoff')]),lib);

@@ -1,7 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {mapperCompatibilityIssue} from './core.js';
 import {mapperDigest,mapperElements,resolveMapperSlot,mapperItemPresentation} from './library.js';
-import {equipmentItem,equipmentSemantics,equipmentModContext} from '../equipment/catalog.js';
+import {equipmentItem,equipmentDisplayName,equipmentSemantics,equipmentModContext} from '../equipment/catalog.js';
 import {RELAXED_TEE_REPLACEMENTS,relaxedTeeJerseyConflict,relaxedTeeNeckwearConflict,sleeveUndershirtConflict,armAccessoryRestrictions,equippedMask,isHangingMouthpiece} from '../equipment/core/compatibility.js';
 import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,CUTOFF_KNEE_BRACE_CONFLICT,KNEE_BRACE_SLOTS,removeCutoffKneeBraces,compatibleSleevelessShirt,stockSleevelessConflict} from '../equipment/core/uniformCompatibility.js';
 import {introducedMapperConflicts} from './compatibilityFacts.js';
@@ -16,10 +16,10 @@ function indexFor(library){
   if(!libraryIndexes.has(library))libraryIndexes.set(library,new Map(library.items.filter(i=>i.copyable!==false&&!i.assignmentIssue).map(i=>[i.slot+'|'+i.asset,i])));
   return libraryIndexes.get(library);
 }
-// The catalog's design names distinguish visible profiles (2 Bar, 3 Bar RB,
-// Robot Jagged, Full Cage, and so on). Keep the entire design suffix.
+// A mod can repurpose a mask ID for a different design. Compare the visible
+// styles from the selected equipment catalog and keep the entire suffix.
 function facemaskStyle(asset,options){
-  const name=equipmentItem(asset,options)?.displayName;
+  const name=equipmentItem(asset,options) ? equipmentDisplayName(asset,options) : null;
   return name?.replace(/^(?:Schutt F7 Pro|Schutt F7|SpeedFlex|Axiom|Light|Vicis Zero ?2|Vicis Trench|Vicis|Revo Speed|Revo|Vintage)\s+/i,'').trim().toLowerCase().replace(/fullcage/g,'full cage');
 }
 function closeFacemaskRank(before,after,options,available){
