@@ -342,13 +342,15 @@ function bindConfirmedTool(toolId) {
     output.querySelector('h2').focus({preventScroll:true});
   }
 
-  const toolsAction = '<button type="button" class="button" data-direct-tools>Back to Tools</button>';
+  const toolsAction = (primary = true) => `<button type="button" class="button${primary ? '' : ' secondary'}" data-direct-tools>Back to Tools</button>`;
   const editAction = `<button type="button" class="button secondary" data-direct-edit>${reset ? 'Back to Reset' : 'Edit Setup'}</button>`;
-  const historyAction = () => executionId ? '<button type="button" class="button secondary" data-direct-history>View in History</button>' : '';
-  const showFailure = (name, message, recovery) => showStage('error', reset ? 'Equipment reset stopped' : 'NIL update stopped',
+  const historyAction = (primary = false) => executionId ? `<button type="button" class="button${primary ? '' : ' secondary'}" data-direct-history>View in History</button>` : '';
+  const showFailure = (name, message, recovery, hasBackup = false) => showStage('error', reset ? 'Equipment reset stopped' : 'NIL update stopped',
     `<p class="direct-save-name">${name}</p><p class="notice direct-result-error" role="alert">${recovery}</p>
       <details class="focused-review-extra"><summary>Technical Details</summary><div>${escapeHtml(message)}</div></details>`,
-    `${editAction}${historyAction()}${toolsAction}`);
+    hasBackup && executionId
+      ? `${editAction}${toolsAction(false)}${historyAction(true)}`
+      : `${editAction}${historyAction()}${toolsAction()}`);
 
   output.addEventListener('click', async event => {
     const action = event.target.closest('button');
@@ -382,7 +384,9 @@ function bindConfirmedTool(toolId) {
     if (invalid) { toast(invalid); return; }
     const active = state.activeSave;
     const options = collectOptions(toolId);
-    const name = escapeHtml(active.name ?? reviewSaveName(active.path));
+    const scope = reset ? 'Entire save' : selectSummary('nil-teams', 'All teams');
+    const hasPlayerFilters = !reset && ['playerRows','positions','classes','skinToneGroups','redshirtStatuses'].some(key => options[key]?.length);
+    const name = escapeHtml([active.name ?? reviewSaveName(active.path), scope, hasPlayerFilters && 'Player filters applied'].filter(Boolean).join(' · '));
     const nilAction = options.targetValue ? 'Restrict in-game editing' : 'Allow in-game editing';
     const message = reset
       ? 'Restore original EA outfits and use base-game gear for other eligible players. This clears unprotected tattoos.'
@@ -407,7 +411,7 @@ function bindConfirmedTool(toolId) {
       if (result.failure) {
         showFailure(name, result.failure.message, result.failure.writeMayHaveStarted
           ? 'A backup was created. Open this run in History for the backup before retrying.'
-          : 'The tool stopped before writing. The save is unchanged.');
+          : 'The tool stopped before writing. The save is unchanged.', result.failure.writeMayHaveStarted);
         return;
       }
       const values = Object.fromEntries(result.summary.map(item => [item.label,Number(item.value)]));
@@ -416,7 +420,8 @@ function bindConfirmedTool(toolId) {
       const restored = values['Original EA outfits restored'] ?? 0;
       const count = reset ? restored + copies : (values['NIL flags changed'] ?? values['NIL flags to change'] ?? 0);
       const noChanges = result.status === 'no-changes';
-      const title = noChanges ? (skipped ? 'No outfits reset' : 'No changes needed') : reset ? 'Equipment reset complete' : 'NIL changes complete';
+      const emptyTitle = skipped ? 'No outfits reset' : !reset && !values['Players matched'] ? 'No players matched' : 'No changes needed';
+      const title = noChanges ? emptyTitle : reset ? 'Equipment reset complete' : 'NIL changes complete';
       const lead = reset ? (noChanges ?
         (skipped ? 'No outfits changed. Some players could not be reset safely.' : 'Eligible outfits already match the reset.') :
         `${reviewNumber(count)} ${count === 1 ? 'player outfit was' : 'player outfits were'} reset.`) :
@@ -435,8 +440,8 @@ function bindConfirmedTool(toolId) {
         <dl class="direct-result-metrics">${metrics.map(([label,value]) => `<div><dt>${label}</dt><dd>${reviewNumber(value)}</dd></div>`).join('')}</dl>
         <div class="direct-backup-status" data-backed-up="${Boolean(result.backupPath)}"><strong>${backup}</strong>
           ${executionId ? '<span>Open this run in History for its report and backup details.</span>' : ''}</div>
-        ${warnings.map(warning => `<p class="muted direct-result-warning">${escapeHtml(warning)}</p>`).join('')}`,
-        `${editAction}${historyAction()}${toolsAction}`);
+        ${warnings.map(warning => `<p class="${skipped ? 'notice warning' : 'muted'} direct-result-warning">${escapeHtml(warning)}</p>`).join('')}`,
+        `${editAction}${historyAction()}${toolsAction()}`);
     } catch (error) {
       if (!output.isConnected || state.activeSave !== active || state.page !== toolId) return;
       const {message} = readableError(error);
