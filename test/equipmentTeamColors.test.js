@@ -31,6 +31,40 @@ test("all requested team tape distributions, aliases, and unknown-team defaults 
   for (const team of ["South Carolina", "Miami (OH)", "Sam Houston", "Oregon", "Georgia Tech", "East Point", "Shanks U", "Unknown"]) assert.deepEqual(defaultTeamTapeWeights(team), { white: 95, black: 5, primary: 0, secondary: 0 }, team);
 });
 
+test("default tape moves only matching neutral weights and keeps saved overrides", () => {
+  const army = {primary:"#28282c",secondary:"#c2b38d",source:"stock-home"};
+  const unc = {primary:"#d1d1e0",secondary:"#6992c7",source:"stock-home"};
+  const houston = {primary:"#b71e2e",secondary:"#d1d1e0",source:"stock-home"};
+  const builder = {primary:"#d1d1e0",secondary:"#28282c",source:"teambuilder"};
+  const fallback = {primary:"#282e42",secondary:"#2b3f39",source:"save-fallback"};
+  assert.deepEqual(defaultTeamTapeWeights("Army West Point",army), {white:0,black:0,primary:100,secondary:0});
+  assert.deepEqual(defaultTeamTapeWeights("North Carolina",unc), {white:0,black:5,primary:95,secondary:0});
+  assert.deepEqual(defaultTeamTapeWeights("Houston",houston), {white:0,black:0,primary:30,secondary:70});
+  assert.deepEqual(defaultTeamTapeWeights("Custom school",builder), {white:0,black:0,primary:95,secondary:5});
+  assert.deepEqual(defaultTeamTapeWeights("Fallback",fallback), {white:95,black:5,primary:0,secondary:0});
+  const override={white:0,black:35,primary:0,secondary:65};
+  assert.deepEqual(teamTapeWeights("Army",{army:override},army),override);
+});
+
+test("the independent tape pass rolls Army and North Carolina's routed defaults", () => {
+  const records=Array.from({length:400},(_,row)=>player(row,row<200?1:2));
+  const visuals=records.map(visual);
+  const result=applyGlobalEquipmentFixes(records,visuals,10,{
+    unlockedRecolorFix:true,tapeColorMode:"distribution",unlockedColorTheme:"secondary",
+    teamNames:new Map([[1,"Army"],[2,"North Carolina"]]),seed:27,
+    accessoryPalettes:{army:{primary:"#28282c",secondary:"#c2b38d"},"north carolina":{primary:"#d1d1e0",secondary:"#6992c7"}}
+  });
+  const army=result.unlockedRecolorChanges.filter(change=>change.team==="Army");
+  const unc=result.unlockedRecolorChanges.filter(change=>change.team==="North Carolina");
+  assert.equal(army.length,200);
+  assert.equal(unc.length,200);
+  assert.ok(army.every(change=>change.tapeColor==="primary" && change.colorTheme==="secondary"));
+  const black=unc.filter(change=>change.tapeColor==="black").length;
+  assert.ok(black>0&&black<25,black);
+  assert.ok(unc.every(change=>["primary","black"].includes(change.tapeColor)));
+  assert.equal(slots(visuals[0].RawData).get("LeftSpat"),"GearSpats_spatThin_TeamColor");
+});
+
 test("old single-color tape settings migrate to 100% distributions and invalid mixes fail before Preview", () => {
   const overrides = normalizeTeamTapeColors({ Georgia: "white", Oregon: "black" });
   assert.deepEqual(teamTapeWeights("GEORGIA", overrides), { white: 100, black: 0, primary: 0, secondary: 0 });

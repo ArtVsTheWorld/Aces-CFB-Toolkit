@@ -316,8 +316,7 @@ function openConfigurationEditor(source, defaults, specification, refresh) {
     const query = tapeSearch.value.trim().toLowerCase(); draft.querySelectorAll("[data-tape-team-row]").forEach(row => row.hidden = !row.dataset.tapeTeamRow.includes(query));
     configurationRead(draft, "tape-team-empty").hidden = [...draft.querySelectorAll("[data-tape-team-row]")].some(row => !row.hidden);
   });
-  const accessorySearch = configurationRead(draft, "accessory-team-search");
-  accessorySearch?.addEventListener("input", () => filterTeamColorRows(draft, "accessory", accessorySearch.value));
+  bindAccessoryTeamPresets(draft);
   dialog.querySelector("[data-config-reset]").addEventListener("click", () => {
     for (const [id, value] of Object.entries(defaults)) setConfigurationValue(configurationRead(draft, id), value);
     if (configurationRead(draft, 'equipment-donor')) {
@@ -372,6 +371,7 @@ function syncConfigurationDraft(root) {
     control("accessory-color-total").textContent = `Total: ${total}% — must equal 100%.`;
     control("accessory-color-total").classList.toggle("invalid", total !== 100);
     root.querySelectorAll("[data-tape-team-row],[data-accessory-team-row]").forEach(syncTeamTapeWeights);
+    syncAccessoryTeamEditor(root);
   }
   if (control("db-total")) {
     const total = [...root.querySelectorAll(".db-percent")].reduce((sum, input) => sum + Number(input.value), 0);

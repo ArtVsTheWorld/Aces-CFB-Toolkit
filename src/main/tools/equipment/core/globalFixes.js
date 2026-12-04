@@ -551,7 +551,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       : unlockedColorTheme === 'random' ? EVEN_ACCESSORY_COLOR_WEIGHTS : null;
     const theme = unlockedColorTheme === 'random' ? EQUIPMENT_COLOR_THEMES[Math.floor(recolorRng() * EQUIPMENT_COLOR_THEMES.length)]
       : accentWeights ? rollAccessoryColorTheme(recolorRng, accentWeights) : unlockedColorTheme;
-    const tapeColor = (options.tapeColorMode ?? 'accessory') === 'accessory' ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(team, tapeColors));
+    const tapeColor = (options.tapeColorMode ?? 'accessory') === 'accessory' ? theme : rollAccessoryColorTheme(tapeRng, teamTapeWeights(team, tapeColors, palette));
     const tapeSlotColors = options.quickstartTapeDefaults === true && (options.tapeColorMode ?? 'accessory') === 'accessory'
       ? defaultTeamTapeSlotColors(team) : {};
     const accentRandom = mulberry32((seed ^ 0xACCE5705 ^ visualsRow) >>> 0);

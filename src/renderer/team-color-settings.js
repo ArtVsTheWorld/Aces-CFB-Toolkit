@@ -15,20 +15,109 @@ function teamCleatColorReviewRows(){
   const groups=new Map();for(const select of content.querySelectorAll('[data-cleat-team]')){const label=select.selectedOptions[0]?.textContent??'No Change';if(!groups.has(label))groups.set(label,[]);groups.get(label).push(select.closest('[data-cleat-team-row]').querySelector('strong').textContent);}
   return [...groups].map(([label,teams])=>['Cleat Colors — '+label,teams.join(', ')]);
 }
+const TEAM_MIX_COLORS = [["white", "White"], ["black", "Black"], ["primary", "Team Primary"], ["secondary", "Team Secondary"]];
+const TEAM_ACCESSORY_PRESETS = {
+  "primary-first": {white:0,black:0,primary:65,secondary:35},
+  "secondary-first": {white:0,black:0,primary:35,secondary:65},
+};
+
+function accessoryTeamPresetMarkup(teams) {
+  if (!teams.length) return '<p class="muted">No teams are available.</p>';
+  return `<div class="accessory-team-toolbar">
+    <label>Team<select data-accessory-team-picker>${teams.map(team => `<option value="${escapeHtml(team.name.toLowerCase())}">${escapeHtml(team.name)}</option>`).join("")}</select></label>
+    <label>Preset<select data-accessory-team-preset><option value="team-default">Team Default</option><option value="primary-first">Primary First</option><option value="secondary-first">Secondary First</option></select></label>
+    <button type="button" class="button secondary" data-apply-accessory-preset="team">Apply to Team</button>
+  </div>
+  <div class="accessory-effective-mix" data-accessory-effective hidden>
+    <strong>Effective Mix</strong><div class="accessory-effective-colors" aria-live="polite" aria-atomic="true">${TEAM_MIX_COLORS.map(([color,label]) => `<span><i class="tape-color-swatch" data-effective-swatch="${color}" aria-hidden="true"></i>${label.replace("Team ", "")} <strong data-effective-percent="${color}">—</strong></span>`).join("")}</div>
+  </div>`;
+}
+
 function teamColorDistributionMarkup(prepared, kind) {
   const tape = kind === "tape", prefix = tape ? "tape-team" : "accessory-team", title = tape ? "Tape Color" : "Accessory Color";
-  const colors = [["white", "White"], ["black", "Black"], ["primary", "Team Primary"], ["secondary", "Team Secondary"]];
   const rows = prepared.teams.map((team, index) => {
     const name = team.name.toLowerCase(), defaults = (tape ? prepared.tapeColorDefaults : prepared.accessoryColorDefaults)?.[name] ?? { white: 95, black: 5, primary: 0, secondary: 0 };
-    const palette = prepared.teamColors?.[name];
+    const palette = prepared.teamColors?.[name], slots = prepared.teamColorSlots?.[name];
     const fallback = palette?.source === 'save-fallback' ? '<small class="muted">Home jersey unverified</small>' : '';
-    return `<div class="tape-team-row" data-${tape ? "tape-team-row" : "accessory-team-row"}="${escapeHtml(name)}"><div class="tape-team-name"><img data-team-logo src="${forceLogoUrl(team.name)}" alt=""><div><strong>${escapeHtml(team.name)}</strong>${fallback}</div></div>${colors.map(([color, label]) => {
+    const dataset = tape ? `data-tape-team-row="${escapeHtml(name)}"` :
+      `data-accessory-team-row="${escapeHtml(name)}" data-neutral-white="${escapeHtml(slots?.white ?? 'white')}" data-neutral-black="${escapeHtml(slots?.black ?? 'black')}" ${index ? 'hidden' : ''}`;
+    return `<div class="tape-team-row" ${dataset}><div class="tape-team-name"><img data-team-logo src="${forceLogoUrl(team.name)}" alt=""><div><strong>${escapeHtml(team.name)}</strong>${fallback}</div></div>${TEAM_MIX_COLORS.map(([color, label]) => {
       const hex = color === "white" ? "#ffffff" : color === "black" ? "#000000" : palette?.[color];
       const swatch = hex ? `<svg class="tape-color-swatch" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="${hex}"/></svg>` : "";
       return `<div class="tape-weight"><label for="${prefix}-color-${index}-${color}" title="${escapeHtml(label + (hex ? ': ' + hex : ''))}">${swatch}${label.replace("Team ", "")}</label><div class="input-suffix"><input class="input" id="${prefix}-color-${index}-${color}" ${tape ? `data-tape-team="${escapeHtml(name)}" data-tape-color="${color}"` : `data-accessory-team="${escapeHtml(name)}" data-accessory-team-color="${color}"`} type="number" min="0" max="100" step="1" value="${defaults[color]}" aria-label="${escapeHtml(label)} ${title.toLowerCase()} percentage for ${escapeHtml(team.name)}"><span>%</span></div></div>`;
     }).join("")}<div class="tape-total"><span ${tape ? "data-tape-total" : "data-accessory-team-total"}>Total: 100%</span><button class="button secondary" type="button" ${tape ? "data-balance-tape" : "data-balance-accessory-team"}>Balance to 100%</button></div></div>`;
   }).join("");
-  return `<details class="tape-team-settings" id="${tape ? 'tape-distribution-settings' : 'accessory-team-distribution-settings'}" ${tape ? "" : "hidden"}><summary><strong>${title} by Team</strong><span>White, black, team primary, or team secondary</span></summary><p class="muted">${tape ? "Each player rolls a tape color separately from their accessory color." : "Each player rolls one accessory color from their team's mix. Match Tape to Player Accessory Color uses that same result, without a second roll."} Each row must total 100%. Swatches show the stock home jersey colors. TeamBuilder and unverified teams use save colors.</p><input class="input" id="${tape ? 'tape-team' : 'accessory-team'}-search" type="search" placeholder="Find a team" aria-label="Find a team for ${title}"><div class="tape-team-list">${rows}</div><p class="muted" id="${tape ? 'tape-team' : 'accessory-team'}-empty" hidden>No teams match your search.</p></details>`;
+  const bulk = !tape && prepared.teams.length > 1 ? `<details class="tactile-disclosure accessory-team-bulk"><summary>Bulk Actions</summary>
+    <div><p>Apply the selected preset to every team in this save. Team Default restores each team’s own mix.</p>
+    <button type="button" class="button secondary" data-apply-accessory-preset="all">Apply to All ${prepared.teams.length} Teams</button></div></details>` : '';
+  return `<details class="tape-team-settings${tape ? '' : ' accessory-team-settings'}" id="${tape ? 'tape-distribution-settings' : 'accessory-team-distribution-settings'}" ${tape ? "" : "hidden"}><summary><strong>${tape ? "Tape Color by Team" : "Team Accessory Color Distributions"}</strong></summary>
+    ${tape ? '' : '<h3 class="accessory-team-heading">Team Accessory Color Distributions</h3>'}
+    <p class="muted">${tape ? "Tape rolls separately in this mode. Defaults use a matching team slot when its jersey color is near white or black." : "Apply a preset, then edit any percentage."}</p>
+    ${tape ? '<input class="input" id="tape-team-search" type="search" placeholder="Find a team" aria-label="Find a team for Tape Color">' : accessoryTeamPresetMarkup(prepared.teams)}
+    <div class="tape-team-list${tape ? '' : ' accessory-team-editor'}">${rows}</div>${bulk}
+    ${tape ? '<p class="muted" id="tape-team-empty" hidden>No teams match your search.</p>' : ''}</details>`;
+}
+
+function effectiveAccessoryTeamMix(values, {neutralWhite = "white", neutralBlack = "black"} = {}) {
+  const mix = {...values};
+  for (const [color, slot] of [["white", neutralWhite], ["black", neutralBlack]]) {
+    if (slot === color) continue;
+    mix[slot] += mix[color];
+    mix[color] = 0;
+  }
+  return mix;
+}
+
+function syncAccessoryTeamEditor(root) {
+  const picker = root.querySelector("[data-accessory-team-picker]");
+  if (!picker) return;
+  const rows = [...root.querySelectorAll("[data-accessory-team-row]")];
+  const row = rows.find(item => item.dataset.accessoryTeamRow === picker.value);
+  for (const item of rows) {
+    const hidden = item !== row;
+    if (item.hidden !== hidden) item.hidden = hidden;
+  }
+  const output = root.querySelector("[data-accessory-effective]");
+  output.hidden = !row;
+  if (!row) return;
+  const inputs = [...row.querySelectorAll("[data-accessory-team-color]")];
+  const valid = inputs.every(input => input.getAttribute("aria-invalid") !== "true");
+  const mix = effectiveAccessoryTeamMix(Object.fromEntries(inputs.map(input => [input.dataset.accessoryTeamColor, Number(input.value)])), row.dataset);
+  for (const input of inputs) {
+    const color = input.dataset.accessoryTeamColor;
+    const hex = input.closest(".tape-weight").querySelector("circle")?.getAttribute("fill");
+    const chip = output.querySelector(`[data-effective-swatch="${color}"]`);
+    if (chip.dataset.hex !== (hex ?? "")) {
+      chip.dataset.hex = hex ?? "";
+      chip.style.backgroundColor = hex ?? "";
+    }
+    const percent = output.querySelector(`[data-effective-percent="${color}"]`);
+    const value = valid ? `${mix[color]}%` : "—";
+    if (percent.textContent !== value) percent.textContent = value;
+  }
+}
+
+function bindAccessoryTeamPresets(draft) {
+  const picker = draft.querySelector("[data-accessory-team-picker]");
+  const presets = draft.querySelector("[data-accessory-team-preset]");
+  if (!picker || !presets) return;
+  for (const button of draft.querySelectorAll("[data-apply-accessory-preset]")) {
+    button.addEventListener("click", () => {
+      const bulk = button.dataset.applyAccessoryPreset === "all";
+      const preset = TEAM_ACCESSORY_PRESETS[presets.value];
+      let changed;
+      for (const row of draft.querySelectorAll("[data-accessory-team-row]")) {
+        if (!bulk && row.dataset.accessoryTeamRow !== picker.value) continue;
+        for (const input of row.querySelectorAll("[data-accessory-team-color]")) {
+          const value = preset ? String(preset[input.dataset.accessoryTeamColor]) : input.defaultValue;
+          if (input.value === value) continue;
+          input.value = value;
+          changed ??= input;
+        }
+      }
+      changed?.dispatchEvent(new Event("change", {bubbles:true}));
+    });
+  }
 }
 function teamAccessoryOptions() {
   const teams = {};
@@ -40,12 +129,6 @@ function bindAccessoryTeamColors(toolId, prepared) {
     row.querySelectorAll("[data-accessory-team-color]").forEach(input => { for (const event of ["input", "change"]) input.addEventListener(event, () => { syncTeamTapeWeights(row); invalidateEquipment(toolId); if (prepared) updateEquipmentReview(toolId, prepared); }); });
     row.querySelector("[data-balance-accessory-team]").addEventListener("click", () => balanceTeamTapeWeights(row));
   }
-  document.getElementById("accessory-team-search")?.addEventListener("input", event => filterTeamColorRows(content, "accessory", event.target.value));
-}
-function filterTeamColorRows(root, kind, value) {
-  const tape = kind === "tape", selector = tape ? "[data-tape-team-row]" : "[data-accessory-team-row]", query = value.trim().toLowerCase();
-  const rows = [...root.querySelectorAll(selector)]; rows.forEach(row => row.hidden = !(tape ? row.dataset.tapeTeamRow : row.dataset.accessoryTeamRow).includes(query));
-  const empty = configurationRead(root, tape ? "tape-team-empty" : "accessory-team-empty"); if (empty) empty.hidden = rows.some(row => !row.hidden);
 }
 function teamColorMixReviewRows(kind) {
   const tape = kind === "tape", mixes = new Map();
