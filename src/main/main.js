@@ -325,7 +325,8 @@ function registerIpc() {
         previewSourceSetups.set(result.planId, sourceSignature);
         while (previewSourceSetups.size > 24) previewSourceSetups.delete(previewSourceSetups.keys().next().value);
       }
-      logger.write("info", "tool-completed", { runId, toolId: tool.id, status: result.status,dynastyId:result.dynastyId, outputPath: result.savePath, reportPath: result.reportPath, backupPath: result.backupPath, summary: result.historySummary });
+      if (result.failure) logger.write("error", "tool-failed", { runId, toolId: tool.id, message: result.failure.message, backupPath: result.backupPath });
+      else logger.write("info", "tool-completed", { runId, toolId: tool.id, status: result.status,dynastyId:result.dynastyId, outputPath: result.savePath, reportPath: result.reportPath, backupPath: result.backupPath, summary: result.historySummary });
       if (reviewError) logger.write("error", "review-snapshot-failed", {runId, toolId:tool.id, message:reviewError});
       const historyEntry = history.add({ id: runId, timestamp: new Date().toISOString(), toolId: tool.id, toolName: tool.name, appVersion: app.getVersion(), inputPath: result.savePath,dynastyId:result.dynastyId, mode: request.mode, status: result.status, summary: result.historySummary, backupPath: result.backupPath, reportPath: result.reportPath, reviewAvailable, logReference: runId });
       try { await toolWorker.request('pruneReviews', {ids:history.entries.map(entry => entry.id)}); }

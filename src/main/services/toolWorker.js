@@ -70,18 +70,26 @@ async function execute(action, payload) {
     if (payload.mode === 'preview' || payload.confirmedDirect) assertPreparedSave(payload, fingerprint);
     if(payload.mode==='apply'&&previous?.dynastyId!=null&&previous.dynastyId!==dynastyId)throw Error('The save changed after Preview: it belongs to a different dynasty. Run Preview again.');
     const audit = {...payload.audit,dynastyId, options:previous?.options ?? payload.options ?? {}, previewRunId:previous?.runId ?? null};
-    let generated;
+    let generated, directBackup = null;
+    const recordBackup = path => { directBackup = path; };
     try {
       const runReports = reports.forRun(audit);
       if (payload.confirmedDirect) {
         const plan = await progressRange(0, 60, () => handler.run({...context, mode:'preview', reports:{create:() => null}}));
         assertPreparedSave(payload, saveFingerprint(payload.savePath));
-        generated = await progressRange(60, 93, () => handler.run({...context, options:{planId:plan.planId}, reports:runReports}));
+        generated = await progressRange(60, 93, () => handler.run({...context, options:{planId:plan.planId}, reports:runReports, recordBackup}));
       } else {
         generated = await progressRange(0, 93, () => handler.run({...context,reports:runReports}));
       }
-    }
-    finally {
+    } catch (error) {
+      if (!payload.confirmedDirect) throw error;
+      // Both direct tools create their backup before attempting a write.
+      generated = {
+        resultKind:payload.toolId, mode:'apply', status:'failed', savePath:payload.savePath,
+        backupPath:directBackup, reportPath:null, historySummary:[],
+        failure:{message:error?.message ?? String(error), writeMayHaveStarted:Boolean(directBackup)}
+      };
+    } finally {
       preparation.retain();
       if (payload.mode === 'apply') {
         equipmentSettings.clear();
@@ -90,10 +98,10 @@ async function execute(action, payload) {
     }
     if (payload.mode === 'preview' && payload.expectedSaveFingerprint) assertPreparedSave(payload, saveFingerprint(payload.savePath));
     const result = payload.confirmedDirect
-      ? {...generated, planId:undefined, dynastyId, details:{warnings:generated.details?.warnings ?? []}}
+      ? {...generated, planId:undefined, dynastyId, details:{warnings:generated.details?.warnings ?? [], protectedRtgPlayers:generated.details?.protectedRtgPlayers ?? 0}}
       : pagePlanResult({...generated,dynastyId});
     if (payload.mode === 'preview' && result.planId) setPlanAudit(result.planId, audit);
-    toolProgress(94, payload.confirmedDirect ? 'Finishing the run…' : 'Saving review details…');
+    if (result.status !== 'failed') toolProgress(94, payload.confirmedDirect ? 'Finishing the run…' : 'Saving review details…');
     let reviewAvailable = false, reviewError = null;
     // save is synchronous and read-only, and this worker serializes requests.
     // Avoid cloning the entire dynasty just to immediately serialize it again.

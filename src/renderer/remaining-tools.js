@@ -180,7 +180,6 @@ function mountNilSettings(workspace){
     label.replaceWith(row);
   }
   const root=createOtherToolFlow(workspace,{kind:'nil-toggle',previewId:'direct-apply',previewLabel:'Apply NIL Changes'});
-  const result = workspace.querySelector('#direct-result');
   addToolSection(root,0,'In-Game Editing','',modes);
   const scopeButton=scope.querySelector('button');
   scopeButton.textContent='Choose Players';
@@ -189,7 +188,6 @@ function mountNilSettings(workspace){
   finishOperationalFlow(root,{
     status:()=>['nil-teams','nil-players','nil-positions','nil-classes'].every(id=>!document.getElementById(id).selectedOptions.length)&&document.getElementById('nil-redshirts').value==='all'&&!skinToneScopeSummary(document,'nil')?'Empty filters include the entire active roster.':'Only matching players are included.'
   });
-  root.querySelector('[data-ui-page="0"]').append(result);
 }
 
 function mountDealbreakerSettings(workspace){

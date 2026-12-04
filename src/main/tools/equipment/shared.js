@@ -140,7 +140,7 @@ export function cacheEquipmentPlan(plan) {
   assertEquipmentAssetWrites(plan.assignments);
   return storePlan(plan);
 }
-export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath, reports }) {
+export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath, reports, recordBackup }) {
   const plan = takePlan(options?.planId);
   if (plan.toolId !== toolId || path.resolve(plan.savePath) !== path.resolve(savePath)) throw new Error("The preview does not belong to this tool and Active Save.");
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw new Error("The save changed after Preview. Run Preview again before Apply.");
@@ -163,6 +163,7 @@ export async function applyEquipmentPlan({ toolId, savePath, options, schemaPath
     const before = loaded.visuals ? snapshotVisualsForVerification(loaded.visuals, snapshotVisualRawData(loaded.visuals.records)) : null;
     toolProgress(28, "Creating a backup…");
     backupPath = createBackup(loaded.savePath);
+    recordBackup?.(backupPath);
     let written = 0;
     progressRange(30, 65, () => { for (const change of plan.assignments) { (change.table === "players" ? loaded.players : loaded.visuals).records[change.row][change.field] = change.newValue; toolProgressCount(++written, plan.assignments.length, "Encoding equipment changes…"); } });
     if (loaded.visuals) appliedFingerprint = await saveEquipmentCandidate(loaded, schemaPath, before, plan.assignments, plan.saveFingerprint, checkDonor);

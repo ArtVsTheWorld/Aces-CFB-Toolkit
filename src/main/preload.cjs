@@ -13,7 +13,10 @@ async function invokeOperation(channel, request = {}) {
   emitProgress({phase:'start', operationId, channel, toolId:request.toolId, savePath:request.savePath, percent:0});
   try {
     const result = await ipcRenderer.invoke(channel, {...request, operationId});
-    emitProgress({phase:'complete', operationId, percent:100, message:'Complete'});
+    if (result?.failure) {
+      emitProgress({phase:'error', operationId, message:result.failure.message});
+      if (result.failure.writeMayHaveStarted || /\bsave changed\b/i.test(result.failure.message)) notifySaveRefresh(request.savePath);
+    } else emitProgress({phase:'complete', operationId, percent:100, message:'Complete'});
     return result;
   } catch (error) {
     emitProgress({phase:'error', operationId, message:error.message});

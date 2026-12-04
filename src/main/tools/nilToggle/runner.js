@@ -62,6 +62,7 @@ export async function runNilToggle(context) {
     if (plan.assignments.length) {
       if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw new Error("The save changed before writing NIL flags.");
       backupPath = createBackup(loaded.savePath);
+      context.recordBackup?.(backupPath);
       for (const change of plan.assignments) loaded.players.records[change.row].IsNIL = change.newValue;
       await loaded.franchise.save();
       const written = await load(context.savePath, context.schemaPath);

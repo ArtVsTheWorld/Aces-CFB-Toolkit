@@ -313,68 +313,141 @@ function equipmentResetPage(tool) {
     <div class="notice equipment-reset-warning"><strong>Equipment will be replaced across the active save.</strong>
       <div>Uses the bundled official roster to restore EA outfits or copy base-game gear from the same position. Clears tattoos except those protected by Real CFB Player Tattoos. The Road to Glory user is protected.</div></div>
     <div class="tool-command-bar actions equipment-reset-actions"><button type="button" class="button" id="direct-apply">Reset Equipment</button></div>
-    <div id="direct-result" class="direct-tool-result" role="status"></div></div>`);
+    </div>`);
   bindConfirmedTool(tool.id);
 }
 
 function bindConfirmedTool(toolId) {
   const button = content.querySelector('#direct-apply');
-  const output = content.querySelector('#direct-result');
+  const setup = button.closest('.standard-config-workspace');
+  const workspace = content.closest('#focused-workspace');
+  const close = workspace?.querySelector('[data-focused-close]');
+  const reset = toolId === 'equipment-reset';
+  const output = document.createElement('section');
+  output.id = 'direct-result';
+  output.className = 'direct-tool-result';
+  output.setAttribute('aria-labelledby', 'direct-result-title');
+  output.hidden = true;
+  setup.after(output);
   let running = false;
+  let executionId;
+
+  function showStage(stage, title, body, actions = '') {
+    setup.hidden = true;
+    output.hidden = false;
+    output.dataset.runStage = stage;
+    output.innerHTML = `<header class="direct-result-heading"><h2 id="direct-result-title" tabindex="-1">${title}</h2></header>
+      <div class="direct-result-body">${body}</div>${actions ? `<footer class="direct-result-actions">${actions}</footer>` : ''}`;
+    ToolkitWorkspace.scrollToStart();
+    output.querySelector('h2').focus({preventScroll:true});
+  }
+
+  const toolsAction = '<button type="button" class="button" data-direct-tools>Back to Tools</button>';
+  const editAction = `<button type="button" class="button secondary" data-direct-edit>${reset ? 'Back to Reset' : 'Edit Setup'}</button>`;
+  const historyAction = () => executionId ? '<button type="button" class="button secondary" data-direct-history>View in History</button>' : '';
+  const showFailure = (name, message, recovery) => showStage('error', reset ? 'Equipment reset stopped' : 'NIL update stopped',
+    `<p class="direct-save-name">${name}</p><p class="notice direct-result-error" role="alert">${escapeHtml(message)}</p><p>${recovery}</p>`,
+    `${editAction}${historyAction()}${toolsAction}`);
+
+  output.addEventListener('click', async event => {
+    const action = event.target.closest('button');
+    if (running || !action) return;
+    if (action.hasAttribute('data-direct-tools')) navigate('tools');
+    if (action.hasAttribute('data-direct-edit')) {
+      output.hidden = true;
+      setup.hidden = false;
+      ToolkitWorkspace.scrollToStart();
+      button.focus({preventScroll:true});
+    }
+    if (action.hasAttribute('data-direct-history') && executionId) {
+      const id = executionId;
+      action.disabled = true;
+      try {
+        await refreshHistory();
+        if (!action.isConnected || output.hidden || executionId !== id) return;
+        if (!state.history.some(entry => entry.id === id)) throw new Error('This run is unavailable in History.');
+        await openHistoryRun(id);
+      } catch (error) {
+        if (action.isConnected) toast(readableError(error).message);
+      } finally {
+        if (action.isConnected) action.disabled = false;
+      }
+    }
+  });
+
   button.addEventListener('click', async () => {
     if (running) return;
     const invalid = validateSelectionModes();
     if (invalid) { toast(invalid); return; }
     const active = state.activeSave;
     const options = collectOptions(toolId);
-    const reset = toolId === 'equipment-reset';
+    const name = escapeHtml(active.name ?? reviewSaveName(active.path));
     const nilAction = options.targetValue ? 'Restrict in-game editing' : 'Allow in-game editing';
-    const scope = reset ? 'All eligible players in this save' : affectedScopeSummary();
     const message = reset
       ? 'Restore original EA outfits and use base-game gear for other eligible players. This clears unprotected tattoos.'
-      : `${nilAction} for matching players. ${scope}. The Road to Glory user is protected.`;
+      : `${nilAction} for matching players. ${affectedScopeSummary()}. The Road to Glory user is protected.`;
     running = true;
-    button.disabled = true;
     let attempted = false;
     try {
       if (!await appConfirm(reset ? 'Reset Equipment?' : 'Apply NIL Changes?',
         `${active.name ?? reviewSaveName(active.path)} · ${message}`,
-        reset ? 'Back Up & Reset' : 'Back Up & Apply', 'A backup is created before any changes are written.')) return;
+        reset ? 'Back Up & Reset' : 'Back Up & Apply', 'If changes are needed, the Toolkit creates a backup before writing them.')) return;
       if (!button.isConnected || state.activeSave !== active || state.page !== toolId ||
           JSON.stringify(collectOptions(toolId)) !== JSON.stringify(options)) return;
-      output.innerHTML = toolLoading('Preparing changes and creating a backup…');
-      ToolkitWorkspace.scrollToStart();
       attempted = true;
+      button.disabled = true;
+      executionId = undefined;
+      if (close) close.disabled = true;
+      showStage('progress', reset ? 'Resetting equipment' : 'Updating NIL flags',
+        `<p class="direct-save-name">${name}</p>${toolLoading('Checking which players need changes…')}`);
       const result = await window.cfbToolkit.runTool({toolId, savePath:active.path, mode:'apply', confirmedDirect:true, options});
       if (!output.isConnected || state.activeSave !== active || state.page !== toolId) return;
-      const title = result.status === 'no-changes' ? 'No changes needed' : reset ? 'Player equipment reset' : 'NIL flags updated';
-      const values = Object.fromEntries(result.summary.map(item => [item.label,item.value]));
-      const metric = (label, value) => ({label,value:Number(value ?? 0)});
-      const stockCopies = Number(values['Vanilla outfits copied'] ?? 0) + Number(values['EA players given a vanilla fallback'] ?? 0);
-      const metrics = reset ? [
-        metric('Players reset', Number(values['Original EA outfits restored'] ?? 0) + stockCopies),
-        metric('Original outfits restored', values['Original EA outfits restored']),
-        metric('Base-game outfits copied', stockCopies),
-        metric('Already unchanged', values['Already unchanged']),
-        metric('Players skipped', values['Players skipped'])
-      ] : result.summary.map(item => item.label === 'NIL flags to change' ? {...item,label:'NIL flags changed'} : item);
-      output.innerHTML = `<section class="card"><h2>${title}</h2>${summaryMetrics({...result,summary:metrics})}
-        ${result.backupPath ? '<p>Backup created. Find the report and backup in History.</p>' : '<p>Save unchanged.</p>'}
-        ${(result.details?.warnings ?? []).map(message => `<p class="muted">${escapeHtml(message)}</p>`).join('')}</section>`;
-      const heading = output.querySelector('h2');
-      heading.tabIndex = -1;
-      heading.focus();
-    } catch (error) {
-      if (output.isConnected) {
-        output.replaceChildren();
-        const readable = readableError(error);
-        const message = /save changed/i.test(readable.message) ? 'The save changed. Reopen or refresh the active save before trying again.' : readable.message;
-        showError({...readable,message}, output);
+      executionId = result.executionId;
+      if (result.failure) {
+        showFailure(name, result.failure.message, result.failure.writeMayHaveStarted
+          ? 'A backup was created. Open this run in History for the backup before retrying.'
+          : 'The tool stopped before writing. The save is unchanged.');
+        return;
       }
+      const values = Object.fromEntries(result.summary.map(item => [item.label,Number(item.value)]));
+      const copies = (values['Vanilla outfits copied'] ?? 0) + (values['EA players given a vanilla fallback'] ?? 0);
+      const skipped = values['Players skipped'] ?? 0;
+      const restored = values['Original EA outfits restored'] ?? 0;
+      const count = reset ? restored + copies : (values['NIL flags changed'] ?? values['NIL flags to change'] ?? 0);
+      const noChanges = result.status === 'no-changes';
+      const title = noChanges ? (skipped ? 'No outfits reset' : 'No changes needed') : reset ? 'Equipment reset complete' : 'NIL changes complete';
+      const lead = reset ? (noChanges ?
+        (skipped ? 'No outfits changed. Some players could not be reset safely.' : 'Eligible outfits already match the reset.') :
+        `${reviewNumber(count)} ${count === 1 ? 'player outfit was' : 'player outfits were'} reset.`) :
+        (noChanges ? (values['Players matched'] ? 'Matching players already had the requested NIL flag.' : 'No players matched this scope.') :
+        `${reviewNumber(count)} ${count === 1 ? 'player was' : 'players were'} updated. ${options.targetValue ? 'In-game editing is restricted.' : 'In-game editing is allowed.'}`);
+      const metrics = reset ? [
+        ['Original outfits restored',restored], ['Base-game outfits copied',copies],
+        ['Already unchanged',values['Already unchanged']], ['Players skipped',skipped]
+      ] : [
+        ['Players matched',values['Players matched']], ['NIL flags changed',count], ['Already at target',values['Already at target']],
+        ...(result.details?.protectedRtgPlayers ? [['RTG player protected',result.details.protectedRtgPlayers]] : [])
+      ];
+      const backup = result.backupPath ? 'Backup created' : noChanges ? 'Save unchanged · Backup unnecessary' : 'Backup status unavailable';
+      const warnings = result.details?.warnings ?? [];
+      showStage('complete', title, `<p class="direct-save-name">${name}</p><p class="direct-result-lead">${lead}</p>
+        <dl class="direct-result-metrics">${metrics.map(([label,value]) => `<div><dt>${label}</dt><dd>${reviewNumber(value)}</dd></div>`).join('')}</dl>
+        <div class="direct-backup-status" data-backed-up="${Boolean(result.backupPath)}"><strong>${backup}</strong>
+          ${executionId ? '<span>Open this run in History for its report and backup details.</span>' : ''}</div>
+        ${warnings.map(warning => `<p class="muted direct-result-warning">${escapeHtml(warning)}</p>`).join('')}`,
+        `${editAction}${historyAction()}${toolsAction}`);
+    } catch (error) {
+      if (!output.isConnected || state.activeSave !== active || state.page !== toolId) return;
+      const {message} = readableError(error);
+      if (!attempted) { toast(message); return; }
+      const stale = /save changed (?:after|before|during|while)|save has changed/i.test(message);
+      const recovery = stale ? 'Refresh the active save before running this tool again.' :
+        'The completed write could not be confirmed. Check the save and any available backup before running the tool again.';
+      showFailure(name, message, recovery);
     } finally {
       running = false;
+      if (close) close.disabled = false;
       if (button.isConnected) button.disabled = false;
-      if (attempted) await refreshHistory().catch(() => {});
     }
   });
 }
@@ -1686,7 +1759,8 @@ function historyCard(entry) {
   const reportName = entry.reportName || historyName(entry.reportPath);
   const backup = entry.backupPath
     ? `<dt>Backup file</dt><dd>${escapeHtml(entry.backupPath)}</dd>`
-    : entry.mode === 'apply' && !entry.standaloneReport ? '<dt>Backup</dt><dd>No backup recorded</dd>' : '';
+    : entry.mode === 'apply' && !entry.standaloneReport
+      ? `<dt>Backup</dt><dd>${entry.status === 'no-changes' ? 'Unnecessary because the save was unchanged' : 'No backup recorded'}</dd>` : '';
   const report = entry.reportPath
     ? `<dt>Report file</dt><dd>${escapeHtml(entry.reportPath)}</dd>` : '';
   return `<article class="history-entry" data-history-key="${escapeHtml(entry.key)}">
@@ -1712,7 +1786,7 @@ function historyCard(entry) {
           ${version ? `<dt>App version</dt><dd>${escapeHtml(version)}</dd>` : ''}
           ${backup}${report}
         </dl>
-        ${!entry.standaloneReport && !entry.reviewAvailable ? '<p class="muted">A saved review is unavailable for this run.</p>' : ''}
+        ${!entry.standaloneReport && !entry.reviewAvailable && !(entry.mode === 'apply' && ['nil-toggle','equipment-reset'].includes(entry.toolId)) ? '<p class="muted">A saved review is unavailable for this run.</p>' : ''}
       </div>
     </details>
   </article>`;
