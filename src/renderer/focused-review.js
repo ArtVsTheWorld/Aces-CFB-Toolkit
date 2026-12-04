@@ -384,8 +384,9 @@ function mountFocusedReview(output, result, archive) {
     const rows = page.changes;
     const row = rows.find(item => reviewRowKey(item) === view.selected) ?? rows[0];
     view.selected = row ? reviewRowKey(row) : '';
-    records.innerHTML = rows.map((item, i) => `<div class="focused-review-record">${view.real?.enabled && item.available ?
-      `<input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}">` : ''}
+    records.innerHTML = rows.map((item, i) => `<div class="focused-review-record">${view.real?.enabled ?
+      item.available ? `<label class="focused-review-selection"><input type="checkbox" data-fr-select="${i}" aria-label="Include ${escapeHtml(item.player)}"></label>` :
+        '<span class="focused-review-selection" aria-hidden="true"></span>' : ''}
       <button type="button" data-fr-row="${i}" aria-pressed="${item === row}">${item.team ? `<img class="focused-review-crest" data-team-logo src="${forceLogoUrl(item.team)}" alt="" loading="lazy">` : ''}
       <span><strong>${escapeHtml(reviewPlayerLabel(item))}</strong><small>${escapeHtml(reviewPlayerMeta(item))}</small>${conflictRows.has(reviewRowKey(item)) ?
         !view.mapper.pending && item.conflictDecision === 'fix' ? '<small>Verified fit included</small>' :

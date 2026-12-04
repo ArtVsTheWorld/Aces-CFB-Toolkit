@@ -31,7 +31,10 @@
 .focused-review-fix:not([hidden]) { margin-bottom: 8px; }
 .focused-review-records { flex: 1; overflow: auto; scrollbar-gutter: stable; min-height: 0; }
 .focused-review-record { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
-.focused-review-record input { margin: 0 0 0 10px; flex: none; }
+.focused-review-selection { display: grid; place-items: center; align-self: stretch; flex: 0 0 46px; min-height: 44px; box-sizing: border-box; margin: 0; }
+label.focused-review-selection { cursor: pointer; }
+label.focused-review-selection:has(input:disabled) { cursor: not-allowed; }
+.focused-review-selection > input[data-fr-select] { margin: 0; }
 .focused-review-records button[data-fr-row] { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; min-height: 51px; padding: 8px 12px; text-align: start; text-transform: none; background: transparent; color: var(--text); border: 0; border-radius: 0; overflow-wrap: anywhere; }
 .focused-review-crest { width: 32px; height: 32px; flex: none; object-fit: contain; }
 .focused-review-person { display: flex; align-items: center; gap: 9px; margin-block-end: 8px; }
