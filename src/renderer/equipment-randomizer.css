@@ -25,6 +25,7 @@
 .donor-source-copy .donor-copy-actions>[data-donor-copy-status]{flex:1 1 120px;min-height:1.4em;margin:0}
 .donor-source-copy .donor-copy-actions>.button{margin:0 0 0 auto;min-height:38px}
 
+.compact-donor-editor[open] { height: min(36rem, calc(100dvh - 2 * var(--focused-edge))); }
 .compact-donor-editor .donor-position-fields,.compact-donor-editor .donor-source-options,.compact-donor-editor .donor-pool-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
 .compact-donor-editor .donor-position-fields label {display:grid;gap:4px}
 .compact-donor-editor .donor-chips {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-block:8px}

@@ -549,6 +549,14 @@ function mountFocusedReview(output, result, archive) {
   drawPage(view.schedule ? focusedSchedulePage(view.schedule,view,0) : view.real ? realPage(0) : initial);
   if (live && result.resultKind === 'team-boost') refresh();
   if (view.mapper?.pending && view.mapper.enabled) view.openFirstConflict();
+  const reviewHeading = header?.querySelector('h2') ?? root.querySelector('.focused-archive-header h1');
+  requestAnimationFrame(() => {
+    const active = document.activeElement;
+    if (!root.isConnected || !reviewHeading?.getClientRects().length ||
+        active && active !== document.body && !active.closest('[hidden]')) return;
+    reviewHeading.tabIndex = -1;
+    reviewHeading.focus({preventScroll:true});
+  });
   return true;
 }
 
