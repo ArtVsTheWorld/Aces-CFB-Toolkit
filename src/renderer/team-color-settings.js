@@ -24,10 +24,13 @@ const TEAM_ACCESSORY_PRESETS = {
 function accessoryTeamPresetMarkup(teams) {
   if (!teams.length) return '<p class="muted">No teams are available.</p>';
   return `<div class="accessory-team-toolbar">
-    <label>Team<select data-accessory-team-picker>${teams.map(team => `<option value="${escapeHtml(team.name.toLowerCase())}">${escapeHtml(team.name)}</option>`).join("")}</select></label>
+    <label>Team<select data-accessory-team-picker>
+      ${teams.length > 1 ? '<option value="*" data-all-accessory-teams>All Teams</option>' : ''}
+      ${teams.map((team,index) => `<option value="${escapeHtml(team.name.toLowerCase())}"${index === 0 ? ' selected' : ''}>${escapeHtml(team.name)}</option>`).join("")}</select></label>
     <label>Preset<select data-accessory-team-preset><option value="team-default">Team Default</option><option value="primary-first">Primary First</option><option value="secondary-first">Secondary First</option></select></label>
-    <button type="button" class="button secondary" data-apply-accessory-preset="team">Apply to Team</button>
+    <button type="button" class="button secondary" data-apply-accessory-preset>Apply to Team</button>
   </div>
+  <p class="muted" data-accessory-team-scope hidden>Select a single team to view or edit its mix.</p>
   <div class="accessory-effective-mix" data-accessory-effective hidden>
     <strong>Effective Mix</strong><div class="accessory-effective-colors" aria-live="polite" aria-atomic="true">${TEAM_MIX_COLORS.map(([color,label]) => `<span><i class="tape-color-swatch" data-effective-swatch="${color}" aria-hidden="true"></i>${label.replace("Team ", "")} <strong data-effective-percent="${color}">—</strong></span>`).join("")}</div>
   </div>`;
@@ -47,14 +50,11 @@ function teamColorDistributionMarkup(prepared, kind) {
       return `<div class="tape-weight"><label for="${prefix}-color-${index}-${color}" title="${escapeHtml(label + (hex ? ': ' + hex : ''))}">${swatch}${label.replace("Team ", "")}</label><div class="input-suffix"><input class="input" id="${prefix}-color-${index}-${color}" ${tape ? `data-tape-team="${escapeHtml(name)}" data-tape-color="${color}"` : `data-accessory-team="${escapeHtml(name)}" data-accessory-team-color="${color}"`} type="number" min="0" max="100" step="1" value="${defaults[color]}" aria-label="${escapeHtml(label)} ${title.toLowerCase()} percentage for ${escapeHtml(team.name)}"><span>%</span></div></div>`;
     }).join("")}<div class="tape-total"><span ${tape ? "data-tape-total" : "data-accessory-team-total"}>Total: 100%</span><button class="button secondary" type="button" ${tape ? "data-balance-tape" : "data-balance-accessory-team"}>Balance to 100%</button></div></div>`;
   }).join("");
-  const bulk = !tape && prepared.teams.length > 1 ? `<details class="tactile-disclosure accessory-team-bulk"><summary>Bulk Actions</summary>
-    <div><p>Apply the selected preset to every team in this save. Team Default restores each team’s own mix.</p>
-    <button type="button" class="button secondary" data-apply-accessory-preset="all">Apply to All ${prepared.teams.length} Teams</button></div></details>` : '';
   return `<details class="tape-team-settings${tape ? '' : ' accessory-team-settings'}" id="${tape ? 'tape-distribution-settings' : 'accessory-team-distribution-settings'}" ${tape ? "" : "hidden"}><summary><strong>${tape ? "Tape Color by Team" : "Team Accessory Color Distributions"}</strong></summary>
     ${tape ? '' : '<h3 class="accessory-team-heading">Team Accessory Color Distributions</h3>'}
     <p class="muted">${tape ? "Tape rolls separately in this mode. Defaults use a matching team slot when its jersey color is near white or black." : "Apply a preset, then edit any percentage."}</p>
     ${tape ? '<input class="input" id="tape-team-search" type="search" placeholder="Find a team" aria-label="Find a team for Tape Color">' : accessoryTeamPresetMarkup(prepared.teams)}
-    <div class="tape-team-list${tape ? '' : ' accessory-team-editor'}">${rows}</div>${bulk}
+    <div class="tape-team-list${tape ? '' : ' accessory-team-editor'}">${rows}</div>
     ${tape ? '<p class="muted" id="tape-team-empty" hidden>No teams match your search.</p>' : ''}</details>`;
 }
 
@@ -72,7 +72,12 @@ function syncAccessoryTeamEditor(root) {
   const picker = root.querySelector("[data-accessory-team-picker]");
   if (!picker) return;
   const rows = [...root.querySelectorAll("[data-accessory-team-row]")];
-  const row = rows.find(item => item.dataset.accessoryTeamRow === picker.value);
+  const allTeams = picker.selectedOptions[0]?.hasAttribute("data-all-accessory-teams");
+  const row = allTeams ? null : rows.find(item => item.dataset.accessoryTeamRow === picker.value);
+  const apply = root.querySelector("[data-apply-accessory-preset]");
+  const label = allTeams ? "Apply to All Teams" : "Apply to Team";
+  if (apply.textContent !== label) apply.textContent = label;
+  root.querySelector("[data-accessory-team-scope]").hidden = !allTeams;
   for (const item of rows) {
     const hidden = item !== row;
     if (item.hidden !== hidden) item.hidden = hidden;
@@ -101,23 +106,21 @@ function bindAccessoryTeamPresets(draft) {
   const picker = draft.querySelector("[data-accessory-team-picker]");
   const presets = draft.querySelector("[data-accessory-team-preset]");
   if (!picker || !presets) return;
-  for (const button of draft.querySelectorAll("[data-apply-accessory-preset]")) {
-    button.addEventListener("click", () => {
-      const bulk = button.dataset.applyAccessoryPreset === "all";
-      const preset = TEAM_ACCESSORY_PRESETS[presets.value];
-      let changed;
-      for (const row of draft.querySelectorAll("[data-accessory-team-row]")) {
-        if (!bulk && row.dataset.accessoryTeamRow !== picker.value) continue;
-        for (const input of row.querySelectorAll("[data-accessory-team-color]")) {
-          const value = preset ? String(preset[input.dataset.accessoryTeamColor]) : input.defaultValue;
-          if (input.value === value) continue;
-          input.value = value;
-          changed ??= input;
-        }
+  draft.querySelector("[data-apply-accessory-preset]").addEventListener("click", () => {
+    const allTeams = picker.selectedOptions[0]?.hasAttribute("data-all-accessory-teams");
+    const preset = TEAM_ACCESSORY_PRESETS[presets.value];
+    let changed;
+    for (const row of draft.querySelectorAll("[data-accessory-team-row]")) {
+      if (!allTeams && row.dataset.accessoryTeamRow !== picker.value) continue;
+      for (const input of row.querySelectorAll("[data-accessory-team-color]")) {
+        const value = preset ? String(preset[input.dataset.accessoryTeamColor]) : input.defaultValue;
+        if (input.value === value) continue;
+        input.value = value;
+        changed ??= input;
       }
-      changed?.dispatchEvent(new Event("change", {bubbles:true}));
-    });
-  }
+    }
+    changed?.dispatchEvent(new Event("change", {bubbles:true}));
+  });
 }
 function teamAccessoryOptions() {
   const teams = {};

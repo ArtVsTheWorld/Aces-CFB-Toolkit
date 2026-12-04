@@ -63,6 +63,12 @@ test('accessory and tape views show the same swatches while preserving their own
     assert.match(html, /fill="#b71e2e"/);
     assert.match(html, /fill="#040506"/);
     assert.match(html, /Home jersey unverified/);
+    if (kind === 'accessory') {
+      assert.match(html, /<option value="\*" data-all-accessory-teams>All Teams<\/option>/);
+      assert.match(html, /<option value="georgia" selected>/);
+      assert.equal(html.match(/data-apply-accessory-preset/g).length, 1);
+      assert.doesNotMatch(html, /Bulk Actions/);
+    }
   }
   const settings = scope.presetValues({values:{},teamSelections:{},accessoryColors:{georgia:custom},tapeColors:{georgia:'white'}});
   assert.equal(settings[input.id],'0');
