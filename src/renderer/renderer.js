@@ -346,7 +346,8 @@ function bindConfirmedTool(toolId) {
   const editAction = `<button type="button" class="button secondary" data-direct-edit>${reset ? 'Back to Reset' : 'Edit Setup'}</button>`;
   const historyAction = () => executionId ? '<button type="button" class="button secondary" data-direct-history>View in History</button>' : '';
   const showFailure = (name, message, recovery) => showStage('error', reset ? 'Equipment reset stopped' : 'NIL update stopped',
-    `<p class="direct-save-name">${name}</p><p class="notice direct-result-error" role="alert">${escapeHtml(message)}</p><p>${recovery}</p>`,
+    `<p class="direct-save-name">${name}</p><p class="notice direct-result-error" role="alert">${recovery}</p>
+      <details class="focused-review-extra"><summary>Technical Details</summary><div>${escapeHtml(message)}</div></details>`,
     `${editAction}${historyAction()}${toolsAction}`);
 
   output.addEventListener('click', async event => {

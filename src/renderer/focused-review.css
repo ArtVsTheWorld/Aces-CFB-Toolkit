@@ -92,6 +92,8 @@ label.focused-review-selection:has(input:disabled) { cursor: not-allowed; }
 .direct-result-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--border); }
 .direct-result-actions > .button { white-space: normal; }
 #focused-workspace:has(.direct-tool-result:not([hidden])) #content { overflow: hidden; }
+#focused-workspace #content:has(> .direct-tool-result:not([hidden])) > [data-tool-preferences-notice] { display: none; }
+.direct-result-body .focused-review-extra { overflow-wrap: anywhere; }
 #focused-workspace:has(.direct-tool-result:not([hidden])) {
   width: min(860px,calc(100vw - 2 * var(--focused-edge)));
   height: min(540px,calc(100dvh - 2 * var(--focused-edge)));
