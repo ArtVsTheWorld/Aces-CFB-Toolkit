@@ -52,7 +52,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.71');
+  assert.equal(EquipmentCollisions.aceVersion,'1.73');
   assert.equal(ACE_ITEMS.length,98);
   assert.equal(library.items.filter(item => item.origin === 'ace' && item.copyable).length,102);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
