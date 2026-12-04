@@ -1,5 +1,6 @@
 import {positionGroup} from '../../../../shared/positionGroups.js';
 import {UNDERSHIRT_ASSETS} from './passSettings.js';
+import {isAceThinCalfBand} from '../aceInventory.js';
 
 // Exact ItemName values checked against live ItemInfo display-name records.
 export const CUTOFF_PANTS = "GearPants_Cutoff";
@@ -14,6 +15,8 @@ export function isLowestJerseyPosition(position) {
 }
 export const KNEE_BRACE_SLOTS = ["LeftKneeBrace", "RightKneeBrace"];
 export const NO_KNEE_BRACE = "GearKneeBrace_None";
+// AEA calf bands use these save slots but sit below the knee, including on cutoff outfits.
+export const isCutoffKneeBrace = asset => Boolean(asset) && !/(?:^|_)None$/i.test(asset) && !isAceThinCalfBand(asset);
 export const CUTOFF_KNEE_BRACE_CONFLICT = "Knee braces cannot be worn with cutoff pants";
 export const ABOVE_KNEE_PANTS = "GearPants_AboveKnee";
 export const STANDARD_PANTS = "GearPants_Standard";
@@ -53,7 +56,7 @@ export function removeCutoffKneeBraces(elements) {
   if (!isCutoffPants(uniformItem(elements, "OuterPants"))) return [];
   const changes = [];
   for (const element of elements) {
-    if (!KNEE_BRACE_SLOTS.includes(element.slotType) || !element.itemAssetName || /(?:^|_)None$/i.test(element.itemAssetName)) continue;
+    if (!KNEE_BRACE_SLOTS.includes(element.slotType) || !isCutoffKneeBrace(element.itemAssetName)) continue;
     changes.push({ kind: "cutoff-knee-brace", slot: element.slotType, oldItem: element.itemAssetName, newItem: NO_KNEE_BRACE, reason: CUTOFF_KNEE_BRACE_CONFLICT });
     element.itemAssetName = NO_KNEE_BRACE;
   }

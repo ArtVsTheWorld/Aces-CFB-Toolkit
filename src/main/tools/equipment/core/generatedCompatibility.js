@@ -1,7 +1,7 @@
-import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
+import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, isCutoffKneeBrace, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
 import { canGenerateItem, equipmentItem, equipmentSemantics, equipmentDisplayName, equipmentTags } from "../catalog.js";
 import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeJerseyConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
-import {ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,usesAceCatalog} from '../aceInventory.js';
+import {ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,isAceThinCalfBand,isLegacyAceThinCalfBand,usesAceCatalog} from '../aceInventory.js';
 
 const active = value => typeof value === "string" && !/(?:^|_)None$/i.test(value) && value !== "FaceGear_BalaclavaNone";
 const get = (elements, slot) => elements.find(element => element.slotType === slot)?.itemAssetName;
@@ -15,7 +15,10 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
   if(usesAceCatalog(options)&&slots.some(slot=>slot==='Neckpad'||slot==='NeckWear')&&
     get(proposed,'Neckpad')?.startsWith(ACE_QA_NECKLACE)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,get(proposed,'NeckWear')))return QA_NECKLACE_CONFLICT;
   if(slots.some(slot=>slot==='InnerShirt'||slot==='OuterShirt')&&stockSleevelessConflict(get(proposed,'InnerShirt'),get(proposed,'OuterShirt')))return STOCK_SLEEVELESS_CONFLICT;
-  if (slots.some(slot => KNEE_BRACE_SLOTS.includes(slot)) && active(item.itemName) && isCutoffPants(get(proposed, 'OuterPants'))) return CUTOFF_KNEE_BRACE_CONFLICT;
+  if (slots.some(slot => KNEE_BRACE_SLOTS.includes(slot)) && isCutoffKneeBrace(item.itemName) && isCutoffPants(get(proposed, 'OuterPants'))) return CUTOFF_KNEE_BRACE_CONFLICT;
+  if (isAceThinCalfBand(item.itemName) && slots.some(slot => isLegacyAceThinCalfBand(get(proposed, slot.replace('KneeBrace', 'CalfWear'))))) {
+    return 'A legacy Thin Calf Band already occupies this leg';
+  }
   if(!options.usingAceEquipmentMod){
     if(slots.includes('Towel')){
       const conflict=cutoffTowelConflict(proposed);

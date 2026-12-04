@@ -1,7 +1,7 @@
 import {equipmentItem,equipmentSemantics} from '../equipment/catalog.js';
 import {enforceEquipmentCompatibility} from '../equipment/core/compatibility.js';
 import {generatedItemConflict} from '../equipment/core/generatedCompatibility.js';
-import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,KNEE_BRACE_SLOTS,CUTOFF_KNEE_BRACE_CONFLICT,stockSleevelessConflict,STOCK_SLEEVELESS_CONFLICT} from '../equipment/core/uniformCompatibility.js';
+import {isCutoffPants,CUTOFF_JERSEYS,CUTOFF_TOWEL_CONFLICT,KNEE_BRACE_SLOTS,CUTOFF_KNEE_BRACE_CONFLICT,isCutoffKneeBrace,stockSleevelessConflict,STOCK_SLEEVELESS_CONFLICT} from '../equipment/core/uniformCompatibility.js';
 import {AXIOM_VISOR_REASON,facemaskFitsHelmet,helmetModel,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
 
 const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
@@ -18,6 +18,7 @@ const pairs=new Set([
   ['InnerShirt','OuterShirt'],
   ['NeckWear','Neckpad'],
   ...['Left','Right'].flatMap(side=>[
+    [side+'KneeBrace',side+'CalfWear'],
     [side+'ArmWear','InnerShirt'],[side+'ArmWear',side+'WristWear'],[side+'ArmWear',side+'ElbowWear'],
     ['InnerShirt',side+'WristWear'],['InnerShirt',side+'ElbowWear'],[side+'WristWear',side+'ElbowWear']
   ]),
@@ -36,7 +37,7 @@ export function mapperCompatibilityFacts(elements,position,options={}){
   const incompatibleShirt=stockSleevelessConflict(get('InnerShirt'),get('OuterShirt'));
   if(incompatibleShirt)add('stock-sleeveless-jersey',STOCK_SLEEVELESS_CONFLICT,['InnerShirt','OuterShirt']);
   if(isCutoffPants(get('OuterPants'))){
-    for(const slot of KNEE_BRACE_SLOTS)if(active(get(slot)))add('cutoff-knee-brace',CUTOFF_KNEE_BRACE_CONFLICT,['OuterPants',slot]);
+    for(const slot of KNEE_BRACE_SLOTS)if(isCutoffKneeBrace(get(slot)))add('cutoff-knee-brace',CUTOFF_KNEE_BRACE_CONFLICT,['OuterPants',slot]);
   }
   const reasonFor=(context,entry)=>{
     if(!entry.item)return null;

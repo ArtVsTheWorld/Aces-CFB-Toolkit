@@ -16,7 +16,7 @@ import { configuredCrossPositions, normalizeCrossDonorGroups } from './donorGrou
 import { enforceRandomizerPositionRestrictions,isEquipmentLineman,isWaistPlaycallBand } from './positionRestrictions.js';
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
-import {aceItem,ACE_PANTS_STRINGS,usesAceCatalog} from '../aceInventory.js';
+import {aceItem,ACE_LONG_PANTS_STRINGS,isAcePantsStrings,usesAceCatalog} from '../aceInventory.js';
 import { doubleSleeveColors, isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
 import { matchWornBalaclavas } from './balaclavaColors.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
@@ -407,6 +407,14 @@ export function applyModdedRandomizerEquipment(loadouts,target,rng,chance,state,
     const candidates=providers.map(([origin,,apply])=>{const outfits=structuredClone(loadouts),local=createGeneratedEquipmentState(outfits);local.options=state.options;return {origin,loadouts:outfits,state:local,changes:finalGeneratedChanges(outfits,apply(outfits,local),local.options)};});
     results=resolveModPoolRolls(loadouts,candidates,rng,state,target.position);
   }
+  // Saves can carry a handwarmer position with an empty Waist Wear slot.
+  // Remove it only after a Long Pants Strings roll wins the waist slot.
+  for (const [index, added] of state.added.entries()) {
+    if (added.get('WaistWear') === ACE_LONG_PANTS_STRINGS) {
+      const loadout = loadouts[index];
+      loadout.loadoutElements = loadout.loadoutElements.filter(element => slotOf(element) !== 'WaistWearOverride');
+    }
+  }
   if(options.usingSpecterMod) results.specter=applySpecterEquipment(loadouts,target,rng,state,options);
   rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results,alternate);
   if (options.usingVanillaPool && options.automaticWaistPlaycalls !== false && target.position === 'QB') {
@@ -446,18 +454,18 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     if (category.id === 'tattoos' || category.id === 'jerseys' || category.id === 'noseTape162' && selectedAceFacePaint) continue;
     const choice=configuration?.[category.id];
     const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
-    if(category.id==='qaShoulderPads'&&!chance&&!choice?.rollGroups?.some(group=>group.chance))continue;
+    if ((category.id === 'qaShoulderPads' || category.requiresPositiveChance) && !chance && !choice?.rollGroups?.some(group => group.chance)) continue;
     const selected=choice?.items??category.defaultItems;
     const pool=category.items.filter(item=>selected.includes(item.itemName)&&premiumJewelryAllowed(item.itemName,target.overall));
     // Jerseys and pants do not have an empty slot. Face paint already has a
     // base roll, so the add-on's own roll can replace that selection.
-    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'shortestSleeves', 'noseTape162', 'lowLogoSocks'].includes(category.id);
+    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
-      const requiredFreeSlots=category.id==='waistGear'?[slot,'WaistWearOverride']:[slot];
+      const requiredFreeSlots=category.id === 'waistGear' ? [slot,'WaistWearOverride'] : [slot];
       if (category.id === 'teamLogoHeadbands' && currentSlotItems(loadouts, ['HeadWear']).filter(active)
           .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset))) return false;
       const current = currentSlotItems(loadouts, requiredFreeSlots);
-      const occupied = !canReplace && current.some(active) || category.id === 'lowLogoSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
+      const occupied = !canReplace && current.some(active) || slot === 'InnerSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
       return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options);
     });
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
@@ -567,7 +575,7 @@ for(const [origin,items] of Object.entries(MOD_FACE_PAINT_ITEMS))for(const asset
   keys.push(donorModOptions[origin]);modFacePaint.set(asset,keys);
 }
 function canCopyDonorAsset(asset,options){
-  if (MapperEditor.hiddenEquipmentAssignmentMessage(asset) || aceItem(asset)?.colorMatchOnly) return false;
+  if (MapperEditor.hiddenEquipmentAssignmentMessage(asset) || aceItem(asset)?.colorMatchOnly || aceItem(asset)?.assignmentIssue) return false;
   if (!options.quickstartFinishesGear && doubleSleeveColors(asset) && !isTeamOuterDoubleSleeve(asset)) return false;
   if(aceItem(asset)?.requiresAceQa&&(!options.usingAceEquipmentMod||!usesAceCatalog(options)))return false;
   if(specterItem(asset)?.specterPending)return false;
@@ -594,7 +602,7 @@ function copySlots(targetElements, donorElements, allowedSlots = null, { preserv
   }).flatMap(element=>slotOf(element)==='WaistWear'?['WaistWear','WaistWearOverride']:slotOf(element)==='HeadWear'?['HeadWear','FaceMask']:[slotOf(element)]));
   const protectedSocks=targetElements.some(element=>slotOf(element)==='InnerSocks'&&aceItem(element.itemAssetName)?.tattoo==='leg');
   const donorHasPants = donorElements.some(element => slotOf(element) === "OuterPants");
-  const donorHasStrings=mods.usingAceEquipmentMod&&donorElements.some(element=>slotOf(element)==='WaistWear'&&element.itemAssetName===ACE_PANTS_STRINGS);
+  const donorHasStrings=mods.usingAceEquipmentMod&&donorElements.some(element=>slotOf(element)==='WaistWear'&&isAcePantsStrings(element.itemAssetName));
   const donorHasInvalidMouthpiece = donorElements.some(element => slotOf(element) === "MouthWear" && isInvalidMouthpieceAsset(element.itemAssetName));
   const mustPreserve = slot => retiredSlots.has(slot) || preserveSlots.has(slot) || (slot==='InnerSocks'&&protectedSocks) || PROTECTED_BRAND_SLOTS.has(slot) || PERSONAL_SLOTS.has(slot) || (slot === "OuterPants" && !donorHasPants) || (slot === "MouthWear" && donorHasInvalidMouthpiece);
   const preserved = targetElements.filter(element => mustPreserve(slotOf(element)));

@@ -5,7 +5,7 @@ import {MOD_FACE_PAINT_ITEMS,VANILLA_FACE_PAINT_OPTIONS} from '../equipment/core
 import {UNLOCKED_TATTOO_POOL} from '../equipment/core/tattoos.js';
 import {mapperBrandLabel,mapperCategoryLabel,mapperItemName,mapperDigest} from './library.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
-import {ACE_PANTS_STRINGS,isAceLegTattoo} from '../equipment/aceInventory.js';
+import {isAcePantsStrings,isAceLegTattoo} from '../equipment/aceInventory.js';
 
 export function normalizeMapperMods(value){
  if(!value||value.confirmed!==true)throw Error('Choose the equipment mods you use before opening Equipment Mapper.');
@@ -64,7 +64,7 @@ function buildCatalog(mods){
   if(known.origin==='unverified'||known.specterPending||!known.slots?.length)continue;
   const required=['unlocked','raw','eljax','ace','specter'].includes(known.origin)?known.origin:null;if(required&&!mods[required])continue;
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
-  const assignmentIssue=(known.colorMatchOnly ? 'This solid Double Sleeve is reserved for automatic color matching.' : '') ||
+  const assignmentIssue=known.assignmentIssue || (known.colorMatchOnly ? 'This solid Double Sleeve is reserved for automatic color matching.' : '') ||
     MapperEditor.hiddenEquipmentAssignmentMessage(known.itemName) || (known.legacyAceNecklace ?
     known.displayName + ' now uses Neck Pad in Ace’s Equipment Additions. Choose the Neck Pad item for a new assignment.' : '');
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);
@@ -78,7 +78,7 @@ function buildCatalog(mods){
    if(!presentationOnly)variants.push(id);
    if(linkedLegs)element.itemInstanceTag=known.itemName;
    const stockPlaycall=known.category==='Waist Playcall Band'&&known.origin==='vanilla';
-   const dependent=known.itemName===ACE_PANTS_STRINGS||stockPlaycall?{WaistWearOverride:null}:{};
+   const dependent=isAcePantsStrings(known.itemName)||stockPlaycall?{WaistWearOverride:null}:{};
    items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||assignmentIssue?{legacy:true}:{}),...(assignmentIssue?{assignmentIssue}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
   }
   if(mods.eljax&&known.category==='Waist Playcall Band'&&known.origin==='vanilla'){
