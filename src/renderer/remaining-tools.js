@@ -113,8 +113,16 @@ function mountJerseySettings(workspace) {
   for (const [id, title, help] of [
     ['jersey-team-rules','Team-Specific Traditions','Use the team’s jersey traditions, including any custom rules you configure.'],
     ['jersey-retired','Protect Retired Numbers','Keep retired numbers out of the available pool.'],
-    ['jersey-promotions','Jersey Promotions',state.jerseyMode === 'no-duplicates' ? 'Move eligible players into preferred numbers. OL, K, P and FB are excluded.' : 'Move eligible players into preferred numbers and fill remaining openings for #0–10.']
+    ['jersey-promotions','Jersey Promotions','Move eligible players into preferred numbers.']
   ]) choices.append(toolFlowChoice(id, title, help));
+  const fill = document.getElementById('jersey-fill-low');
+  if (fill) {
+    choices.append(toolFlowChoice('jersey-fill-low','Fill Vacant Low Numbers','Fill remaining #0–10 openings while Jersey Promotions is on.'));
+    const master = document.getElementById('jersey-promotions');
+    const syncFill = () => { fill.disabled = !master.checked; };
+    master.addEventListener('change',syncFill);
+    syncFill();
+  }
   document.getElementById('jersey-custom-open').textContent = 'Customize';
   advanced.lastElementChild.append(custom, choices);
   root.querySelector('[data-ui-page="0"]').append(advanced, root.querySelector('.ui-presets-bar'));

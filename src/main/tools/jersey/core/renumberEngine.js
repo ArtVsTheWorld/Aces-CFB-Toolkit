@@ -1,4 +1,5 @@
 import {applyPromotionSettings,promotionAllowed,rollPromotion} from '../promotionChances.js';
+import {applyNumberPreferences,hasNumberPreferences,preferredNewNumberOrder} from '../numberPreferences.js';
 import RULES from "./rules.js";
 import { generateCandidates, MINIMUM_PROMOTION_DISTANCE } from "./candidateGenerator.js";
 import { getQuarterbackRank, isNumberAvailable, resolveDuplicates } from "./duplicateResolver.js";
@@ -38,7 +39,7 @@ const preferredSet = player => new Set([...(RULES[player.Position]?.preferred ??
 const primarySet = player => new Set(RULES[player.Position]?.preferred?.[0] ?? []);
 const fallbackSet = player => new Set([...(RULES[player.Position]?.fallback ?? []).flat()]);
 
-function relocateLowerPriorityBlocker(player, roster, targets, oldNumber) {
+function relocateLowerPriorityBlocker(player, roster, targets, oldNumber, random = Math.random) {
   for (const target of targets) {
     const holders = roster.filter(candidate => candidate !== player && candidate.JerseyNum === target);
     if (holders.length !== 1) continue;
@@ -47,7 +48,7 @@ function relocateLowerPriorityBlocker(player, roster, targets, oldNumber) {
     if (roster.indexOf(blocker) <= roster.indexOf(player)) continue;
 
     blocker.isPromotionAttempt = false;
-    const blockerCandidates = generateCandidates(blocker).candidates;
+    const blockerCandidates = preferredNewNumberOrder(blocker,generateCandidates(blocker).candidates,random);
     for (const replacement of blockerCandidates) {
       if (replacement === blocker.JerseyNum || replacement === oldNumber) continue;
       if (!isNumberAvailable(blocker, replacement, roster)) continue;
@@ -78,6 +79,23 @@ function assignNumber(player, roster, candidates, {
   const oldNumber = player.JerseyNum;
   const preferred = preferredSet(player);
   const fallback = fallbackSet(player);
+  if (!player.isPromotionAttempt && hasNumberPreferences(player)) {
+    const eligible = candidates.filter(number => number !== oldNumber && (!preferredOnly || preferred.has(number)));
+    const available = eligible.filter(number => isNumberAvailable(player, number, roster));
+    const replacement = preferredNewNumberOrder(player,available,random)[0];
+    if (replacement !== undefined) {
+      player.JerseyNum = replacement;
+      player.wasRenumberedThisRun = true;
+      resolveDuplicates(roster);
+      return { changed: true, oldNumber, fallback: fallback.has(replacement), displacement: null };
+    }
+    if (allowMandatoryDisplacement || allowQbPreferredRescue && player.Position === 'QB' && getQuarterbackRank(player,roster) <= 3) {
+      const allowed = allowMandatoryDisplacement ? eligible : eligible.filter(number => preferred.has(number));
+      const displacement = relocateLowerPriorityBlocker(player,roster,preferredNewNumberOrder(player,allowed,random),oldNumber,random);
+      if (displacement) return { changed:true, oldNumber, fallback:isFallbackNumber(player), displacement };
+    }
+    return { changed:false, oldNumber, fallback:false, displacement:null };
+  }
   if (player.Position === "K" || player.Position === "P") {
     const available = candidates.filter(number => number !== oldNumber && isNumberAvailable(player, number, roster));
     const replacement = pickSpecialistNumber(player.Position, available, random);
@@ -100,7 +118,7 @@ function assignNumber(player, roster, candidates, {
       return { changed: true, oldNumber, fallback: fallback.has(freeNumber), displacement: null };
     }
     if (allowMandatoryDisplacement) {
-      const displacement = relocateLowerPriorityBlocker(player, roster, orderedCandidates, oldNumber);
+      const displacement = relocateLowerPriorityBlocker(player, roster, orderedCandidates, oldNumber, random);
       if (displacement) return { changed: true, oldNumber, fallback: isFallbackNumber(player), displacement };
     }
     return { changed: false, oldNumber, fallback: false, displacement: null };
@@ -116,7 +134,7 @@ function assignNumber(player, roster, candidates, {
 
   const topThreeQb = player.Position === "QB" && getQuarterbackRank(player, roster) <= 3;
   if (allowQbPreferredRescue && topThreeQb) {
-    const displacement = relocateLowerPriorityBlocker(player, roster, preferredCandidates, oldNumber);
+    const displacement = relocateLowerPriorityBlocker(player, roster, preferredCandidates, oldNumber, random);
     if (displacement) return { changed: true, oldNumber, fallback: false, displacement };
   }
 
@@ -132,7 +150,7 @@ function assignNumber(player, roster, candidates, {
 
   if (allowMandatoryDisplacement) {
     const targets = preferredOnly ? preferredCandidates : [...preferredCandidates, ...fallbackCandidates];
-    const displacement = relocateLowerPriorityBlocker(player, roster, targets, oldNumber);
+    const displacement = relocateLowerPriorityBlocker(player, roster, targets, oldNumber, random);
     if (displacement) return { changed: true, oldNumber, fallback: isFallbackNumber(player), displacement };
   }
   return { changed: false, oldNumber, fallback: false, displacement: null };
@@ -431,7 +449,8 @@ function processRoster(roster, teamName, stats, random, enablePromotions) {
       player.isPromotionAttempt = false;
       const result = assignNumber(player, roster, generateCandidates(player).candidates, {
         preferredOnly: true,
-        allowQbPreferredRescue: true
+        allowQbPreferredRescue: true,
+        random
       });
       recordChange(teamName, player, result, stats, "fallback upgraded to preferred");
       continue;
@@ -527,7 +546,7 @@ export function runRenumberEngine(teamGroups, teamNames, {
   enableTeamRules = false,
   enableRetiredNumbers = false,
   enablePromotions = true,
-  customRetired = {}, customTraditions = [], promotionChances = {},
+  customRetired = {}, customTraditions = [], promotionChances = {}, newNumberPreferences = {}, fillVacantLowNumbers = true,
   random = Math.random
 } = {}) {
   const stats = createStats();
@@ -545,6 +564,7 @@ export function runRenumberEngine(teamGroups, teamNames, {
 
   const allPlayers = [...teamGroups.values()].flatMap(team => [...team.offense, ...team.defense, ...(team.specialists ?? [])]);
   applyPromotionSettings(allPlayers, promotionChances, random);
+  applyNumberPreferences(allPlayers,newNumberPreferences);
   const initialSuboptimal = allPlayers.filter(player => !isProtectedPlayer(player) && !isLegalNumber(player)).length;
 
   if (enableTeamRules) applyTeamSpecificRules(teamGroups, teamNames, stats, random, customTraditions);
@@ -557,7 +577,7 @@ export function runRenumberEngine(teamGroups, teamNames, {
     processRoster(team.specialists ?? [], teamName, stats, random, false);
   }
   restoreUnallocatedFreshmanClaims(teamGroups);
-  if (enablePromotions) for (const [teamIndex, team] of teamGroups) fillPrestigeNumbers(team, teamNames.get(teamIndex) ?? `Team ${teamIndex}`, stats);
+  if (enablePromotions && fillVacantLowNumbers) for (const [teamIndex, team] of teamGroups) fillPrestigeNumbers(team, teamNames.get(teamIndex) ?? `Team ${teamIndex}`, stats);
 
   stats.totalChanges = allPlayers.filter(player => player.originalJerseyNum !== player.JerseyNum).length;
   stats.retiredNumbersCorrected = allPlayers.filter(player =>

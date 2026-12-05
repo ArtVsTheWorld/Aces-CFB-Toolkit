@@ -1,4 +1,5 @@
 import {applyPromotionSettings,promotionChance,promotionAllowed,rollPromotion} from '../promotionChances.js';
+import {applyNumberPreferences,hasNumberPreferences,preferredNewNumberOrder} from '../numberPreferences.js';
 import RULES from "./rules.js";
 import { MINIMUM_PROMOTION_DISTANCE } from "./candidateGenerator.js";
 import { effectiveSchoolYear, TEAM_RULES } from "./teamRules.js";
@@ -152,11 +153,12 @@ export function runNoDuplicatesRoster(roster, teamName, {
   enableTeamRules = true,
   enableRetiredNumbers = true,
   enablePromotions = true,
-  customRetired = {}, customTraditions = [], promotionChances = {},
+  customRetired = {}, customTraditions = [], promotionChances = {}, newNumberPreferences = {},
   random = Math.random
 } = {}) {
   if (roster.length > 100) throw new Error(`${teamName} has ${roster.length} rostered players but only 100 jersey numbers exist.`);
   applyPromotionSettings(roster, promotionChances, random);
+  applyNumberPreferences(roster,newNumberPreferences);
   const retired = enableRetiredNumbers ? getRetiredNumbers(teamName, customRetired) : new Set();
   const reserved = enableTeamRules || enableRetiredNumbers ? getBuiltInReservedNumbers(teamName) : new Set();
   const blocked = new Set([...retired, ...reserved]);
@@ -206,8 +208,13 @@ export function runNoDuplicatesRoster(roster, teamName, {
     }
 
     const candidates = availableCandidates(player, claimed, blocked);
-    const replacement = qbFallbackUpgrade ?? promoted ?? (SPECIALISTS.has(player.Position)
-      ? pickSpecialistNumber(player.Position, candidates, random) : candidates[0]);
+    let replacement = qbFallbackUpgrade ?? promoted;
+    if (replacement == null) {
+      if (hasNumberPreferences(player)) {
+        const legalChoices = new Set([...preferred,...fallback]);
+        replacement = preferredNewNumberOrder(player,candidates.filter(candidate => legalChoices.has(candidate)),random)[0] ?? candidates[0];
+      } else replacement = SPECIALISTS.has(player.Position) ? pickSpecialistNumber(player.Position, candidates, random) : candidates[0];
+    }
     if (replacement === undefined) {
       throw new Error(`${teamName} has no unused, non-retired jersey number available for ${playerName(player)}.`);
     }

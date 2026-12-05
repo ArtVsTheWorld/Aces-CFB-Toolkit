@@ -16,13 +16,14 @@ function openJerseyCustomization(prepared, input) {
   const original = JSON.parse(input.value), draft = structuredClone(original);
   const teams = prepared.teams.map(team => team.name ?? team.label ?? team.value);
   const personalities = prepared.personalities ?? [];
-  const dialog = createConfigurationDialog({ title: 'Jersey Settings', description: 'Set player locks, retired numbers, team traditions and promotion chances. Save keeps your changes across all four tabs.', className: 'jersey-custom-editor', saveLabel: 'Save Jersey Settings' });
+  const dialog = createConfigurationDialog({ title: 'Jersey Settings', description: 'Set number preferences, player locks, retired numbers, team traditions and promotion chances.', className: 'jersey-custom-editor', saveLabel: 'Save Jersey Settings' });
   if (!dialog) return;
   const locks = verifyJerseyPlayerLocks(original, prepared);
   draft.lockedRows = locks.rows;
-  draft.customRetired ??= {}; draft.customTraditions ??= []; draft.promotionChances ??= {};
-  const baseline = JSON.stringify({ ...original, lockedRows: original.lockedRows ?? [], customRetired: original.customRetired ?? {}, customTraditions: original.customTraditions ?? [], promotionChances: original.promotionChances ?? {} });
-  const pages = [['locks','Player Locks'],['retired','Retired Numbers'],['traditions','Team Traditions'],['promotions','Promotion Chances']];
+  draft.customRetired ??= {}; draft.customTraditions ??= []; draft.promotionChances ??= {}; draft.newNumberPreferences ??= {};
+  const baseline = JSON.stringify({ ...original, lockedRows: original.lockedRows ?? [], customRetired: original.customRetired ?? {}, customTraditions: original.customTraditions ?? [], promotionChances: original.promotionChances ?? {}, newNumberPreferences: original.newNumberPreferences ?? {} });
+  const pages = [['locks','Player Locks'],['retired','Retired Numbers'],['traditions','Team Traditions'],['promotions','Promotion Chances'],['preferences','New Number Preferences']];
+  const positions = Object.keys(prepared.promotionChances ?? {}).filter(position=>position!=='EDGE').sort(positionCompare);
   const prefix = `jersey-editor-${configurationSequence}-`;
   const jersey = '<svg class="jersey-number-art" viewBox="0 0 64 64" aria-hidden="true"><path d="M21 5 10 10 2 25l12 7 4-8v34h28V24l4 8 12-7-8-15-11-5-7 7h-8Z"/><path class="jersey-neckline" d="m21 5 7 7h8l7-7"/></svg>';
   dialog.querySelector('.configuration-body').innerHTML = `<div class="jersey-editor-layout"><nav class="jersey-editor-nav configuration-page-tabs" role="tablist" aria-label="Jersey Settings Pages">${pages.map(([id,label],index)=>`<button class="button secondary jersey-page-tab" type="button" role="tab" id="${prefix}tab-${id}" aria-controls="${prefix}page-${id}" aria-selected="${index===0}" tabindex="${index===0?0:-1}" data-jersey-page-tab="${id}"><span>${label}</span></button>`).join('')}</nav><div class="jersey-editor-pages">
@@ -30,6 +31,7 @@ function openJerseyCustomization(prepared, input) {
     <section role="tabpanel" aria-labelledby="${prefix}tab-retired" id="${prefix}page-retired" data-jersey-page="retired" hidden><h3>Retired Numbers</h3><p>Highlighted jerseys are retired and unavailable for new assignments when Protect Retired Numbers is enabled. Click a jersey to retire or allow that number.</p><label>Team<select class="input" data-retired-team>${teams.map(team=>`<option>${escapeHtml(team)}</option>`).join('')}</select></label><div class="retired-list-toolbar"><strong data-retired-status role="status"></strong><button class="button secondary compact" type="button" data-retired-default>Use Toolkit Defaults</button></div><div data-retired-grid class="retired-jersey-grid" role="group" aria-label="Retired Jersey Numbers">${Array.from({length:100},(_,number)=>`<label class="jersey-number-choice"><input class="jersey-number-input" type="checkbox" value="${number}" data-retired-number aria-label="Retire number ${number}">${jersey}<span class="jersey-number-value" aria-hidden="true">${number}</span></label>`).join('')}</div></section>
     <section role="tabpanel" aria-labelledby="${prefix}tab-traditions" id="${prefix}page-traditions" data-jersey-page="traditions" hidden><h3>Custom Team Traditions</h3><p>Give a special number to the best eligible player. Choose which positions, player styles and class years can earn it. Locked or protected players keep their numbers.</p><div data-tradition-rows></div><button class="button secondary" type="button" data-tradition-add>Add Tradition</button></section>
     <section role="tabpanel" aria-labelledby="${prefix}tab-promotions" id="${prefix}page-promotions" data-jersey-page="promotions" hidden><h3>Promotion Chances</h3><p>How often a player gets a chance at a more preferred number. 0% turns off these optional moves. The tool still fixes invalid numbers and follows team traditions. A suitable number must be available.</p><div class="probability-grid three">${Object.entries(prepared.promotionChances ?? {}).filter(([position])=>position!=='EDGE').sort(([a],[b])=>positionCompare(a,b)).map(([position,chance])=>percentageControl('jersey-promotion-'+position,localizedPosition(position),draft.promotionChances[position]??chance)).join('')}</div></section>
+    <section role="tabpanel" aria-labelledby="${prefix}tab-preferences" id="${prefix}page-preferences" data-jersey-page="preferences" hidden><h3>New Number Preferences</h3><div class="probability-grid"><label>Position<select class="input" data-jersey-weight-position>${positions.map(position=>`<option value="${position}">${escapeHtml(localizedPosition(position))}</option>`).join('')}</select></label><label>Assignment Order<select class="input" data-jersey-weight-mode><option value="default">Use Current Logic</option><option value="custom">Custom Weights</option></select></label></div><div data-jersey-weights hidden><p>Higher weights make a decade more likely to be tried first. A weight of 0 leaves its eligible numbers available as a last choice.</p><div class="probability-grid three">${Array.from({length:10},(_,i)=>`<label>${i*10}–${i*10+9}<input class="input" type="number" min="0" max="100" step="1" data-jersey-weight="${i}"></label>`).join('')}</div></div></section>
   </div></div>`;
   if (locks.unavailable) {
     dialog.querySelector('[data-jersey-page="locks"]').insertAdjacentHTML('afterbegin',
@@ -46,6 +48,28 @@ function openJerseyCustomization(prepared, input) {
     control.addEventListener('input', update);
     control.addEventListener('change', update);
   }
+  const weightPosition = dialog.querySelector('[data-jersey-weight-position]');
+  const weightMode = dialog.querySelector('[data-jersey-weight-mode]');
+  const weightBody = dialog.querySelector('[data-jersey-weights]');
+  const weightFields = [...weightBody.querySelectorAll('[data-jersey-weight]')];
+  const showWeights = () => {
+    const values = draft.newNumberPreferences[weightPosition.value];
+    weightMode.value = values ? 'custom' : 'default';
+    weightBody.hidden = !values;
+    weightFields.forEach((field,index)=>field.value = Number.isFinite(values?.[index]) ? values[index] : '');
+  };
+  weightPosition.onchange = showWeights;
+  weightMode.onchange = () => {
+    if (weightMode.value === 'custom') draft.newNumberPreferences[weightPosition.value] = Array(10).fill(10);
+    else delete draft.newNumberPreferences[weightPosition.value];
+    showWeights(); sync();
+  };
+  weightBody.oninput = event => {
+    const index = event.target.dataset.jerseyWeight;
+    if (index === undefined) return;
+    draft.newNumberPreferences[weightPosition.value][Number(index)] = event.target.valueAsNumber;
+    sync();
+  };
   const lockSelect = dialog.querySelector('#jersey-lock-players'), teamSelect = dialog.querySelector('[data-retired-team]');
   const defaults = team => prepared.retiredNumbers?.[team] ?? [];
   const retired = team => draft.customRetired[team] ?? defaults(team);
@@ -62,6 +86,9 @@ function openJerseyCustomization(prepared, input) {
   };
   const validate = () => {
     for(const value of Object.values(draft.promotionChances))if(!Number.isInteger(value)||value<0||value>100)return 'Use whole promotion percentages from 0 to 100.';
+    for (const weights of Object.values(draft.newNumberPreferences)) {
+      if (weights.some(weight=>!Number.isInteger(weight)||weight<0||weight>100) || !weights.some(Boolean)) return 'Use whole weights from 0 to 100 and at least one positive weight per custom position.';
+    }
     const seen = new Set();
     for (const rule of draft.customTraditions) {
       if (!Number.isInteger(rule.number) || rule.number < 0 || rule.number > 99) return 'Use whole jersey numbers from 0 to 99.';
@@ -121,6 +148,7 @@ function openJerseyCustomization(prepared, input) {
   lockSelect.addEventListener('change',sync);
   dialog.querySelector('[data-config-reset]').onclick = () => {
     draft.promotionChances={};for(const [position,chance]of Object.entries(prepared.promotionChances??{})){const control=dialog.querySelector('#jersey-promotion-'+position);if(control)control.value=chance;}
+    draft.newNumberPreferences={}; showWeights();
     draft.customRetired={}; draft.customTraditions=[]; for(const option of lockSelect.options) option.selected=false;
     lockSelect.dispatchEvent(new Event('change',{bubbles:true})); renderRetired(); drawTraditions(); sync();
   };
@@ -135,5 +163,5 @@ function openJerseyCustomization(prepared, input) {
     }));
     input.value=JSON.stringify(draft); dialog.closeEditor(); input.dispatchEvent(new Event('change',{bubbles:true}));
   };
-  renderRetired(); drawTraditions(); sync(); showPage('locks'); dialog.showModal();
+  renderRetired(); drawTraditions(); showWeights(); sync(); showPage('locks'); dialog.showModal();
 }

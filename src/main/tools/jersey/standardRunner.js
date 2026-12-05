@@ -17,7 +17,7 @@ import { displayPosition } from "./core/logger.js";
 const TOOL_ID = "jersey-renumber";
 const TOOL_NAME = "Jersey Renumber";
 const classLabel = player => `${String(player.RedshirtStatus ?? "").toLowerCase() === "previous" ? "RS " : ""}${String(player.SchoolYear ?? "Unknown")}`;
-const normalize = options => ({ ...normalizeJerseyCustom(options), skippedTeams: Array.isArray(options?.skippedTeams) ? options.skippedTeams.map(String) : [], protectOriginalEaPlayers: originalEaProtectionEnabled(options), enableTeamRules: options?.enableTeamRules !== false, enableRetiredNumbers: options?.enableRetiredNumbers !== false, enablePromotions: options?.enablePromotions !== false });
+const normalize = options => ({ ...normalizeJerseyCustom(options), skippedTeams: Array.isArray(options?.skippedTeams) ? options.skippedTeams.map(String) : [], protectOriginalEaPlayers: originalEaProtectionEnabled(options), enableTeamRules: options?.enableTeamRules !== false, enableRetiredNumbers: options?.enableRetiredNumbers !== false, enablePromotions: options?.enablePromotions !== false, fillVacantLowNumbers: options?.fillVacantLowNumbers !== false });
 const sortAndResolve = groups => { for (const team of groups.values()) for (const roster of [team.offense, team.defense, team.specialists]) { sortRoster(roster); resolveDuplicates(roster); } };
 
 function validation(groups, names, enableTeamRules) {
