@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import sources from '../src/shared/installedEquipmentSources.cjs';
-import { ACE_171_ITEMS, ACE_TATTOOS } from '../src/main/tools/equipment/aceInventory.js';
+import { ACE_171_ITEMS, ACE_180_DISPLAY_NAMES, ACE_TATTOOS } from '../src/main/tools/equipment/aceInventory.js';
 import { equipmentColorVariant, equipmentItem } from '../src/main/tools/equipment/catalog.js';
 import { canGenerateEquipment, createGeneratedEquipmentState, enforceGeneratedEquipmentCompatibility, generatedItemConflict, recordGeneratedEquipment } from '../src/main/tools/equipment/core/generatedCompatibility.js';
 import { createAccessoryThemeRecolorer } from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
@@ -39,7 +39,7 @@ test('AEA 1.71 gear has exact Mapper slots, mod requirements, labels and color f
     for (const slot of item.slots) {
       const id = 'catalog:' + slot + ':' + item.itemName;
       const row = installed.items.find(choice => choice.id === id);
-      assert.equal(row?.name, item.displayName);
+      assert.equal(row?.name, ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()] ?? item.displayName);
       assert.deepEqual(row.colors, item.themeColors ?? []);
       assert.equal(stock.items.some(choice => choice.id === id), false);
       assert.deepEqual(sources.presetRequirements('equipment-mapper', {
@@ -58,7 +58,7 @@ test('AEA 1.71 gear has exact Mapper slots, mod requirements, labels and color f
   assert.ok(installed.items.find(choice => choice.asset === legacyBand).assignmentIssue);
   assert.throws(() => sources.previewOptions('equipment-mapper',{
     rules:[{replacementId:'catalog:WaistWear:' + strings}]
-  },{unlocked:true,ace:false}), /v1\.73/);
+  },{unlocked:true,ace:false}), /v1\.80/);
 });
 
 const target = {position:'WR', branding:'Nike', overall:90};

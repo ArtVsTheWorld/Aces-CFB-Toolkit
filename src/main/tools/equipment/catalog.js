@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
 import { doubleSleeveColors, doubleSleeveVariant } from './doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_180_ITEMS,ACE_180_DISPLAY_NAMES,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 
@@ -37,10 +37,11 @@ const menuLabels = JSON.parse(fs.readFileSync(new URL("./equipmentMenuLabels.jso
 // their existing item definitions and stable IDs.
 export function equipmentMenuLabel(asset, fallback, options, origin) {
   if (options?.installedSources) options = equipmentModContext(options.installedSources);
+  const key = String(asset ?? '').toLowerCase();
+  if (origin === 'ace' && options?.usingAceEquipmentMod && Object.hasOwn(ACE_180_DISPLAY_NAMES,key)) return ACE_180_DISPLAY_NAMES[key];
   if (options?.usingRawAccessoriesMod || options?.usingEquipmentTruckMod ||
       ['raw','eljax','specter','unverified'].includes(origin)) return fallback;
-  const key = String(asset ?? '').toLowerCase();
-  if (options?.usingAceEquipmentMod || (options === undefined && origin === 'ace')) return menuLabels.ace[key] ?? fallback;
+  if (options?.usingAceEquipmentMod || (options === undefined && origin === 'ace')) return ACE_180_DISPLAY_NAMES[key] ?? menuLabels.ace[key] ?? fallback;
   if (options?.usingUnlockedMod || ['ace','unlocked'].includes(origin)) return fallback;
   return menuLabels.stock[key] ?? fallback;
 }
@@ -187,7 +188,7 @@ const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless
   origin:'unlocked', category:'Undershirt', slots:['InnerShirt'], tags:[], displayOnly:true};
 const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
 acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
-const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS].map(item => [item.itemName, item]));
+const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable. The stock playcalls supersede their archived slot and source.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName)||item.category==='Waist Playcall Band')mergedItems.set(item.itemName,item);
 for(const item of SPECTER_ITEMS){

@@ -16,7 +16,7 @@ import { configuredCrossPositions, normalizeCrossDonorGroups } from './donorGrou
 import { enforceRandomizerPositionRestrictions,isEquipmentLineman,isWaistPlaycallBand } from './positionRestrictions.js';
 import NoDrip from '../../../../shared/noDrip.cjs';
 import {createAccessoryColorCoordinator} from './accessoryColors.js';
-import {aceItem,ACE_LONG_PANTS_STRINGS,isAcePantsStrings,usesAceCatalog} from '../aceInventory.js';
+import {aceItem,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_LONG_PANTS_STRINGS,isAcePantsStrings,usesAceCatalog} from '../aceInventory.js';
 import { doubleSleeveColors, isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
 import { matchWornBalaclavas } from './balaclavaColors.js';
 import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,uniformItem} from './uniformCompatibility.js';
@@ -351,8 +351,8 @@ function rollSharedEquipment(loadouts,target,rng,baseChance,state,options,origin
 
 function rollLowestJerseys(loadouts,target,chance,state,options,lowestJerseyRng,lowestFits,results,alternate){
   if(!options.usingUnlockedMod)return;
-  const definitions=modPoolDefinitions();
-  for (const [origin, id, label] of [['ace','jerseys','Ultra Tight Sleeves'], ['unlocked','lowestJerseys','Lowest rolled jersey']]) {
+  const definitions=modPoolDefinitions(options);
+  for (const [origin, id, label] of [['ace','jerseys','Rolled Lowest (Legacy AEA)'], ['unlocked','lowestJerseys','Lowest rolled jersey']]) {
     if (!results[origin] || state.added.some(slots => slots.has('OuterShirt'))) continue;
     const category=definitions[origin].find(entry=>entry.id===id);
     const config=options.modPools?.[origin], slots=['OuterShirt'], choice=config?.[id];
@@ -451,7 +451,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
   const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset);
   let selectedAceFacePaint = false;
   for(const category of modPoolDefinitions(options).ace){
-    if (category.id === 'tattoos' || category.id === 'jerseys' || category.id === 'noseTape162' && selectedAceFacePaint) continue;
+    if (category.id === 'tattoos' || category.id === 'jerseys' || ['noseTape162','whiteFaceMarks'].includes(category.id) && selectedAceFacePaint) continue;
     const choice=configuration?.[category.id];
     const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
     if ((category.id === 'qaShoulderPads' || category.requiresPositiveChance) && !chance && !choice?.rollGroups?.some(group => group.chance)) continue;
@@ -459,7 +459,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const pool=category.items.filter(item=>selected.includes(item.itemName)&&premiumJewelryAllowed(item.itemName,target.overall));
     // Jerseys and pants do not have an empty slot. Face paint already has a
     // base roll, so the add-on's own roll can replace that selection.
-    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
+    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'highRollPads', 'whiteFaceMarks', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
       const requiredFreeSlots=category.id === 'waistGear' ? [slot,'WaistWearOverride'] : [slot];
       if (category.id === 'teamLogoHeadbands' && currentSlotItems(loadouts, ['HeadWear']).filter(active)
@@ -471,7 +471,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
       rng,chance,choice);
     if(!item)continue;
-    if (category.id === 'facepaint') selectedAceFacePaint = true;
+    if (['facepaint','noseTape162','whiteFaceMarks'].includes(category.id)) selectedAceFacePaint = true;
     const slots=availableSlots(item),slot=slots.length===1?slots[0]:slots[Math.floor(rng()*slots.length)];
     applyCatalogItem(loadouts,category.label,item,[slot],changes,state,true);
     if(slot==='OuterPants')for(const loadout of loadouts)removeCutoffKneeBraces(loadout.loadoutElements);
@@ -585,6 +585,12 @@ function canCopyDonorAsset(asset,options){
   return !required||options[required]===true;
 }
 function copySlots(targetElements, donorElements, allowedSlots = null, { preserveSlots = new Set(),mods,position,overall } = {}) {
+  if (mods.usingAceEquipmentMod && mods.usingUnlockedMod) donorElements = donorElements.map(element => {
+    if (slotOf(element) !== 'OuterShirt' || element.itemAssetName !== ACE_ULTRA_TIGHT_SLEEVES) return element;
+    const replacement = {...element,itemAssetName:ACE_LEGACY_JERSEY_FALLBACK};
+    if (replacement.itemInstanceTag === ACE_ULTRA_TIGHT_SLEEVES) replacement.itemInstanceTag = ACE_LEGACY_JERSEY_FALLBACK;
+    return replacement;
+  });
   // Stock playcall bands have their own QB roll. Donor kits cannot bypass it.
   const separateWaistPlaycalls = mods.automaticWaistPlaycalls !== false;
   const stockPlaycall = element => slotOf(element)==='WaistWear' && /^Waist_PlaycallSheet_/i.test(element.itemAssetName ?? '');

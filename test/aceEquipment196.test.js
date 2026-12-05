@@ -3,7 +3,7 @@ import test from 'node:test';
 import EquipmentCollisions from '../src/shared/equipmentCollisions.cjs';
 import MapperEditor from '../src/shared/mapperEditor.cjs';
 import { validatePresetConfiguration } from '../src/main/services/toolPresets.js';
-import { ACE_HOODIE_COLORS, ACE_ITEMS, ACE_RETIRED_ITEMS, ACE_TATTOOS, ACE_ULTRA_TIGHT_SLEEVES, aceItem } from '../src/main/tools/equipment/aceInventory.js';
+import { ACE_180_DISPLAY_NAMES, ACE_HOODIE_COLORS, ACE_ITEMS, ACE_LEGACY_JERSEY_FALLBACK, ACE_RETIRED_ITEMS, ACE_TATTOOS, ACE_ULTRA_TIGHT_SLEEVES, aceItem } from '../src/main/tools/equipment/aceInventory.js';
 import { equipmentColorVariant, equipmentItem, EQUIPMENT_ITEMS } from '../src/main/tools/equipment/catalog.js';
 import { applyModdedRandomizerEquipment, mulberry32, patchFreshmanEquipment } from '../src/main/tools/equipment/core/patcher.js';
 import { modPoolEditorCatalog, normalizeModPools } from '../src/main/tools/equipment/core/modPools.js';
@@ -44,7 +44,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.73.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
+  assert.match(EquipmentCollisions.aceHelp,/v1\.80.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -53,7 +53,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.73');
+  assert.equal(EquipmentCollisions.aceVersion,'1.80');
   assert.equal(ACE_ITEMS.length,98);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
   assert.ok(!stock.items.some(item => item.origin === 'ace'));
@@ -62,7 +62,7 @@ test('the mod catalog exposes official names and verified slots only', () => {
     assert.equal(matches.length,item.tattoo&&!item.verifiedPlacement?0:item.slots.length,item.itemName);
     for (const match of matches) {
       assert.ok(item.slots.includes(match.slot));
-      assert.deepEqual(mapperItemPresentation(library,match.slot,match.asset),{name:item.displayName,source:'Ace’s Equipment Additions'});
+      assert.deepEqual(mapperItemPresentation(library,match.slot,match.asset),{name:ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()]??item.displayName,source:'Ace’s Equipment Additions'});
     }
   }
   const removable = new Set(removalCatalog().map(item=>item.value));
@@ -124,7 +124,7 @@ test('Ace pool defaults agree across Randomizer and Quickstart, and its randomiz
   const settings=quickstartSettings({unlocked:true,ace:true});
   assert.deepEqual(settings.randomizer.modPools.ace,normalizeModPools(undefined,10,enable).ace);
   assert.deepEqual(normalizeModPools({_version:2,ace:{jerseys:{chance:20}}}).ace.jerseys,
-    {chance:20,items:[ACE_ULTRA_TIGHT_SLEEVES]});
+    {chance:20,items:[ACE_LEGACY_JERSEY_FALLBACK]});
   assert.ok(ACE_TATTOO_POOL.every(item=>item.defaultSelected&&settings.patcher.unlockedTattooSelection.includes(item.value)));
   assert.ok(!Object.hasOwn(settings.randomizer.modPools.ace,'handwarmers'));
   const visual={RawData:JSON.stringify({loadouts:[field(element('InnerSocks','Gear_Socks_High'))]})};
@@ -280,4 +280,27 @@ test('every available accessory color target carries its requested palette tag a
       }
     }
   }
+});
+
+test('AEA 1.80 adds the new menu items and moves legacy jersey rolls to Unlocked Rolled Lowest', () => {
+  const catalog=mapperCatalog(mods), noAce=mapperCatalog({confirmed:true,unlocked:true});
+  for(const [slot,asset,label] of [
+    ['Shoulderpads','Ace_High_Roll_Pads','High Roll Pads'],
+    ['InnerShirt','Gear_Undershirt_Ace_RelaxedShortSleeve','Relaxed Short Sleeve Tee'],
+    ['FacePaint','FaceMarks_Ace_White_EyePaint','Eye Paint White']
+  ]){
+    const id='catalog:'+slot+':'+asset;
+    assert.equal(catalog.items.find(item=>item.id===id)?.name,label);
+    assert.equal(noAce.items.some(item=>item.id===id),false);
+  }
+  const legacy=catalog.items.find(item=>item.asset===ACE_ULTRA_TIGHT_SLEEVES);
+  assert.match(legacy.assignmentIssue,/retired/);
+  assert.ok(!catalog.groups.some(group=>group.asset===legacy.asset));
+  const zero={chance:0,items:[ACE_ULTRA_TIGHT_SLEEVES],rollGroups:[{chance:7,items:[ACE_ULTRA_TIGHT_SLEEVES]}]};
+  for(const options of [{},enable]){
+    const pools=normalizeModPools({_version:2,ace:{jerseys:zero}},10,options);
+    assert.deepEqual(pools.ace.jerseys,{chance:0,items:[ACE_LEGACY_JERSEY_FALLBACK],rollGroups:[{chance:7,items:[ACE_LEGACY_JERSEY_FALLBACK]}]});
+  }
+  const configuration=quickstartSettings({unlocked:true,ace:true}).randomizer.modPools.ace;
+  for(const category of ['highRollPads','relaxedShortSleeve','whiteFaceMarks'])assert.equal(configuration[category].chance,0);
 });

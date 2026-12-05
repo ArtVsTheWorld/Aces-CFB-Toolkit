@@ -5,11 +5,12 @@
     if(!value||typeof value!=='object'||Array.isArray(value)||(value._version!==undefined&&value._version!==2))return value;
     const result=structuredClone(value),legacy=!Object.hasOwn(value,'vanilla');
     const category=(origin,id)=>definitions[origin]?.find(c=>c.id===id);
-    const aceNeckwear=result.ace?.neckwear,neckPadIds=category('ace','neckwear')?.legacyItemIds;
-    if(aceNeckwear&&typeof aceNeckwear==='object'&&!Array.isArray(aceNeckwear)&&neckPadIds){
-      if(Array.isArray(aceNeckwear.items))aceNeckwear.items=remapItems(aceNeckwear.items,neckPadIds);
-      if(Array.isArray(aceNeckwear.rollGroups))for(const group of aceNeckwear.rollGroups){
-        if(Array.isArray(group?.items))group.items=remapItems(group.items,neckPadIds);
+    for(const id of ['neckwear','jerseys']){
+      const choice=result.ace?.[id],aliases=category('ace',id)?.legacyItemIds;
+      if(!choice||typeof choice!=='object'||Array.isArray(choice)||!aliases)continue;
+      if(Array.isArray(choice.items))choice.items=remapItems(choice.items,aliases);
+      if(Array.isArray(choice.rollGroups))for(const group of choice.rollGroups){
+        if(Array.isArray(group?.items))group.items=remapItems(group.items,aliases);
       }
     }
     const rawNeckwear=result.raw?.neckwear,rawNecklaces=category('raw','necklaces');

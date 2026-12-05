@@ -12,7 +12,7 @@ test('all named assets in every inventory and the readable reference are account
  const choices=new Map([...removalCatalog(),...removalCatalog({usingAceEquipmentMod:true})].map(item=>[item.value,item]));
  const ids=new Set(choices.keys());
  assert.ok(audit.rows.filter(row=>row.sources.includes('docs/catalogs/gear-catalog-readable.html')).length>300);
- for(const row of audit.rows.filter(row=>row.reason==='Offered'))for(const name of row.labels){const choice=choices.get(row.id);assert.ok(choice.label.includes(name)||choice.searchAliases.includes(name),`${row.id}: ${name} remains searchable`);}
+ for(const row of audit.rows.filter(row=>row.reason==='Offered'))for(const name of row.labels){const choice=choices.get(row.id)??[...choices.values()].find(item=>item.value.toLowerCase()===row.id.toLowerCase());assert.ok(choice.label.includes(name)||choice.searchAliases.includes(name),`${row.id}: ${name} remains searchable`);}
  for(const item of [...REMOVAL_NAMED_ITEMS,...EQUIPMENT_ITEMS.filter(item=>item.slots.includes('InnerPants'))])assert.ok(ids.has(item.itemName),item.itemName);
  for(const id of [...VANILLA_FACE_PAINT_OPTIONS,...Object.values(MOD_FACE_PAINT_ITEMS).flat()])assert.ok(ids.has(id),id);
  assert.ok(!ids.has('LegTattoo_TEST'),'No Tattoo is an empty choice');

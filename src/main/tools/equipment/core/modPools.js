@@ -4,7 +4,7 @@ import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -51,6 +51,10 @@ export function modPoolDefinitions(options) {
       const items = ACE_171_ITEMS.filter(item => item.poolCategory === id).map(item => equipmentItem(item.itemName));
       variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName), requiresPositiveChance: true }));
     }
+    for (const [id,label,slot] of [['highRollPads',ACE_180_POOLS.highRollPads,'Shoulderpads'],['relaxedShortSleeve',ACE_180_POOLS.relaxedShortSleeve,'InnerShirt'],['whiteFaceMarks',ACE_180_POOLS.whiteFaceMarks,'FacePaint']]) {
+      const items = ACE_180_ITEMS.filter(item=>item.slots.includes(slot)).map(item=>equipmentItem(item.itemName));
+      variants.push(category(id,label,items,{defaultChance:0,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
+    }
     const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
       .map(item => equipmentItem(item.itemName));
     const unlocked = base.unlocked.map(entry => entry.id === 'armSleeves'
@@ -87,12 +91,16 @@ export function modPoolDefinitions(options) {
     ],
     ace: [
       ...[['undershirts','Undershirts','Undershirt'],['neckwear','Necklaces','Neckwear'],['wristGear','Wrist Gear','Wrist Wear'],
-        ['waistGear','Pants Strings','Waist Gear'],['jerseys','Jersey Styles','Jersey Style'],['pants','Pants Styles','Pants'],
+        ['waistGear','Pants Strings','Waist Gear'],['pants','Pants Styles','Pants'],
         ['backplates','Backplates','Back Plate'],['towels','Black Towels','Towel'],['facepaint','Face Paint','Eye Black / Face Tape']]
         .map(([id,label,group])=>category(id,label,ACE_ITEMS.filter(item=>item.category===group).map(item=>equipmentItem(item.itemName)),{
           defaultChance:['pants','towels','facepaint'].includes(id)?0:1,
           ...(id==='facepaint'?{defaultItems:[]}:{})
         })),
+      category('jerseys','Rolled Lowest (Legacy AEA)',[equipmentItem(ACE_LEGACY_JERSEY_FALLBACK,{usingUnlockedMod:true})],{
+        defaultChance:1,defaultItems:[ACE_LEGACY_JERSEY_FALLBACK],
+        legacyItemIds:{[ACE_ULTRA_TIGHT_SLEEVES]:ACE_LEGACY_JERSEY_FALLBACK}
+      }),
       {id:'tattoos',label:'Tattoos',items:ACE_TATTOOS,defaultChance:30}
     ],
     eljax: [category("armSleeves", "Team & Brand Arm Sleeves", EQUIPMENT_TRUCK_POOLS.armSleeves), category("visors", "Team & Brand Visors", EQUIPMENT_TRUCK_POOLS.visors),

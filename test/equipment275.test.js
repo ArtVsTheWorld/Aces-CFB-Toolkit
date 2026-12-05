@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACE_162_ITEMS } from '../src/main/tools/equipment/aceInventory.js';
+import { ACE_162_ITEMS, ACE_180_DISPLAY_NAMES } from '../src/main/tools/equipment/aceInventory.js';
 import { equipmentColorVariant, equipmentItem } from '../src/main/tools/equipment/catalog.js';
 import { doubleSleeveColors, isTeamOuterDoubleSleeve } from '../src/main/tools/equipment/doubleSleeves.js';
 import { quickstartSettings } from '../src/main/tools/equipmentQuickstart/runner.js';
@@ -37,7 +37,7 @@ test('AEA 1.62 exposes all 37 verified item labels and slots and reserves four h
       const row = withAce.items.find(record => record.id === id);
       assert.ok(row, id);
       assert.ok(!noAce.items.some(record => record.id === id), id);
-      assert.equal(row.name, item.displayName);
+      assert.equal(row.name, ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()] ?? item.displayName);
       assert.equal(Boolean(row.assignmentIssue), Boolean(item.colorMatchOnly));
     }
   }

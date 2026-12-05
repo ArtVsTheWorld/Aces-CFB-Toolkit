@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {equipmentItem, equipmentColorVariant} from '../src/main/tools/equipment/catalog.js';
-import {ACE_ULTRA_TIGHT_SLEEVES} from '../src/main/tools/equipment/aceInventory.js';
+import {ACE_LEGACY_JERSEY_FALLBACK, ACE_ULTRA_TIGHT_SLEEVES} from '../src/main/tools/equipment/aceInventory.js';
 import {enforceEquipmentCompatibility, RELAXED_TEE_REPLACEMENTS} from '../src/main/tools/equipment/core/compatibility.js';
 import {canGenerateEquipment} from '../src/main/tools/equipment/core/generatedCompatibility.js';
 import {applyGlobalEquipmentFixes} from '../src/main/tools/equipment/core/globalFixes.js';
 import {applyModdedRandomizerEquipment, mulberry32} from '../src/main/tools/equipment/core/patcher.js';
-import {modPoolDefinitions} from '../src/main/tools/equipment/core/modPools.js';
+import {modPoolDefinitions, normalizeModPools} from '../src/main/tools/equipment/core/modPools.js';
 import {
   ABOVE_KNEE_PANTS, ACE_MID_LENGTH_CUTOFF, CUTOFF_PANTS, CUTOFF_KNEE_BRACE_CONFLICT,
   KNEE_BRACE_SLOTS, NO_KNEE_BRACE
@@ -39,7 +39,7 @@ const assign = (slot, asset) => ({action:'copy',replacementId:'catalog:'+slot+':
 const context = ace => ({usingUnlockedMod:true,usingAceEquipmentMod:ace});
 
 test('Ace permits all verified Relaxed Tee styles across generation and cleanup', () => {
-  const jerseys = [standardJersey, cutoffJersey, ACE_ULTRA_TIGHT_SLEEVES];
+  const jerseys = [standardJersey, cutoffJersey, ACE_LEGACY_JERSEY_FALLBACK];
   for (const ace of [false,true]) {
     for (const tee of tees) {
       for (const jersey of jerseys) {
@@ -98,10 +98,11 @@ test('Randomizer rejects new braces on cutoffs and Ace pant rolls keep pants ove
       [origin,Object.fromEntries(categories.map(category => [category.id,{chance:0,items:[]}]))]));
     pools.ace.pants = {chance:100,items:[ACE_MID_LENGTH_CUTOFF]};
     pools.ace.jerseys = {chance:100,items:[ACE_ULTRA_TIGHT_SLEEVES]};
-    applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike'},mulberry32(7),0,undefined,{...context(ace),modPools:pools});
+    const modPools = normalizeModPools(pools, 10, context(ace));
+    applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike'},mulberry32(7),0,undefined,{...context(ace),modPools});
     const result = loadouts[0].loadoutElements;
     assert.equal(at(result,'OuterPants'),ace ? ACE_MID_LENGTH_CUTOFF : ABOVE_KNEE_PANTS);
-    assert.equal(at(result,'OuterShirt'),ace ? ACE_ULTRA_TIGHT_SLEEVES : undefined);
+    assert.equal(at(result,'OuterShirt'),ace ? ACE_LEGACY_JERSEY_FALLBACK : undefined);
     assert.equal(at(result,'InnerShirt'),tees[0]);
     for (const slot of KNEE_BRACE_SLOTS) assert.equal(at(result,slot),ace ? NO_KNEE_BRACE : 'GearKneeBrace_Standard');
   }

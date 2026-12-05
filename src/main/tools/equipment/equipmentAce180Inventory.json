@@ -1,0 +1,252 @@
+{
+  "source": {
+    "file": "Ace's Equipment Additions 1.80.fbmod",
+    "sha256": "4eff7077954198c1304a80aa3b35f08c9639350e4d683456d7133b2afecf2e28"
+  },
+  "items": [
+    {
+      "itemName": "Ace_High_Roll_Pads",
+      "displayName": "High Roll Pads",
+      "origin": "ace",
+      "category": "Shoulder Pads",
+      "slots": [
+        "Shoulderpads"
+      ],
+      "menuSlots": [
+        25
+      ],
+      "itemId": 8786680,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyePaint",
+      "displayName": "Eye Paint White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 63442739,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyePaint2",
+      "displayName": "Eye Paint 2 White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 20643952,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyePaint3",
+      "displayName": "Eye Paint 3 White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 19885079,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyePaintCross",
+      "displayName": "Eye Paint Cross White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 3421106,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyeTape",
+      "displayName": "Eye Tape White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 50463170,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyeTapeLeft",
+      "displayName": "Eye Tape Right White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 39672889,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_EyeTapeRight",
+      "displayName": "Eye Tape Left White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 573754,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_NoseEyeTape",
+      "displayName": "Nose and Eye Tape White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 13448583,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_NoseTape",
+      "displayName": "Nose Tape White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 50796652,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceMarks_Ace_White_NoseTapeEyePaint",
+      "displayName": "Nose Tape Eye Paint White",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 51384518,
+      "requiresAceQa": true,
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_RelaxedShortSleeve",
+      "displayName": "Relaxed Short Sleeve Tee",
+      "origin": "ace",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 18197118,
+      "requiresAceQa": true
+    }
+  ],
+  "displayNames": {
+    "ace_towel2_south_black": "String Towel Black",
+    "ace_towel_east_black": "Towel - East Black",
+    "ace_towel_northeast_black": "Towel - North East Black",
+    "ace_towel_northwest_black": "Towel - North West Black",
+    "ace_towel_north_black": "Towel - North Black",
+    "ace_towel_southeast_black": "Towel - South East Black",
+    "ace_towel_southwest_black": "Towel - South West Black",
+    "ace_towel_south_black": "Towel - South Black",
+    "ace_towel_west_black": "Towel - West Black",
+    "armtattoo_ace_originals_aboveallreference_left": "Above All",
+    "backplate_ace_xenithwhite": "Xenith Backplate White",
+    "facemarks_nosetape_c1": "Cross and Slash Eye Black",
+    "facemarks_nosetape_c10": "Cross Mask Face Paint",
+    "facemarks_nosetape_c2": "Single Cross Face Paint",
+    "facemarks_nosetape_c3": "Nose Tape 1 Corinthians 9:24",
+    "facemarks_nosetape_c4": "Double Angle Eye Black",
+    "facemarks_nosetape_c5": "Smudged Eye Black",
+    "facemarks_nosetape_c6": "Double Cross Eye Black",
+    "facemarks_nosetape_c7": "Full Face Black",
+    "facemarks_nosetape_c8": "Nose Tape God Saves",
+    "facemarks_nosetape_c9": "Split Cheek Face Paint",
+    "g_ace_hoodie_alljerseys_sec": "Sleeveless Hoodie Secondary Color",
+    "geararmsleeve_ace_shortest_secondarycolor": "Arm Sleeve Shortest Secondary Color",
+    "geararmsleeve_ace_shortest_teamcolor": "Arm Sleeve Shortest Primary Color",
+    "gearhand_glove_nikedtack7fg_secondarycolor": "Nike D-Tack FG Glove Secondary Color",
+    "gearkneebrace_ace_thincalfband_teamprimary": "Thin Calf Band Primary Color",
+    "gearkneebrace_ace_thincalfband_teamsecondary": "Thin Calf Band Secondary Color",
+    "gearlegbase_ace_calfsleeves_primary": "Calf Sleeves Primary Color",
+    "gearlegbase_ace_calfsleeves_secondary": "Calf Sleeves Secondary Color",
+    "gearpants_acecutoff": "Cutoff Pants Mid Length",
+    "gearwrist_ace_wristbanddetached_secondarycolor": "Wrist Band Detached Secondary Color",
+    "gearwrist_ace_wristbanddetached_teamcolor": "Wrist Band Detached Primary Color",
+    "gear_socks_ace_lowlogosweatbands_primary": "Low Socks with Logo Sweatbands Primary Color",
+    "gear_socks_ace_lowlogosweatbands_secondary": "Low Socks with Logo Sweatbands Secondary Color",
+    "gear_undershirt_ace_compression_black": "Sleeveless Base Layer Black",
+    "gear_undershirt_ace_compression_primary": "Sleeveless Base Layer Primary Color",
+    "gear_undershirt_ace_compression_secondary": "Sleeveless Base Layer Secondary Color",
+    "gear_undershirt_ace_compression_white": "Sleeveless Base Layer White",
+    "guardiancap_ace_teamlogoheadband_primary": "Team Logo Headband Primary Color",
+    "guardiancap_ace_teamlogoheadband_secondary": "Team Logo Headband Secondary Color"
+  },
+  "legacyJersey": {
+    "item": "Gear_JerseyStyle_HighRoll",
+    "fallback": "Gear_JerseyStyle_RolledLowest"
+  }
+}
