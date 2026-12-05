@@ -12,11 +12,12 @@ import {toolProgress} from '../../services/toolProgress.js';
 import {formatHeight, formatWeight} from '../../../shared/playerMeasurements.js';
 import {displayPosition} from '../../../shared/localization.js';
 import {buildRosterTeamNames, ROSTER_TABLE_UID, VALID_POSITIONS} from '../equipment/shared.js';
+import {parseRef} from '../equipment/openSave.js';
 import {buildEquipmentUserProtection, EQUIPMENT_USER_TABLE_UID, EQUIPMENT_FRANCHISE_TABLE_UID} from '../equipment/userProtection.js';
 import {matchesPlayerScope, normalizePlayerScope, playerScopeCatalog} from '../playerScope.js';
 import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import {completePlan, saveFingerprint, storePlan, takePlan} from '../jersey/planStore.js';
-import {GAMEPLAY_TABLE_UID, freeAnimationSlots, byAnimationPriority, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
+import {animationSlotCounts, byAnimationPriority, openPlayerAnimationStorage, planGameplay, poolForReference, writeGameplay} from './gameplay.js';
 import {buildLabel, bodyTypeNeedsMeasurementReview, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
 
 const ID = 'player-dna', NAME = 'Player DNA';
@@ -96,9 +97,11 @@ async function preview(context) {
   if (scope.teams.some(team => !names.has(team)) || scope.playerRows.some(row => !loaded.teamNames.has(Number(row)))) {
     throw Error('Choose eligible teams and players from the active save.');
   }
-  const gameplay = enabled.animationStyles ? await openGameplay(loaded.franchise, loaded.players) : null;
-  const availableAnimationSlots = gameplay ? freeAnimationSlots(gameplay) : 0;
-  const sharedAnimationPlayers = gameplay ? [...gameplay.owners.values()].reduce((sum, count) => sum + (count > 1 ? count : 0), 0) : 0;
+  const isDynasty = /^DYNASTY-/i.test(path.basename(loaded.savePath));
+  const gameplay = enabled.animationStyles ? await openPlayerAnimationStorage(loaded.franchise, loaded.players, isDynasty) : null;
+  const availableAnimationSlots = gameplay ? animationSlotCounts(gameplay).free : 0;
+  const sharedAnimationPlayers = gameplay ? [gameplay, gameplay.extended].reduce((total, pool) =>
+    total + [...(pool?.owners.values() ?? [])].reduce((sum, count) => sum + (count > 1 ? count : 0), 0), 0) : 0;
   const scopedRows = new Set(scope.playerRows.map(Number)), scopedTeams = new Set(scope.teams);
   const playerFilters = {...scope, teams:[], playerRows:[]};
   const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, scope.skinToneGroups);
@@ -155,14 +158,17 @@ async function preview(context) {
       weight:formatWeight(player.Weight), changes, notices
     });
   }
-  const animationCapacity = gameplay ? {used:gameplay.pointers.size + gameplay.allocations, allocated:gameplay.allocations,
-    availableBefore:availableAnimationSlots, free:freeAnimationSlots(gameplay), skipped:animationSlotsSkipped} : null;
+  const animationCapacity = gameplay ? {...animationSlotCounts(gameplay),
+    availableBefore:availableAnimationSlots, skipped:animationSlotsSkipped} : null;
   const summary = [
     {label:'Players matched', value:matched}, {label:'Players changed', value:assignments.length},
     {label:'Body type changes', value:bodyChanges}, {label:'Animation changes', value:animationChanges},
     {label:'Original EA players protected', value:protectedPlayers}, {label:'Players with skipped changes', value:skipped},
     ...(animationCapacity ? [{label:'Animation slots used',value:animationCapacity.used},
-      {label:'Animation slots left',value:animationCapacity.free},{label:'Players skipped for animation space',value:animationCapacity.skipped}] : [])
+      {label:'Animation slots available to Player DNA',value:animationCapacity.free},
+      ...(animationCapacity.regularFree === undefined ? [] :
+        [{label:'Regular slots left for in-game edits',value:animationCapacity.regularFree}]),
+      {label:'Players skipped for animation space',value:animationCapacity.skipped}] : [])
   ];
   const report = {
     prefix:'player-dna-report', toolId:ID, toolName:NAME,
@@ -211,14 +217,17 @@ async function writeVerifiedCandidate(loaded, context, plan, gameplay) {
         reopened.franchise.tables.some(table => hash(table.data) !== expected.get(table.header.tableId))) {
       throw Error('The saved tables differ from the reviewed changes. The original save was kept unchanged.');
     }
-    const tables = await readTables(reopened.franchise,
-      {players:PLAYER_TABLE_UID, ...(gameplay ? {gameplay:GAMEPLAY_TABLE_UID} : {})},
+    const tables = await readTables(reopened.franchise, {players:PLAYER_TABLE_UID},
       {players:['CharacterBodyType','CharacterGameplay']});
+    const savedGameplay = gameplay && await openPlayerAnimationStorage(reopened.franchise, tables.players, Boolean(gameplay.extended));
     for (const change of plan.assignments) {
       const player = tables.players.records[change.row], animation = change.animation;
+      const reference = animation && parseRef(player.CharacterGameplay);
+      const pool = animation && poolForReference(savedGameplay, reference);
       if (change.body && player.CharacterBodyType !== change.body ||
           animation && (player.CharacterGameplay !== (animation.reference ?? change.reference) ||
-            !isDeepStrictEqual(JSON.parse(tables.gameplay.records[animation.row].RawData), animation.proposal))) {
+            pool?.owners.get(animation.row) !== 1 || pool.occupied.get(pool.pointers.get(animation.row)) !== 1 ||
+            !isDeepStrictEqual(JSON.parse(pool.table.records[animation.row].RawData), animation.proposal))) {
         throw Error('A saved body type or animation differs from Preview. The original save was kept unchanged.');
       }
     }
@@ -240,7 +249,8 @@ async function apply(context) {
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. Run Preview again.');
   if (!plan.assignments.length) return {...plan.result, mode:'apply', status:'no-changes', planId:context.options.planId};
   const loaded = await load(context);
-  const gameplay = plan.assignments.some(change => change.animation) ? await openGameplay(loaded.franchise, loaded.players) : null;
+  const gameplay = plan.assignments.some(change => change.animation) ?
+    await openPlayerAnimationStorage(loaded.franchise, loaded.players, /^DYNASTY-/i.test(path.basename(loaded.savePath))) : null;
   for (const change of plan.assignments) {
     const record = loaded.players.records[change.row];
     if (!loaded.teamNames.has(change.row) || record.CharacterBodyType !== change.before ||

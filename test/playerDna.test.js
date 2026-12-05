@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {animationStyles, bodyTypeOdds, bodyTypeNeedsMeasurementReview, buildLabel, chooseBodyType, rollAnimations} from '../src/main/tools/playerDna/styles.js';
 import {validatePickedSaveName} from '../src/main/services/savePicker.js';
-import {byAnimationPriority, freeAnimationSlots, GAMEPLAY_TABLE_UID, NULL_REFERENCE, openGameplay, planGameplay, writeGameplay} from '../src/main/tools/playerDna/gameplay.js';
+import {animationSlotCounts, byAnimationPriority, freeAnimationSlots, GAMEPLAY_TABLE_UID, NULL_REFERENCE, openGameplay, planGameplay, writeGameplay} from '../src/main/tools/playerDna/gameplay.js';
 
 test('limited animation slots favor higher ratings and rotate between comparable teams', () => {
   const players = [[90,1],[92,1],[94,1],[90,2],[84,3],[94,3],[93,3],[89,4]]
@@ -10,13 +10,13 @@ test('limited animation slots favor higher ratings and rotate between comparable
   assert.deepEqual(byAnimationPriority(players).map(player=>player.row),[2,5,3,1,6,0,7,4]);
 });
 
-async function gameplayFixture(documents, assignments, freeSlots) {
+async function gameplayFixture(documents, assignments, freeSlots, tableId = 51) {
   const blockBytes = 152;
   const recordCapacity = documents.length + freeSlots, table1StartIndex = 4;
   const table3StartIndex = table1StartIndex + recordCapacity * 4;
   const table3Length = recordCapacity * blockBytes;
   const data = Buffer.alloc(table3StartIndex + table3Length);
-  const header = {uniqueId:GAMEPLAY_TABLE_UID, tableId:51, recordCapacity, table1StartIndex,
+  const header = {uniqueId:GAMEPLAY_TABLE_UID, tableId, recordCapacity, table1StartIndex,
     table3StartIndex, table3Length, table2Length:0, nextRecordToUse:documents.length, numMembers:1,
     record1Size:4, offsetStart:4};
   const binary = (number, width) => number.toString(2).padStart(width, '0');
@@ -107,6 +107,35 @@ test('changing a shared style detaches one owner and preserves other fields', as
   assert.deepEqual(JSON.parse(apply.records[0].RawData), {
     ...original, characterAnimations:{bcCarryStyle:5, otherStyle:9}
   });
+});
+
+test('a second pool gives each changed player a private record and preserves regular slots', async () => {
+  async function pools() {
+    const regular = await gameplayFixture([carryStyle(2)], [[0,'WR'], [0,'WR']], 2);
+    const extended = await gameplayFixture([carryStyle(3)], [[0,'QB']], 2, 52);
+    regular.storage.extended = extended.storage;
+    return {regular, extended};
+  }
+  const {regular, extended} = await pools();
+  const detached = planGameplay(regular.storage, regular.reference(0), setCarry(4));
+  assert.equal(detached.reference, extended.reference(1));
+  const missing = planGameplay(regular.storage, NULL_REFERENCE, setCarry(4));
+  assert.equal(missing.reference, extended.reference(2));
+  const inPlace = planGameplay(regular.storage, extended.reference(0), setCarry(5));
+  assert.equal(inPlace.reference, undefined);
+  assert.deepEqual(animationSlotCounts(regular.storage), {used:4, allocated:2, free:0, regularFree:2});
+  assert.deepEqual(planGameplay(regular.storage, NULL_REFERENCE, setCarry(4)), {capacityExhausted:true});
+
+  const apply = await pools();
+  writeGameplay(apply.regular.storage, detached, regular.reference(0));
+  writeGameplay(apply.regular.storage, missing, NULL_REFERENCE);
+  writeGameplay(apply.regular.storage, inPlace, extended.reference(0));
+  assert.deepEqual(apply.extended.records.map(record => JSON.parse(record.RawData)),
+    [carryStyle(5), carryStyle(4), carryStyle(4)]);
+  assert.deepEqual([...apply.extended.storage.owners.values()], [1, 1, 1]);
+  assert.equal(apply.regular.storage.owners.get(0), 1);
+  assert.deepEqual(JSON.parse(apply.regular.records[0].RawData), carryStyle(2));
+  assert.equal(freeAnimationSlots(apply.regular.storage), 2);
 });
 
 test('physique odds follow adjacent smoothstep bands with no old weight gates', () => {

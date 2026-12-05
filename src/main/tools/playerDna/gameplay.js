@@ -2,6 +2,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {parseRef} from '../equipment/openSave.js';
 
 export const GAMEPLAY_TABLE_UID = 2615759307;
+const GAMEPLAY_STORE_UID = 3811111829;
 export const NULL_REFERENCE = '0'.repeat(32);
 const BLOCK_BYTES = 152;
 const rawField = record => record.getFieldByKey('RawData').thirdTableField;
@@ -38,7 +39,32 @@ export function byAnimationPriority(candidates) {
 export async function openGameplay(franchise, players) {
   const tables = franchise.tables.filter(table => table.header.uniqueId === GAMEPLAY_TABLE_UID);
   if (tables.length !== 1) throw Error('The live animation table could not be identified.');
-  const [table] = tables;
+  // Refuse to assume there are no other owners if the schema gains another
+  // CharacterGameplay reference outside Player.
+  if (franchise.tables.some(other => other !== players &&
+      other.schema?.attributes?.some(field => field.type === 'CharacterGameplay' || field.name === 'CharacterGameplay'))) {
+    throw Error('This dynasty has additional owners of animation records.');
+  }
+  return openPool(franchise, players, tables[0]);
+}
+
+export async function openPlayerAnimationStorage(franchise, players, isDynasty) {
+  const storage = await openGameplay(franchise, players);
+  const version = franchise.expectedSchemaVersion;
+  if (isDynasty && Number(version?.major) === 833 && Number(version?.minor) === 0) {
+    const stores = franchise.tables.filter(table => table.header.uniqueId === GAMEPLAY_STORE_UID &&
+      table.header.tableStoreName === 'CharacterGameplayStore');
+    if (stores.length === 1 && stores[0].header.recordCapacity === 16000 &&
+        stores[0].header.tableId !== storage.table.header.tableId) {
+      // CFB 27's in-game editor can read and update private records in this
+      // store. Prefer it for new records so the game's regular pool stays free.
+      storage.extended = await openPool(franchise, players, stores[0]);
+    }
+  }
+  return storage;
+}
+
+async function openPool(franchise, players, table) {
   const header = table.header;
   const {recordCapacity, table1StartIndex, table3StartIndex, nextRecordToUse} = header;
   const unpacked = franchise.unpackedFileContents;
@@ -68,12 +94,6 @@ export async function openGameplay(franchise, players) {
     pointers.set(row, pointer);
     occupied.set(pointer, (occupied.get(pointer) ?? 0) + 1);
   }
-  // The verified schema has just one table with CharacterGameplay references.
-  // Refuse to assume that holds if another table gains such a field.
-  if (franchise.tables.some(other => other !== players &&
-      other.schema?.attributes?.some(field => field.type === 'CharacterGameplay' || field.name === 'CharacterGameplay'))) {
-    throw Error('This dynasty has additional owners of animation records.');
-  }
   const owners = new Map();
   for (const player of players.records) {
     if (player.isEmpty) continue;
@@ -95,30 +115,47 @@ export async function openGameplay(franchise, players) {
   await table.readRecords(['RawData']);
   const sample = table.records[pointers.keys().next().value ?? freeRows[0]];
   if (!sample || rawField(sample).maxLength + 2 !== BLOCK_BYTES) throw Error('The save has no verified animation codec.');
-  return {table, freeRows, freeBlocks, pointers, occupied, owners,
+  return {table, freeRows, freeBlocks, pointers, occupied, owners, usedBefore:pointers.size,
     allocations:0, codec:rawField(sample)};
 }
 
-function moveOwner(storage, previousRow, nextRow) {
+function transferOwner(from, previousRow, to, nextRow) {
   // Preview and Apply advance the same ownership counts in plan order.
   // Detaching an owner may make the previous record safe to update in place.
-  if (previousRow !== undefined) {
-    const count = storage.owners.get(previousRow);
+  if (from) {
+    const count = from.owners.get(previousRow);
     if (!count) throw Error('The animation record has no verified owner. Run Preview again.');
-    if (count === 1) storage.owners.delete(previousRow);
-    else storage.owners.set(previousRow, count - 1);
+    if (count === 1) from.owners.delete(previousRow);
+    else from.owners.set(previousRow, count - 1);
   }
-  storage.owners.set(nextRow, (storage.owners.get(nextRow) ?? 0) + 1);
+  to.owners.set(nextRow, 1);
 }
 
 export const freeAnimationSlots = storage => Math.min(storage.freeRows.length,storage.freeBlocks.length) - storage.allocations;
 
+export function animationSlotCounts(storage) {
+  const allocationPool = storage.extended ?? storage;
+  return {
+    used:storage.usedBefore + (storage.extended?.usedBefore ?? 0) + allocationPool.allocations,
+    allocated:allocationPool.allocations,
+    free:freeAnimationSlots(allocationPool),
+    ...(storage.extended ? {regularFree:freeAnimationSlots(storage)} : {})
+  };
+}
+
+export function poolForReference(storage, ref) {
+  if (ref?.tableId === storage.table.header.tableId) return storage;
+  if (storage.extended && ref?.tableId === storage.extended.table.header.tableId) return storage.extended;
+  return null;
+}
+
 export function planGameplay(storage, reference, roll) {
   const ref = parseRef(reference);
   const missing = reference === NULL_REFERENCE;
-  const pointer = ref?.tableId === storage.table.header.tableId ? storage.pointers.get(ref.row) : undefined;
+  const from = poolForReference(storage, ref);
+  const pointer = from?.pointers.get(ref.row);
   if (!missing && pointer === undefined) return {notice:'Animation data is outside the live table.'};
-  const record = missing ? null : storage.table.records[ref.row];
+  const record = from?.table.records[ref.row];
   let document;
   try {
     document = missing ? {} : JSON.parse(record.RawData);
@@ -146,35 +183,40 @@ export function planGameplay(storage, reference, roll) {
   } catch {
     return {notice:'The animation changes could not be encoded safely.'};
   }
-  const allocate = missing || storage.owners.get(ref.row) !== 1 || storage.occupied.get(pointer) !== 1;
+  const allocate = missing || from.owners.get(ref.row) !== 1 || from.occupied.get(pointer) !== 1;
   if (!allocate) {
     return {row:ref.row, pointer, bytes, proposal, changes};
   }
-  const row = storage.freeRows[storage.allocations], freePointer = storage.freeBlocks[storage.allocations];
+  const to = storage.extended ?? storage;
+  const row = to.freeRows[to.allocations], freePointer = to.freeBlocks[to.allocations];
   if (row === undefined || freePointer === undefined) return {capacityExhausted:true};
-  storage.allocations++;
-  moveOwner(storage, ref?.row, row);
-  return {row, pointer:freePointer, bytes, proposal, changes, reference:storage.table.getBinaryReferenceToRecord(row)};
+  to.allocations++;
+  transferOwner(from, ref?.row, to, row);
+  return {row, pointer:freePointer, bytes, proposal, changes, reference:to.table.getBinaryReferenceToRecord(row)};
 }
 
 export function writeGameplay(storage, planned, sourceReference) {
-  const {table} = storage;
-  const {table1StartIndex, table3StartIndex, offsetStart} = table.header;
   const source = parseRef(sourceReference);
-  if (sourceReference !== NULL_REFERENCE && source?.tableId !== table.header.tableId) {
+  const from = poolForReference(storage, source);
+  if (sourceReference !== NULL_REFERENCE && !from?.pointers.has(source?.row)) {
     throw Error('The source animation reference changed. Run Preview again.');
   }
+  const to = planned.reference ? storage.extended ?? storage : from;
+  if (!to) throw Error('The planned animation reference changed. Run Preview again.');
+  const {table} = to;
+  const {table1StartIndex, table3StartIndex, offsetStart} = table.header;
   const previousRow = source?.row;
   if (planned.reference && planned.reference !== table.getBinaryReferenceToRecord(planned.row)) {
     throw Error('The planned animation reference changed. Run Preview again.');
   }
-  if (!planned.reference && (planned.row !== previousRow || storage.owners.get(planned.row) !== 1 || storage.occupied.get(planned.pointer) !== 1 ||
-      storage.pointers.get(planned.row) !== planned.pointer)) {
+  if (!planned.reference && (planned.row !== previousRow || to.owners.get(planned.row) !== 1 || to.occupied.get(planned.pointer) !== 1 ||
+      to.pointers.get(planned.row) !== planned.pointer)) {
     throw Error('An animation record is shared or changed. Run Preview again.');
   }
   if (planned.reference) {
     if (planned.row !== table.header.nextRecordToUse || !table.records[planned.row].isEmpty ||
-        storage.owners.has(planned.row) || storage.occupied.has(planned.pointer)) {
+        to.owners.has(planned.row) || to.occupied.has(planned.pointer) ||
+        to.freeBlocks[to.allocations] !== planned.pointer) {
       throw Error('The free animation slot changed after Preview. Run Preview again.');
     }
     const pointerOffset = table1StartIndex + planned.row * 4;
@@ -182,9 +224,10 @@ export function writeGameplay(storage, planned, sourceReference) {
     table.data.writeUInt32BE(next, offsetStart - 4);
     table.header.nextRecordToUse = next;
     table.data.writeUInt32BE(planned.pointer, pointerOffset);
-    storage.occupied.set(planned.pointer, 1);
-    storage.pointers.set(planned.row, planned.pointer);
-    moveOwner(storage, previousRow, planned.row);
+    to.occupied.set(planned.pointer, 1);
+    to.pointers.set(planned.row, planned.pointer);
+    to.allocations++;
+    transferOwner(from, previousRow, to, planned.row);
   }
   // Do not use the generic blob setter, which may compact or grow this pool.
   planned.bytes.copy(table.data, table3StartIndex + planned.pointer);

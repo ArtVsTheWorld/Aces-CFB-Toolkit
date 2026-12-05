@@ -327,7 +327,8 @@ function mountFocusedReview(output, result, archive) {
     </div>
     ${details.animationCapacity ? `<p class="focused-review-tally focused-selection-note">
       Animation slots after changes · ${reviewNumber(details.animationCapacity.used)} used ·
-      ${reviewNumber(details.animationCapacity.free)} left · ${reviewNumber(details.animationCapacity.skipped)} players skipped for space
+      ${reviewNumber(details.animationCapacity.free)} available to Player DNA · ${reviewNumber(details.animationCapacity.skipped)} players skipped for space
+      ${details.animationCapacity.regularFree === undefined ? '' : ` · ${reviewNumber(details.animationCapacity.regularFree)} regular slots left for in-game edits`}
     </p>` : ''}
     <div class="focused-review-grid">
       <section class="focused-review-list" aria-label="Review records">
