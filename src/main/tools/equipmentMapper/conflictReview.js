@@ -10,7 +10,7 @@ import {AXIOM_VISOR_REASON,facemaskAllowedForPositions,facemaskPoolForPosition,h
 
 const clone=structuredClone,empty=asset=>!asset||/(?:^|_)None$/i.test(asset)||asset==='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot,resolution)=>elements.find(e=>resolveMapperSlot(e,resolution)===slot);
-const choices=new Set(['fix','skip','anyway']);
+const choices=new Set(['fix','skip','anyway','brand']);
 const libraryIndexes=new WeakMap();
 function indexFor(library){
   if(!libraryIndexes.has(library))libraryIndexes.set(library,new Map(library.items.filter(i=>i.copyable!==false&&!i.assignmentIssue).map(i=>[i.slot+'|'+i.asset,i])));
@@ -235,11 +235,12 @@ export function createMapperReviewSource(preview,library,progress=()=>{}){
   for(const warning of preview.compatibilityWarnings){
     progress(++completed,preview.compatibilityWarnings.length);
     const player=players.get(warning.row);if(!player)continue;
-    const fix=warning.editOrSkip ? {available:false,reason:'The requested items cannot be kept together.'} : proposeMapperFix(player,library);
+    const fix=warning.brandOverride ? {available:false,reason:'Choose Use Requested Brand to keep these items.'} :
+      warning.editOrSkip ? {available:false,reason:'The requested items cannot be kept together.'} : proposeMapperFix(player,library);
     fixes.set(player.row,fix);
     const mustResolve=warning.requiresVerifiedFix||warning.requiredFit||warning.editOrSkip||!fix.available;
-    const id=mapperDigest(['mapper-conflict',Boolean(mustResolve),warning.reason]).slice(0,20);
-    if(!groups.has(id))groups.set(id,{id,reason:warning.reason,requiresVerifiedFix:Boolean(mustResolve),players:[],variants:[]});
+    const id=mapperDigest(['mapper-conflict',Boolean(mustResolve),warning.reason,...(warning.brandOverride ? [warning.brandOverride] : [])]).slice(0,20);
+    if(!groups.has(id))groups.set(id,{id,reason:warning.reason,requiresVerifiedFix:Boolean(mustResolve),players:[],variants:[],...(warning.brandOverride ? {brandOverride:warning.brandOverride} : {})});
     const group=groups.get(id);
     const changes=visibleFixChanges(fix.edits??[],library),variantId=mapperDigest([fix.available,changes,fix.reason]).slice(0,20);
     let variant=variants.get(id+'|'+variantId);if(!variant){variant={id:variantId,available:fix.available,reason:fix.reason??'',changes,count:0};group.variants.push(variant);variants.set(id+'|'+variantId,variant);}variant.count++;
@@ -256,6 +257,11 @@ export function normalizeMapperReviewChoices(source,value={}){
     const input=value[key]??{};if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length>30000)throw Error('Invalid conflict-review choices.');
     for(const [id,action]of Object.entries(input)){if(!known.has(id)||!choices.has(action))throw Error('The conflict-review choices no longer match this preview.');result[key][id]=action;}
   }
+  for (const group of source.groups) {
+    if (!group.brandOverride && group.players.some(player=>(result.players[player.row]??result.groups[group.id])==='brand')) {
+      throw Error('Use Requested Brand is available only when team brand is the only mismatch.');
+    }
+  }
   for(const group of source.groups.filter(group=>group.requiresVerifiedFix)){
     if(group.players.some(player=>(result.players[player.row]??result.groups[group.id])==='anyway'))throw Error('This equipment change needs a verified fit. Use the proposed fix if available, skip the player, or edit the rule.');
   }
@@ -267,13 +273,15 @@ export function applyMapperReviewChoices(source,value){
     const action=decisions.players[p.row]??decisions.groups[group.id];
     if(!action)throw Error(`Choose how to handle the equipment conflict for ${p.player}.`);
     if(action==='fix'&&!source.fixes.get(p.row)?.available)throw Error(`${p.player} has no verified fix that preserves the requested items. Skip this player or edit the rule.`);
-    actions.set(p.row,action);summary[({fix:'fixed',skip:'skipped',anyway:'anyway'})[action]]++;
+    actions.set(p.row,action);const countKey=({fix:'fixed',skip:'skipped',anyway:'anyway',brand:'brand'})[action];summary[countKey]=(summary[countKey]??0)+1;
   }
   preview.changes=preview.changes.flatMap(player=>{
     const action=actions.get(player.row);if(action==='skip')return [];
     if(action==='fix'){const fix=source.fixes.get(player.row);return [{...player,newRawData:fix.newRawData,edits:[...player.edits,...clone(fix.edits)],conflictDecision:action}];}
     return [{...player,...(action?{conflictDecision:action}:{})}];
   });
+  const brandOverrides = new Map(preview.compatibilityWarnings.filter(w=>actions.get(w.row)==='brand').map(w=>[w.row,w.brandOverride]));
+  for (const player of preview.changes) if (brandOverrides.has(player.row)) player.brandOverride = brandOverrides.get(player.row);
   preview.compatibilityWarnings=preview.compatibilityWarnings.filter(w=>actions.get(w.row)==='anyway');
   preview.impact={...preview.impact,changing:preview.changes.length,unchanged:preview.impact.unchanged+summary.skipped,unchangedReasons:[...preview.impact.unchangedReasons,...(summary.skipped?[{reason:'Skipped during conflict review',players:summary.skipped}]:[])]};
   return {preview,decisions,summary,actions};

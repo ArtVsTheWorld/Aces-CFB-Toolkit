@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {animationStyles, bodyTypeOdds, bodyTypeNeedsMeasurementReview, buildLabel, chooseBodyType, rollAnimations} from '../src/main/tools/playerDna/styles.js';
 import {validatePickedSaveName} from '../src/main/services/savePicker.js';
-import {byAnimationPriority, GAMEPLAY_TABLE_UID, NULL_REFERENCE, openGameplay, planGameplay, writeGameplay} from '../src/main/tools/playerDna/gameplay.js';
+import {byAnimationPriority, freeAnimationSlots, GAMEPLAY_TABLE_UID, NULL_REFERENCE, openGameplay, planGameplay, writeGameplay} from '../src/main/tools/playerDna/gameplay.js';
 
 test('limited animation slots favor higher ratings and rotate between comparable teams', () => {
   const players = [[90,1],[92,1],[94,1],[90,2],[84,3],[94,3],[93,3],[89,4]]
@@ -65,67 +65,48 @@ async function gameplayFixture(documents, assignments, freeSlots) {
 const carryStyle = bcCarryStyle => ({characterAnimations:{bcCarryStyle}});
 const setCarry = bcCarryStyle => animations => ({animations:{...animations, bcCarryStyle}, changes:[{label:'Ball Carry Style'}]});
 
-test('animation reuse compares same-position full documents, including unrecognized settings', async () => {
-  const differingAnimation = {characterAnimations:{bcCarryStyle:3, unknown:{a:1, b:[2, 3]}}, metadata:{foo:false}};
-  const differentField = {characterAnimations:{bcCarryStyle:3, unknown:{a:1, b:[3, 2]}}, metadata:{foo:0}};
-  const exactTarget = {metadata:{foo:false}, characterAnimations:{unknown:{b:[3, 2], a:1}, bcCarryStyle:3}};
-  const original = {characterAnimations:{bcCarryStyle:2, unknown:{a:1, b:[3, 2]}}, metadata:{foo:false}};
-  const documents = [differingAnimation, differentField, exactTarget, exactTarget, exactTarget, original];
-  const owners = [[0,'WR'], [1,'WR'], [2,'HB'], [3,'WR'], [3,'HB'], [4,'WR'], [5,'WR']];
-  const fixture = await gameplayFixture(documents, owners, 0);
-  const reuse = planGameplay(fixture.storage, fixture.reference(5), 'WR', setCarry(3));
-  assert.equal(reuse.row, 4);
-  assert.equal(reuse.reused, true);
-  assert.equal(reuse.bytes, undefined);
-  assert.deepEqual(reuse.proposal, exactTarget);
-  const apply = await gameplayFixture(documents, owners, 0);
-  const before = Buffer.from(apply.data);
-  writeGameplay(apply.storage, reuse, apply.reference(5), 'WR');
-  assert.deepEqual(apply.data, before);
-  assert.throws(() => writeGameplay(apply.storage, reuse, apply.reference(5), 'HB'), /reused animation record changed/);
-});
-
-test('planned allocation can be shared and a shared owner changing styles gets a separate record', async () => {
+test('identical styles stay private even when an equivalent record already exists', async () => {
   const documents = [carryStyle(2)];
   const owners = [[0,'WR']];
-  const fixture = await gameplayFixture(documents, owners, 1);
-  const {storage, reference} = fixture;
-  const existing = planGameplay(storage, NULL_REFERENCE, 'WR', setCarry(2));
-  assert.equal(existing.reused, true);
-  assert.equal(existing.reference, reference(0));
-  const split = planGameplay(storage, reference(0), 'WR', setCarry(3));
-  assert.equal(split.reference, reference(1));
-  assert.ok(split.bytes);
-  const same = planGameplay(storage, NULL_REFERENCE, 'WR', setCarry(3));
-  assert.equal(same.reference, split.reference);
-  assert.equal(same.reused, true);
-  assert.deepEqual(planGameplay(storage, NULL_REFERENCE, 'HB', setCarry(3)), {capacityExhausted:true});
-  const apply = await gameplayFixture(documents, owners, 1);
-  writeGameplay(apply.storage, existing, NULL_REFERENCE, 'WR');
-  assert.throws(() => writeGameplay(apply.storage, same, NULL_REFERENCE, 'WR'), /reused animation record changed/);
-  writeGameplay(apply.storage, split, reference(0), 'WR');
-  writeGameplay(apply.storage, same, NULL_REFERENCE, 'WR');
-  assert.deepEqual(JSON.parse(apply.records[0].RawData), carryStyle(2));
-  assert.deepEqual(JSON.parse(apply.records[1].RawData), carryStyle(3));
-  assert.equal(apply.storage.owners.get(0), 1);
-  assert.equal(apply.storage.owners.get(1), 2);
-  assert.equal(apply.storage.table.header.nextRecordToUse, 2);
+  const {storage, reference} = await gameplayFixture(documents, owners, 2);
+  assert.equal(freeAnimationSlots(storage), 2);
+  const first = planGameplay(storage, NULL_REFERENCE, setCarry(2));
+  const second = planGameplay(storage, NULL_REFERENCE, setCarry(2));
+  assert.equal(first.reference, reference(1));
+  assert.equal(second.reference, reference(2));
+  assert.equal(freeAnimationSlots(storage), 0);
+  assert.deepEqual(planGameplay(storage, NULL_REFERENCE, setCarry(2)), {capacityExhausted:true});
+
+  const apply = await gameplayFixture(documents, owners, 2);
+  writeGameplay(apply.storage, first, NULL_REFERENCE);
+  writeGameplay(apply.storage, second, NULL_REFERENCE);
+  assert.deepEqual(apply.records.map(record => JSON.parse(record.RawData)), Array(3).fill(carryStyle(2)));
+  assert.deepEqual([...apply.storage.owners], [[0,1],[1,1],[2,1]]);
 });
 
-test('an in-place animation change replaces the old reusable style before planning later players', async () => {
-  const documents = [carryStyle(2)];
-  const owners = [[0,'WR']];
-  const fixture = await gameplayFixture(documents, owners, 0);
-  const update = planGameplay(fixture.storage, fixture.reference(0), 'WR', setCarry(3));
-  assert.equal(update.reference, undefined);
-  assert.deepEqual(planGameplay(fixture.storage, NULL_REFERENCE, 'WR', setCarry(2)), {capacityExhausted:true});
-  const reuse = planGameplay(fixture.storage, NULL_REFERENCE, 'WR', setCarry(3));
-  assert.equal(reuse.reused, true);
-  assert.equal(reuse.reference, fixture.reference(0));
-  const apply = await gameplayFixture(documents, owners, 0);
-  writeGameplay(apply.storage, update, apply.reference(0), 'WR');
-  writeGameplay(apply.storage, reuse, NULL_REFERENCE, 'WR');
-  assert.deepEqual(JSON.parse(apply.records[0].RawData), carryStyle(3));
+test('changing a shared style detaches one owner and preserves other fields', async () => {
+  const original = {characterAnimations:{bcCarryStyle:2, otherStyle:9}, metadata:{foo:false}};
+  const owners = [[0,'WR'], [0,'WR']];
+  const blocked = await gameplayFixture([original], owners, 0);
+  assert.deepEqual(planGameplay(blocked.storage, blocked.reference(0), setCarry(3)), {capacityExhausted:true});
+
+  const preview = await gameplayFixture([original], owners, 1);
+  const detached = planGameplay(preview.storage, preview.reference(0), setCarry(3));
+  assert.equal(detached.reference, preview.reference(1));
+  const remainingOwner = planGameplay(preview.storage, preview.reference(0), setCarry(5));
+  assert.equal(remainingOwner.reference, undefined);
+
+  const apply = await gameplayFixture([original], owners, 1);
+  assert.throws(() => writeGameplay(apply.storage, remainingOwner, apply.reference(0)), /shared or changed/);
+  writeGameplay(apply.storage, detached, apply.reference(0));
+  assert.deepEqual(JSON.parse(apply.records[0].RawData), original);
+  assert.deepEqual(JSON.parse(apply.records[1].RawData), {
+    ...original, characterAnimations:{bcCarryStyle:3, otherStyle:9}
+  });
+  writeGameplay(apply.storage, remainingOwner, apply.reference(0));
+  assert.deepEqual(JSON.parse(apply.records[0].RawData), {
+    ...original, characterAnimations:{bcCarryStyle:5, otherStyle:9}
+  });
 });
 
 test('physique odds follow adjacent smoothstep bands with no old weight gates', () => {

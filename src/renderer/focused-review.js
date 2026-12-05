@@ -122,7 +122,7 @@ function focusedReviewOptions(values, selected) {
   return values.map(([value, label]) => `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
 }
 
-const mapperReviewChoices = [['fix', 'Use proposed fix'], ['skip', 'Skip player'], ['anyway', 'Keep conflict']];
+const mapperReviewChoices = [['fix', 'Use proposed fix'], ['brand','Use Requested Brand'], ['skip', 'Skip player'], ['anyway', 'Keep conflict']];
 
 function mapperBulkEligible(action, entry) {
   return action === 'fix' ? Boolean(entry.variant?.available) :
@@ -149,13 +149,14 @@ function focusedMapperBody(row, conflict, mapper) {
   if (!mapper.pending && row.conflictDecision === 'fix') {
     return `<p class="focused-review-reason"><strong>Verified fit included.</strong> The refreshed preview includes the outfit adjustments below.</p>${reviewComparison(requested)}`;
   }
+  if (!mapper.pending && row.brandOverride) return `<p class="focused-review-reason"><strong>Requested brand approved.</strong> ${escapeHtml(row.brandOverride.teamBrand)} team.</p>${reviewComparison(requested)}`;
   const additional = (variant?.changes ?? []).map(change => ({label:mapperSlotLabel(change.slot),...change}));
   const edits = [...requested,...additional.map(change => ({...change,label:change.label + ' (proposed fix)'}))];
   const ruleIndexes = player.ruleIndexes ?? [];
   const actions = mapperReviewChoices.filter(([action]) => (action !== 'fix' || variant?.available) &&
-    (action !== 'anyway' || !group.requiresVerifiedFix));
-  return `<p class="focused-review-reason focused-conflict"><strong>${group.requiresVerifiedFix ? 'Blocked until reviewed.' : 'Equipment conflict.'}</strong> ${escapeHtml(group.reason)}</p>
-    ${variant?.available ? '' :
+    (action !== 'anyway' || !group.requiresVerifiedFix) && (action !== 'brand' || group.brandOverride));
+  return `<p class="focused-review-reason focused-conflict"><strong>${group.brandOverride ? 'Team brand mismatch.' : group.requiresVerifiedFix ? 'Blocked until reviewed.' : 'Equipment conflict.'}</strong> ${escapeHtml(group.reason)}</p>
+    ${group.brandOverride ? `<p class="focused-review-reason">${reviewNumber(group.players.length)} affected ${group.players.length===1?'player':'players'} · ${escapeHtml(group.brandOverride.teamBrand)} team</p>` : variant?.available ? '' :
       `<p class="focused-review-reason focused-conflict">No verified fix. ${escapeHtml(variant?.reason ?? group.reason)}</p>`}
     ${mapper.enabled ? `<div class="focused-mapper-actions" role="group" aria-label="Conflict choice for this player">
       ${actions.map(([action,label]) => `<button class="button secondary" data-fr-conflict-choice="${action}" type="button"
@@ -324,6 +325,10 @@ function mountFocusedReview(output, result, archive) {
       </div></details>` : ''}
       <div class="focused-review-chips" data-fr-chips hidden></div>
     </div>
+    ${details.animationCapacity ? `<p class="focused-review-tally focused-selection-note">
+      Animation slots after changes · ${reviewNumber(details.animationCapacity.used)} used ·
+      ${reviewNumber(details.animationCapacity.free)} left · ${reviewNumber(details.animationCapacity.skipped)} players skipped for space
+    </p>` : ''}
     <div class="focused-review-grid">
       <section class="focused-review-list" aria-label="Review records">
         <div class="focused-review-list-heading">
@@ -485,6 +490,8 @@ function mountFocusedReview(output, result, archive) {
     const action = view.mapper.choice(entry);
     if (action === 'skip') return 'Will skip';
     if (action === 'anyway') return 'Keep conflict';
+    if (action === 'brand') return 'Use requested brand';
+    if (entry.group.brandOverride) return 'Team brand mismatch';
     if (action === 'fix') return 'Use verified fix';
     return !entry.variant?.available ? 'No verified fix' : 'Verified fix available';
   }

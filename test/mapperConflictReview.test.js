@@ -169,3 +169,22 @@ test('separate conflict groups require independent choices',()=>{
  const first=r.groups.find(g=>g.players.some(p=>p.row===1)),second=r.groups.find(g=>g.players.some(p=>p.row===2));assert.notEqual(first.id,second.id);
  const result=applyMapperReviewChoices(r,{groups:{[first.id]:'skip',[second.id]:'fix'}});assert.deepEqual(result.preview.changes.map(p=>p.row),[2]);assert.equal(result.decisions.groups[second.id],'fix');assert.equal(result.preview.compatibilityWarnings.length,0);
 });
+
+test('only a pure brand mismatch accepts individual or group brand approval',()=>{
+ const cleat='GearFootwear_shoe_low_NikeVaporEdge',glove='GearHand_glove_NikeDTack7FG_Black';
+ const rules=[copy('LeftShoe',cleat),copy('RightShoe',cleat),copy('LeftHandWear',glove),copy('RightHandWear',glove)];
+ const jordan={branding:'jordan'};
+ const s=source([player(1,[],jordan),player(2,[],jordan),player(3,[])],rules);
+ const [group]=s.groups;
+ assert.equal(s.groups.length,1);assert.equal(group.brandOverride.teamBrand,'Jordan');
+ assert.equal(group.players.length,2);assert.equal(s.readyPlayers,1);
+ assert.deepEqual(group.brandOverride.items.map(item=>item.slot).sort(),['LeftHandWear','LeftShoe','RightHandWear','RightShoe']);
+ assert.throws(()=>applyMapperReviewChoices(s,{groups:{[group.id]:'anyway'}}),/verified fit/);
+ const reviewed=applyMapperReviewChoices(s,{groups:{[group.id]:'brand'},players:{2:'skip'}});
+ assert.deepEqual(reviewed.summary,{brand:1,fixed:0,skipped:1,anyway:0});
+ assert.equal(asset(reviewed.preview.changes[0].newRawData,'RightHandWear'),glove);
+ const mixed=source([player(1,cutoff(),jordan)],[...rules,sleeveRule]);
+ assert.ok(mixed.groups.length);
+ assert.ok(mixed.groups.every(group=>!group.brandOverride));
+ assert.throws(()=>applyMapperReviewChoices(mixed,{players:{1:'brand'}}),/team brand is the only mismatch/);
+});

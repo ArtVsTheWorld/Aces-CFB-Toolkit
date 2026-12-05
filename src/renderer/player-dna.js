@@ -63,7 +63,7 @@ async function playerDnaPage(tool) {
       </div>`;
     const scopeFields = extendedPlayerMarkup('dna', prepared, {teams:true, positions:true, individual:!scope});
     const actions = toggle('dna-body','Body Types','Use height and weight to pick a build. The same measurements give every position the same chances. If the measurements suggest a much slimmer build, keep the current body type and flag the measurements for review.',true) +
-      toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot in the save.') +
+      toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot. Player DNA keeps their changed styles in individual records so in-game edits stay with that player.') +
       `<div class="dna-animation-options" data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Animation Styles normally fills default styles. Select this to also change styles players already have.')}</div>`;
     const protection = originalEaProtectionMarkup('dna-protect-ea') +
       (prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : '');

@@ -6,9 +6,10 @@ function openMapperConflictReview(preview,onSave,editRule){
   describeMapperSourceContext(dialog);
   const body=dialog.querySelector('.configuration-body'),save=dialog.querySelector('[data-config-save]'),error=dialog.querySelector('[data-config-error]');
   const groups=review.groups,decisions=structuredClone(review.decisions??{groups:{},players:{}});
-  const labels={fix:'Use Proposed Fix',skip:'Skip Player',anyway:'Keep Conflict'};
+  const labels={fix:'Use Proposed Fix',skip:'Skip Player',anyway:'Keep Conflict',brand:'Use Requested Brand'};
   const groupChoices=group=>[
-    ['fix',labels.fix,'Keep your mapping and include the verified outfit changes.'],
+    ...(group.brandOverride ? [['brand',labels.brand,'Use the requested items for these players.']] :
+      [['fix',labels.fix,'Keep your mapping and include the verified outfit changes.']]),
     ['skip','Skip Affected Players','Keep these players’ original outfits.'],
     ...(!group.requiresVerifiedFix?[['anyway',labels.anyway,'Keep your mapping even if the gear clips or overlaps.']]:[])
   ];
@@ -25,13 +26,19 @@ function openMapperConflictReview(preview,onSave,editRule){
     const count=unresolved();save.disabled=busy||count>0;
     error.textContent=count?`${count.toLocaleString()} player${count===1?' needs':'s need'} a decision. Choose an available action or edit the rule.`:'';
     error.hidden=count===0;
-    const totals={fix:0,skip:0,anyway:0};for(const g of groups)for(const p of g.players){const choice=action(g,p);if(choice)totals[choice]++;}
+    const totals={fix:0,skip:0,anyway:0,brand:0};for(const g of groups)for(const p of g.players){const choice=action(g,p);if(choice)totals[choice]++;}
     save.textContent='Update Preview';
     const ready=Number(review.readyPlayers??0).toLocaleString();
-    dialog.querySelector('[data-config-dirty]').textContent=`${ready} other player changes ready · ${totals.fix.toLocaleString()} to fix · ${totals.skip.toLocaleString()} to skip${totals.anyway?` · ${totals.anyway.toLocaleString()} kept conflicts`:''}`;
+    dialog.querySelector('[data-config-dirty]').textContent=`${ready} other player changes ready · ${totals.fix.toLocaleString()} to fix · ${totals.skip.toLocaleString()} to skip${totals.anyway?` · ${totals.anyway.toLocaleString()} kept conflicts`:''}${totals.brand?` · ${totals.brand.toLocaleString()} brand overrides`:''}`;
   };
   const renderFix=()=>{
     const group=groups[groupIndex],v=group.variants.find(v=>v.id===body.querySelector('[data-mcr-variant]')?.value)??group.variants[0],host=body.querySelector('[data-mcr-fix-details]');
+    if (group.brandOverride) {
+      body.querySelector('[data-mcr-variant]').parentElement.hidden=true;
+      body.querySelector('[data-mcr-fix-title]').textContent='Requested Equipment';
+      host.innerHTML=`<ul>${group.brandOverride.items.map(item=>`<li>${escapeHtml(mapperSlotLabel(item.slot))} · ${escapeHtml(item.item)}</li>`).join('')}</ul>`;
+      return;
+    }
     const actions=group.players.map(player=>action(group,player)),usingFix=actions.includes('fix')||actions.includes(undefined);
     body.querySelector('[data-mcr-variant]').parentElement.hidden=!usingFix||group.variants.length===1;
     body.querySelector('[data-mcr-fix-title]').textContent=usingFix?'Additional Outfit Changes':'Your Conflict Choices';
@@ -45,7 +52,7 @@ function openMapperConflictReview(preview,onSave,editRule){
     const group=groups[groupIndex],needle=query.trim().toLocaleLowerCase(),matches=group.players.filter(p=>(!team||p.team===team)&&(!needle||[p.player,p.team,localizedPosition(p.position)].join(' ').toLocaleLowerCase().includes(needle))),pages=Math.max(1,Math.ceil(matches.length/50));page=Math.min(page,pages-1);
     const rows=matches.slice(page*50,(page+1)*50);
     body.querySelector('[data-mcr-count]').textContent=matches.length?`${page*50+1}–${Math.min((page+1)*50,matches.length)} of ${matches.length.toLocaleString()} players`:'No players match these filters.';
-    body.querySelector('[data-mcr-rows]').innerHTML=rows.map(p=>{const v=variant(group,p);return `<tr><td><strong>${escapeHtml(p.player)}</strong><small>${escapeHtml(p.team)} · ${escapeHtml(localizedPosition(p.position))}</small></td><td><select data-mcr-player="${p.row}" aria-label="Conflict choice for ${escapeHtml(p.player)}" data-order="preserve"><option value="">${decisions.groups[group.id] ? `Use group (${labels[decisions.groups[group.id]]})` : 'Choose action'}</option>${groupChoices(group).map(([value])=>`<option value="${value}"${value==='fix'&&!v.available?' disabled':''}>${labels[value]}</option>`).join('')}</select></td><td>${v.available?`<details><summary>View Fix</summary>${changesMarkup(v.changes)}</details>`:'<span class="mapper-fix-unavailable">No verified fix</span>'}</td></tr>`;}).join('')||'<tr><td colspan="3">No matching players.</td></tr>';
+    body.querySelector('[data-mcr-rows]').innerHTML=rows.map(p=>{const v=variant(group,p);return `<tr><td><strong>${escapeHtml(p.player)}</strong><small>${escapeHtml(p.team)} · ${escapeHtml(localizedPosition(p.position))}</small></td><td><select data-mcr-player="${p.row}" aria-label="Conflict choice for ${escapeHtml(p.player)}" data-order="preserve"><option value="">${decisions.groups[group.id] ? `Use group (${labels[decisions.groups[group.id]]})` : 'Choose action'}</option>${groupChoices(group).map(([value])=>`<option value="${value}"${value==='fix'&&!v.available?' disabled':''}>${labels[value]}</option>`).join('')}</select></td><td>${group.brandOverride ? escapeHtml(group.brandOverride.teamBrand) + ' team' : v.available?`<details><summary>View Fix</summary>${changesMarkup(v.changes)}</details>`:'<span class="mapper-fix-unavailable">No verified fix</span>'}</td></tr>`;}).join('')||'<tr><td colspan="3">No matching players.</td></tr>';
     for(const select of body.querySelectorAll('[data-mcr-player]'))select.value=decisions.players[select.dataset.mcrPlayer]??'';
     body.querySelector('[data-mcr-page-label]').textContent=`Page ${page+1} of ${pages}`;body.querySelector('[data-mcr-page="-1"]').disabled=page===0;body.querySelector('[data-mcr-page="1"]').disabled=page===pages-1;
     status();

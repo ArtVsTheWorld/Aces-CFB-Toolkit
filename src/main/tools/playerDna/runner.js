@@ -16,7 +16,7 @@ import {buildEquipmentUserProtection, EQUIPMENT_USER_TABLE_UID, EQUIPMENT_FRANCH
 import {matchesPlayerScope, normalizePlayerScope, playerScopeCatalog} from '../playerScope.js';
 import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import {completePlan, saveFingerprint, storePlan, takePlan} from '../jersey/planStore.js';
-import {GAMEPLAY_TABLE_UID, byAnimationPriority, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
+import {GAMEPLAY_TABLE_UID, freeAnimationSlots, byAnimationPriority, openGameplay, planGameplay, writeGameplay} from './gameplay.js';
 import {buildLabel, bodyTypeNeedsMeasurementReview, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
 
 const ID = 'player-dna', NAME = 'Player DNA';
@@ -97,12 +97,14 @@ async function preview(context) {
     throw Error('Choose eligible teams and players from the active save.');
   }
   const gameplay = enabled.animationStyles ? await openGameplay(loaded.franchise, loaded.players) : null;
+  const availableAnimationSlots = gameplay ? freeAnimationSlots(gameplay) : 0;
+  const sharedAnimationPlayers = gameplay ? [...gameplay.owners.values()].reduce((sum, count) => sum + (count > 1 ? count : 0), 0) : 0;
   const scopedRows = new Set(scope.playerRows.map(Number)), scopedTeams = new Set(scope.teams);
   const playerFilters = {...scope, teams:[], playerRows:[]};
   const skinToneOf = await loadPlayerSkinToneReader(loaded.franchise, scope.skinToneGroups);
   const assignments = [], rows = [];
   let matched = 0, protectedPlayers = 0, bodyChanges = 0, animationChanges = 0, skipped = 0, animationSlotsSkipped = 0;
-  let animationRecordsReused = 0, animationSlotsAllocated = 0;
+  let animationSlotsAllocated = 0;
   const eligible = [];
   for (const [row, team] of loaded.teamNames) {
     const player = loaded.players.records[row];
@@ -132,17 +134,19 @@ async function preview(context) {
       notices.push('Body type left alone because the measurements or current build are unfamiliar.');
     }
     const reference = gameplay ? player.CharacterGameplay : null;
-    const animation = gameplay && planGameplay(gameplay, reference, player.Position, current => rollAnimations(current, {
+    const animation = gameplay && planGameplay(gameplay, reference, current => rollAnimations(current, {
       position:player.Position, height:player.Height, build:body ?? before
     }, enabled.replaceExisting));
-    if (animation?.capacityExhausted) animationSlotsSkipped++;
+    if (animation?.capacityExhausted) {
+      animationSlotsSkipped++;
+      notices.push('No private animation slot was available. The player’s style was kept.');
+    }
     else if (animation?.notice) notices.push(animation.notice);
     if (animation?.changes?.length) {
       changes.push(...animation.changes);
       animationChanges += animation.changes.length;
     }
-    if (animation?.reused) animationRecordsReused++;
-    else if (animation?.reference) animationSlotsAllocated++;
+    if (animation?.reference) animationSlotsAllocated++;
     if (changes.length) assignments.push({row, before, body, reference, animation:animation?.changes?.length ? animation : null});
     if (notices.length || animation?.capacityExhausted) skipped++;
     if (changes.length || notices.length) rows.push({
@@ -151,10 +155,14 @@ async function preview(context) {
       weight:formatWeight(player.Weight), changes, notices
     });
   }
+  const animationCapacity = gameplay ? {used:gameplay.pointers.size + gameplay.allocations, allocated:gameplay.allocations,
+    availableBefore:availableAnimationSlots, free:freeAnimationSlots(gameplay), skipped:animationSlotsSkipped} : null;
   const summary = [
     {label:'Players matched', value:matched}, {label:'Players changed', value:assignments.length},
     {label:'Body type changes', value:bodyChanges}, {label:'Animation changes', value:animationChanges},
-    {label:'Original EA players protected', value:protectedPlayers}, {label:'Players with skipped changes', value:skipped}
+    {label:'Original EA players protected', value:protectedPlayers}, {label:'Players with skipped changes', value:skipped},
+    ...(animationCapacity ? [{label:'Animation slots used',value:animationCapacity.used},
+      {label:'Animation slots left',value:animationCapacity.free},{label:'Players skipped for animation space',value:animationCapacity.skipped}] : [])
   ];
   const report = {
     prefix:'player-dna-report', toolId:ID, toolName:NAME,
@@ -166,11 +174,13 @@ async function preview(context) {
   };
   const warnings = [];
   if (loaded.protectedRtgRows.size) warnings.push('Your Road to Glory player is protected.');
-  if (animationSlotsSkipped) warnings.push(`No free animation slots for ${animationSlotsSkipped.toLocaleString()} player${animationSlotsSkipped===1?'':'s'}. Their animations were left alone.`);
+  if (sharedAnimationPlayers) warnings.push(`${sharedAnimationPlayers.toLocaleString()} players already share animation records. An in-game style edit can affect every player on the same record.`);
+  if (animationSlotsSkipped) warnings.push(`Kept animations for ${animationSlotsSkipped.toLocaleString()} ${animationSlotsSkipped===1?'player':'players'} because there was no private animation slot available.`);
+  if (gameplay && animationCapacity.free === 0) warnings.push('The planned changes leave no free animation slots.');
   const result = {
     resultKind:ID, mode:'preview', status:'preview', savePath:loaded.savePath, backupPath:null,
     reportPath:context.reports.create(report), summary, historySummary:summary.slice(1,4),
-    details:{canApply:assignments.length > 0, animationSlotsSkipped, animationRecordsReused, animationSlotsAllocated,
+    details:{canApply:assignments.length > 0, animationCapacity, animationSlotsSkipped, animationSlotsAllocated,
       protectOriginalEaPlayers:enabled.protectOriginalEaPlayers,
       protectedRtgPlayers:loaded.protectedRtgRows.size, warnings, totalPreviewRows:rows.length, changes:rows.slice(0,100)}
   };
@@ -187,7 +197,7 @@ async function writeVerifiedCandidate(loaded, context, plan, gameplay) {
     const record = loaded.players.records[change.row];
     if (change.body) record.CharacterBodyType = change.body;
     if (!change.animation) continue;
-    writeGameplay(gameplay, change.animation, change.reference, record.Position);
+    writeGameplay(gameplay, change.animation, change.reference);
     if (change.animation.reference) record.CharacterGameplay = change.animation.reference;
   }
   loaded.players.updateBuffer();

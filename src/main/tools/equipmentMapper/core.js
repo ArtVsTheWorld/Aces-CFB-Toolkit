@@ -1,13 +1,13 @@
 import {isDeepStrictEqual} from 'node:util';
 import MapperEditor from '../../../shared/mapperEditor.cjs';
-import {equipmentItem,equipmentDisplayName,equipmentSemantics,normalBrand,equipmentColorVariant,equipmentModContext} from '../equipment/catalog.js';
+import {equipmentItem,equipmentDisplayName,equipmentSemantics,itemBrand,normalBrand,equipmentColorVariant,equipmentModContext} from '../equipment/catalog.js';
 import {introducedMapperConflicts} from './compatibilityFacts.js';
 import {inferAccessoryColor} from '../equipment/core/accessoryColors.js';
 import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatibility.js';
 import { doubleSleeveColors } from '../equipment/doubleSleeves.js';
 import {ACE_LEG_TATTOO_SLOTS,aceColorFamily,isAceLegTattoo} from '../equipment/aceInventory.js';
 import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelColors.js';
-import {mapperLibrary,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
+import {mapperLibrary,mapperBrandLabel,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
 import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
 import {AXIOM_VISOR_REASON,conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,helmetModel,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
@@ -45,14 +45,22 @@ function compatible(elements,changedSlots,player,originalElements,options={},req
       return requestedSlots.includes('Visor')?{editOrSkip:true,reason:AXIOM_VISOR_REASON}:{requiredFit:true,reason:AXIOM_VISOR_REASON};
     }
   }
-  for(const slot of changedSlots){
-    const element=itemAt(elements,slot);if(!element)continue;
-    if(!active(element.itemAssetName))continue;
-    if(BRAND_SLOTS.has(slot)&&!isBrandCompatibleItem(slot,element.itemAssetName,player.branding))return `The selected ${slot.includes('Shoe')?'cleats':'gloves'} are not verified for this team's ${normalBrand(player.branding)||'unknown'} brand.`;
-  }
+  const mismatches = changedSlots.flatMap(slot => {
+    const asset = get(slot);
+    if (!BRAND_SLOTS.has(slot) || !active(asset) || isBrandCompatibleItem(slot,asset,player.branding)) return [];
+    return [{slot,asset,item:equipmentDisplayName(asset,options),brand:itemBrand(equipmentItem(asset,options))}];
+  });
   const introduced=introducedMapperConflicts(elements,originalElements,player.position,options);
-  if(introduced.length)return introduced[0];
-  return null;
+  if(introduced.length)return mismatches.length ? {editOrSkip:true,reason:introduced[0]} : introduced[0];
+  if (!mismatches.length) return null;
+  const team = normalBrand(player.branding);
+  if (!['nike','jordan','adidas','underarmour','newbalance'].includes(team) || mismatches.some(item =>
+      !item.brand || item.brand === 'generic' || !requestedSlots.includes(item.slot) || !isBrandCompatibleItem(item.slot,item.asset,item.brand))) {
+    return {editOrSkip:true,reason:'The requested gear or the team apparel brand could not be verified.'};
+  }
+  const teamBrand = mapperBrandLabel(team);
+  const names = [...new Set(mismatches.map(item => item.item))].join(' and ');
+  return {reason:`Team brand mismatch for ${teamBrand} · ${names}.`,brandOverride:{teamBrand,items:mismatches}};
 }
 
 export function normalizeMapperRules(value){
@@ -189,11 +197,18 @@ export function buildMapperPreview(players,library,inputRules){
     if(isDeepStrictEqual(raw,originalRaw))return {playerCounts};
     const change={...player,newRawData:JSON.stringify(raw),edits:audits,
       requestedSlots:[...claims].map(([key,claim])=>({loadout:Number(key.split('|')[0]),slot:key.split('|')[1],rule:claim.rule,element:clone(claim.proposal)}))};
+    const brandIssues = outfitWarnings.flatMap(issue => issue.brandOverride ? [issue.brandOverride] : []);
+    const brandOverride = brandIssues.length && brandIssues.length === outfitWarnings.length ? {
+      teamBrand:brandIssues[0].teamBrand,
+      items:[...new Map(brandIssues.flatMap(issue=>issue.items).map(item=>[item.slot+'|'+item.asset,item])).values()]
+        .sort((a,b)=>a.slot.localeCompare(b.slot)||a.asset.localeCompare(b.asset))
+    } : null;
     const warning=outfitWarnings.length?{
       reason:[...new Set(outfitWarnings.map(issue=>issue.reason))].join(' '),
       requiresVerifiedFix:outfitWarnings.some(issue=>issue.requiresVerifiedFix),
       requiredFit:outfitWarnings.some(issue=>issue.requiredFit),
-      editOrSkip:outfitWarnings.some(issue=>issue.editOrSkip)
+      editOrSkip:outfitWarnings.some(issue=>issue.editOrSkip) || Boolean(brandIssues.length && !brandOverride),
+      ...(brandOverride ? {brandOverride} : {})
     }:null;
     return {playerCounts,change,warning};
   }
