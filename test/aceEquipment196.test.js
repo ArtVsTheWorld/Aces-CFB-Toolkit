@@ -286,7 +286,7 @@ test('AEA 1.80 adds the new menu items and moves legacy jersey rolls to Unlocked
   const catalog=mapperCatalog(mods), noAce=mapperCatalog({confirmed:true,unlocked:true});
   for(const [slot,asset,label] of [
     ['Shoulderpads','Ace_High_Roll_Pads','High Roll Pads'],
-    ['InnerShirt','Gear_Undershirt_Ace_RelaxedShortSleeve','Relaxed Short Sleeve Tee'],
+    ['InnerShirt','Gear_Undershirt_Ace_RelaxedShortSleeve','Relaxed Short Sleeve Tee White'],
     ['FacePaint','FaceMarks_Ace_White_EyePaint','Eye Paint White']
   ]){
     const id='catalog:'+slot+':'+asset;
@@ -303,4 +303,35 @@ test('AEA 1.80 adds the new menu items and moves legacy jersey rolls to Unlocked
   }
   const configuration=quickstartSettings({unlocked:true,ace:true}).randomizer.modPools.ace;
   for(const category of ['highRollPads','relaxedShortSleeve','whiteFaceMarks'])assert.equal(configuration[category].chance,0);
+});
+
+test('AEA 1.80 tees preserve the original White ID and share verified color variants', () => {
+  const base = 'Gear_Undershirt_Ace_RelaxedShortSleeve';
+  const tees = [
+    ['white', base, 'White', 18197118],
+    ['black', base + '_Black', 'Black', 34667170],
+    ['primary', base + '_Primary', 'Primary Color', 63367140],
+    ['secondary', base + '_Secondary', 'Secondary Color', 62218734]
+  ];
+  const library = mapperCatalog(mods);
+  const withoutAce = mapperCatalog({confirmed:true,unlocked:true});
+  for (const [color, asset, colorLabel, itemId] of tees) {
+    const item = equipmentItem(asset, enable);
+    assert.equal(item.itemId, itemId);
+    assert.deepEqual(item.slots, ['InnerShirt']);
+    assert.deepEqual(item.semantic.colors, [color]);
+    const mapperId = 'catalog:InnerShirt:' + asset;
+    assert.equal(library.items.find(row => row.id === mapperId)?.name, 'Relaxed Short Sleeve Tee ' + colorLabel);
+    assert.ok(!withoutAce.items.some(row => row.id === mapperId));
+    for (const [theme, result] of tees) assert.equal(equipmentColorVariant(asset, theme, enable), result);
+    assert.equal(equipmentColorVariant(asset, 'white', {usingUnlockedMod:true}), null);
+    const kit = [field(element('InnerShirt', base))];
+    recolorPlayerAccessories(kit, color, color, {}, enable);
+    assert.equal(kit[0].loadoutElements[0].itemAssetName, asset);
+  }
+  const defaultPool = quickstartSettings({unlocked:true,ace:true}).randomizer.modPools.ace.relaxedShortSleeve;
+  assert.deepEqual(defaultPool, {chance:0,items:tees.map(([, asset]) => asset)});
+  const saved = {chance:5,items:[base]};
+  const restored = normalizeModPools({_version:2,ace:{relaxedShortSleeve:saved}},10,enable);
+  assert.deepEqual(restored.ace.relaxedShortSleeve, saved);
 });

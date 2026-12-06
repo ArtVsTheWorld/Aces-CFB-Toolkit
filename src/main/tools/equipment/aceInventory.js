@@ -38,7 +38,7 @@ export const isLegacyAceThinCalfBand = asset => /^CalfGear_Ace_ThinBand_White$/i
 export const ACE_PRIMARY_HOODIE=Object.freeze(inventory.unlockedHoodie);
 export const ACE_RETIRED_ITEMS=Object.freeze(inventory.retiredItems);
 const colorFamilies=new Map(),colorItems=new Map();
-for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,ACE_PRIMARY_HOODIE]){
+for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,ACE_PRIMARY_HOODIE]){
   if(!item.colorFamily)continue;
   if(!colorFamilies.has(item.colorFamily))colorFamilies.set(item.colorFamily,{});
   const family=colorFamilies.get(item.colorFamily);

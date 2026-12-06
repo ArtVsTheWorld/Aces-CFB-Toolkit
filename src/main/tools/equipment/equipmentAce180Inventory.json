@@ -1,7 +1,7 @@
 {
   "source": {
     "file": "Ace's Equipment Additions 1.80.fbmod",
-    "sha256": "4eff7077954198c1304a80aa3b35f08c9639350e4d683456d7133b2afecf2e28"
+    "sha256": "757553f387f5e38239d31f3271cca8a3fa2f721ce5f5c2f21c35a59efd1513df"
   },
   "items": [
     {
@@ -190,7 +190,7 @@
     },
     {
       "itemName": "Gear_Undershirt_Ace_RelaxedShortSleeve",
-      "displayName": "Relaxed Short Sleeve Tee",
+      "displayName": "Relaxed Short Sleeve Tee White",
       "origin": "ace",
       "category": "Undershirt",
       "slots": [
@@ -200,7 +200,65 @@
         108
       ],
       "itemId": 18197118,
-      "requiresAceQa": true
+      "requiresAceQa": true,
+      "colorFamily": "aceRelaxedShortSleeveTee",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_RelaxedShortSleeve_Black",
+      "displayName": "Relaxed Short Sleeve Tee Black",
+      "origin": "ace",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 34667170,
+      "requiresAceQa": true,
+      "colorFamily": "aceRelaxedShortSleeveTee",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_RelaxedShortSleeve_Primary",
+      "displayName": "Relaxed Short Sleeve Tee Primary Color",
+      "origin": "ace",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 63367140,
+      "requiresAceQa": true,
+      "colorFamily": "aceRelaxedShortSleeveTee",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_RelaxedShortSleeve_Secondary",
+      "displayName": "Relaxed Short Sleeve Tee Secondary Color",
+      "origin": "ace",
+      "category": "Undershirt",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 62218734,
+      "requiresAceQa": true,
+      "colorFamily": "aceRelaxedShortSleeveTee",
+      "themeColors": [
+        "secondary"
+      ]
     }
   ],
   "displayNames": {
