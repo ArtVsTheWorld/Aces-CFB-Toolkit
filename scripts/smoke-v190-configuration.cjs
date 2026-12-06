@@ -24,6 +24,12 @@ app.whenReady().then(async () => {
   const { ToolPresets } = await import(pathToFileURL(path.join(root, 'src/main/services/toolPresets.js')));
   const presets = new ToolPresets({ get: () => settings, update: values => (settings = { ...settings, ...values }) });
   ipcMain.handle('settings:save-preset', (_event, request) => presets.save(request));
+  if (process.argv.includes('--jersey-promotion-only')) {
+    ipcMain.handle('settings:save-tool-last-used', (_event, { configuration, scopeKey, scoped }) => ({
+      configuration,
+      scopes: scopeKey ? { [scopeKey]: scoped } : {}
+    }));
+  }
   ipcMain.handle('settings:delete-preset', (_event, request) => presets.delete(request));
   ipcMain.handle('settings:update-reading-size', (_event, textSize) => (settings = { ...settings, textSize }));
   ipcMain.handle('settings:set-tool-default', (_event, request) => { const toolDefaults = { ...settings.toolDefaults }; if (request.configuration === null) delete toolDefaults[request.toolId]; else toolDefaults[request.toolId] = request.configuration; return settings = { ...settings, toolDefaults }; });

@@ -118,7 +118,7 @@ function mountJerseySettings(workspace) {
   const fill = document.getElementById('jersey-fill-low');
   if (fill) {
     choices.append(toolFlowChoice('jersey-fill-low','Fill Vacant Low Numbers','Fill remaining #0–10 openings while Jersey Promotions is on.'));
-    const master = document.getElementById('jersey-promotions');
+    const master = choices.querySelector('#jersey-promotions');
     const syncFill = () => { fill.disabled = !master.checked; };
     master.addEventListener('change',syncFill);
     syncFill();
