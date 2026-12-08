@@ -58,7 +58,7 @@ test('AEA 1.71 gear has exact Mapper slots, mod requirements, labels and color f
   assert.ok(installed.items.find(choice => choice.asset === legacyBand).assignmentIssue);
   assert.throws(() => sources.previewOptions('equipment-mapper',{
     rules:[{replacementId:'catalog:WaistWear:' + strings}]
-  },{unlocked:true,ace:false}), /v1\.80/);
+  },{unlocked:true,ace:false}), /v1\.82/);
 });
 
 const target = {position:'WR', branding:'Nike', overall:90};

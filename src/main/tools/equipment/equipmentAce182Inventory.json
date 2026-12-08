@@ -1,0 +1,88 @@
+{
+  "source": {
+    "file": "Ace's Equipment Additions 1.82.fbmod",
+    "sha256": "42f79eed39a005c0beb8442e5eee5047942e560030f04ac37e68a8cb2760fa3b"
+  },
+  "items": [
+    {
+      "itemName": "FaceGear_Ace_TeamLogoHeadband_black",
+      "displayName": "Team Logo Headband Black",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 37165310,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoFacewearHeadband",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_TeamLogoHeadband_primary",
+      "displayName": "Team Logo Headband Primary Color",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 23980927,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoFacewearHeadband",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_TeamLogoHeadband_secondary",
+      "displayName": "Team Logo Headband Secondary Color",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 40393641,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoFacewearHeadband",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_TeamLogoHeadband_white",
+      "displayName": "Team Logo Headband White",
+      "origin": "ace",
+      "category": "Team Logo Headbands",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 10680413,
+      "requiresAceQa": true,
+      "colorFamily": "teamLogoFacewearHeadband",
+      "themeColors": [
+        "white"
+      ]
+    }
+  ]
+}

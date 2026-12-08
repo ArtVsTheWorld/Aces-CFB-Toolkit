@@ -16,6 +16,7 @@ export function mapperCorrectionReason(issue){
 }
 const pairs=new Set([
   ['InnerShirt','OuterShirt'],
+  ['OuterShirt','Shoulderpads'],
   ['NeckWear','Neckpad'],
   ...['Left','Right'].flatMap(side=>[
     [side+'KneeBrace',side+'CalfWear'],

@@ -4,7 +4,7 @@ import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 
@@ -41,19 +41,26 @@ export function modPoolDefinitions(options) {
       ['shortestSleeves', 'Arm Sleeve Shortest', /^GearArmSleeve_Ace_Shortest_/, 2],
       ['noseTape162', 'AEA Nose Tape', /^FaceMarks_Ace_NoseTape_/, 1],
       ['xenithBackplate', 'Xenith Backplate', /^Backplate_Ace_XenithWhite$/, 1],
-      ['lowLogoSocks', 'Low Socks with Logo Sweatbands', /^Gear_Socks_Ace_LowLogoSweatbands/, 1],
-      ['teamLogoHeadbands', 'Team Logo Headbands', /^GuardianCap_Ace_TeamLogoHeadband_/, 3]
+      ['lowLogoSocks', 'Low Socks with Logo Sweatbands', /^Gear_Socks_Ace_LowLogoSweatbands/, 1]
     ]) {
       const items = ACE_162_ITEMS.filter(item => pattern.test(item.itemName)).map(item => equipmentItem(item.itemName));
       variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName) }));
     }
+    const headbands = ACE_182_HEADBANDS.map(item => equipmentItem(item.itemName));
+    variants.push(category('teamLogoHeadbands', 'Team Logo Headbands', headbands, {
+      defaultChance:3, defaultItems:headbands.map(item => item.itemName), legacyItemIds:ACE_LEGACY_HEADBANDS
+    }));
     for (const [id, { label, defaultChance }] of Object.entries(ACE_171_POOLS)) {
       const items = ACE_171_ITEMS.filter(item => item.poolCategory === id).map(item => equipmentItem(item.itemName));
       variants.push(category(id, label, items, { defaultChance, defaultItems: items.map(item => item.itemName), requiresPositiveChance: true }));
     }
-    for (const [id,label,slot] of [['highRollPads',ACE_180_POOLS.highRollPads,'Shoulderpads'],['relaxedShortSleeve',ACE_180_POOLS.relaxedShortSleeve,'InnerShirt'],['whiteFaceMarks',ACE_180_POOLS.whiteFaceMarks,'FacePaint']]) {
+    for (const [id,label,slot,defaultChance] of [
+      ['highRollPads',ACE_180_POOLS.highRollPads,'Shoulderpads',1],
+      ['relaxedShortSleeve',ACE_180_POOLS.relaxedShortSleeve,'InnerShirt',0],
+      ['whiteFaceMarks',ACE_180_POOLS.whiteFaceMarks,'FacePaint',1]
+    ]) {
       const items = ACE_180_ITEMS.filter(item=>item.slots.includes(slot)).map(item=>equipmentItem(item.itemName));
-      variants.push(category(id,label,items,{defaultChance:0,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
+      variants.push(category(id,label,items,{defaultChance,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
     }
     const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
       .map(item => equipmentItem(item.itemName));

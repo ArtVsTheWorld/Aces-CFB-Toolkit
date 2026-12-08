@@ -5,12 +5,23 @@ const qaInventory=JSON.parse(fs.readFileSync(new URL('./equipmentAceQaInventory.
 const release162 = JSON.parse(fs.readFileSync(new URL('./equipmentAce162Inventory.json', import.meta.url), 'utf8'));
 const release171 = JSON.parse(fs.readFileSync(new URL('./equipmentAce171Inventory.json', import.meta.url), 'utf8'));
 const release180 = JSON.parse(fs.readFileSync(new URL('./equipmentAce180Inventory.json', import.meta.url), 'utf8'));
+const release182 = JSON.parse(fs.readFileSync(new URL('./equipmentAce182Inventory.json', import.meta.url), 'utf8'));
 export const ACE_180_ITEMS = Object.freeze(release180.items.map(Object.freeze));
+export const ACE_RELAXED_SHORT_SLEEVE_TEES = Object.freeze(ACE_180_ITEMS.filter(item =>
+  item.colorFamily === 'aceRelaxedShortSleeveTee'
+).map(item => item.itemName));
 export const ACE_180_DISPLAY_NAMES = Object.freeze(release180.displayNames);
 export const ACE_180_POOLS = Object.freeze({highRollPads:'High Roll Pads',relaxedShortSleeve:'Relaxed Short Sleeve Tee',whiteFaceMarks:'White Face Marks'});
 export const ACE_ULTRA_TIGHT_SLEEVES = release180.legacyJersey.item;
 export const ACE_LEGACY_JERSEY_FALLBACK = release180.legacyJersey.fallback;
-export const ACE_162_ITEMS = Object.freeze(release162.items.map(Object.freeze));
+export const ACE_182_HEADBANDS = Object.freeze(release182.items.map(Object.freeze));
+export const ACE_LEGACY_HEADBANDS = Object.freeze(Object.fromEntries(ACE_182_HEADBANDS.map(({itemName}) => [
+  itemName.replace(/^FaceGear_/, 'GuardianCap_'), itemName
+])));
+export const ACE_162_ITEMS = Object.freeze(release162.items.map(item => Object.freeze(Object.hasOwn(ACE_LEGACY_HEADBANDS, item.itemName) ? {
+  ...item, displayOnly:true,
+  assignmentIssue:'This Guardian Cap headband is hidden in AEA 1.82. Choose the Team Logo Headband in Facewear for a new assignment.'
+} : item)));
 export const ACE_171_ITEMS = Object.freeze(release171.items.map(Object.freeze));
 export const ACE_171_POOLS = Object.freeze({
   calfSleeves: { label: 'Calf Sleeves', defaultChance: 2 },
@@ -26,7 +37,7 @@ export const ACE_QA_ITEMS=Object.freeze(qaInventory.items.map(Object.freeze));
 export const ACE_QA_LEGACY_NECKLACES=Object.freeze(qaInventory.legacyNecklaces);
 export const ACE_QA_NECKLACE='GearNeckpad_Ace_NP_';
 export const usesAceCatalog=options=>(options?.installedSources?.ace ?? options?.usingAceEquipmentMod) === true;
-const byName=new Map([...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS].map(item=>[item.itemName.toLowerCase(),item]));
+const byName=new Map([...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS].map(item=>[item.itemName.toLowerCase(),item]));
 export const aceItem=asset=>typeof asset==='string'?byName.get(asset.toLowerCase()):undefined;
 export const isAceLegTattoo=asset=>aceItem(asset)?.tattoo==='leg';
 export const ACE_LEG_TATTOO_SLOTS=Object.freeze(inventory.legSavePlacement.slots);
@@ -38,7 +49,7 @@ export const isLegacyAceThinCalfBand = asset => /^CalfGear_Ace_ThinBand_White$/i
 export const ACE_PRIMARY_HOODIE=Object.freeze(inventory.unlockedHoodie);
 export const ACE_RETIRED_ITEMS=Object.freeze(inventory.retiredItems);
 const colorFamilies=new Map(),colorItems=new Map();
-for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,ACE_PRIMARY_HOODIE]){
+for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,ACE_PRIMARY_HOODIE]){
   if(!item.colorFamily)continue;
   if(!colorFamilies.has(item.colorFamily))colorFamilies.set(item.colorFamily,{});
   const family=colorFamilies.get(item.colorFamily);

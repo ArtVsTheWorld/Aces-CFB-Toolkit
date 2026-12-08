@@ -5,7 +5,7 @@ import {isOriginalEaPlayer,originalEaProtectionEnabled} from '../../../services/
 import { parseRef, sf } from "../openSave.js";
 import { UNLOCKED_ROLLED_HOODIE, RETIRED_EQUIPMENT_ITEMS, isRawJamoItem, brandedEquipmentItems, normalBrand, itemBrand, canGenerateItem, equipmentDisplayName, equipmentItem, isInvalidMouthpieceAsset, recolorEquipmentItem, recolorMouthpieceItem, UNLOCKED_POOLS, RAW_ACCESSORIES_POOLS, EQUIPMENT_TRUCK_POOLS } from "../catalog.js";
 import { enforceArmSleeveCompatibility, isHangingMouthpiece } from "./compatibility.js";
-import { canGenerateEquipment, createGeneratedEquipmentState, enforceGeneratedEquipmentCompatibility, finalGeneratedChanges, recordGeneratedEquipment } from "./generatedCompatibility.js";
+import { canGenerateEquipment, createGeneratedEquipmentState, enforceGeneratedEquipmentCompatibility, finalGeneratedChanges, generatedItemConflict, recordGeneratedEquipment } from "./generatedCompatibility.js";
 import { BRAND_SLOTS, assignCompatibleBrandEquipment, guardBrandEquipment } from "./brandCompatibility.js";
 import { buildFacePaintPool, facePaintOptionsForPosition, MOD_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { configuredModItems, modCategoryChance, UNLOCKED_SPATS, defaultUnlockedElbowItem, modPoolDefinitions, POOL_OWNERSHIP } from "./modPools.js";
@@ -462,10 +462,12 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'highRollPads', 'whiteFaceMarks', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
       const requiredFreeSlots=category.id === 'waistGear' ? [slot,'WaistWearOverride'] : [slot];
-      if (category.id === 'teamLogoHeadbands' && currentSlotItems(loadouts, ['HeadWear']).filter(active)
-          .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset))) return false;
+      if (category.id === 'highRollPads' && loadouts.some(({loadoutElements}) => !uniformItem(loadoutElements, 'OuterShirt'))) return false;
+      if (category.id === 'teamLogoHeadbands' && (slot !== 'FaceWear' || currentSlotItems(loadouts, ['HeadWear']).filter(active)
+          .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset)))) return false;
       const current = currentSlotItems(loadouts, requiredFreeSlots);
-      const occupied = !canReplace && current.some(active) || slot === 'InnerSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
+      const occupied = !canReplace && current.some(asset => active(asset) && !(slot === 'FaceWear' && /^FaceGear_BalaclavaNone$/i.test(asset))) ||
+        slot === 'InnerSocks' && current.some(asset => aceItem(asset)?.tattoo === 'leg');
       return !occupied&&canGenerateEquipment(loadouts,item,[slot],target.position,options,state.before);
     });
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
@@ -584,6 +586,25 @@ function canCopyDonorAsset(asset,options){
   const origin=equipmentItem(asset,options)?.origin,required=donorModOptions[origin];
   return !required||options[required]===true;
 }
+function guardDonorHeadbands(loadouts, originals, position, options) {
+  const corrections = [];
+  for (const [index, loadout] of loadouts.entries()) {
+    const elements = loadout.loadoutElements;
+    const original = originals[index]?.loadoutElements ?? [];
+    loadout.loadoutElements = elements.filter(element => {
+      const asset = element.itemAssetName;
+      const slot = slotOf(element);
+      if (!/^FaceGear_Ace_TeamLogoHeadband_/i.test(asset ?? '') || uniformItem(original, slot) === asset) return true;
+      const item = equipmentItem(asset, options);
+      const reason = generatedItemConflict(elements, item, [slot], position, options);
+      if (!reason) return true;
+      corrections.push({slot, oldItem:asset, newItem:'Not Equipped', reason});
+      return false;
+    });
+  }
+  return corrections;
+}
+
 function copySlots(targetElements, donorElements, allowedSlots = null, { preserveSlots = new Set(),mods,position,overall } = {}) {
   if (mods.usingAceEquipmentMod && mods.usingUnlockedMod) donorElements = donorElements.map(element => {
     if (slotOf(element) !== 'OuterShirt' || element.itemAssetName !== ACE_ULTRA_TIGHT_SLEEVES) return element;
@@ -738,6 +759,8 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
       targetVisuals.loadouts.forEach((loadout, index) => { loadout.loadoutElements = copySlots(loadout.loadoutElements, donor.visuals.loadouts[index].loadoutElements, null, { preserveSlots,mods:donorMods,position:target.position,overall:target.overall }); });
     }
     const donorOnly=options.donorOnlyPositions?.includes(target.position)===true;
+    const headbandCorrections = usingUnlockedMod && options.usingAceEquipmentMod
+      ? guardDonorHeadbands(targetVisuals.loadouts, originalLoadouts, target.position, donorMods) : [];
 
     const brandCandidates = forceSources && crossEligible ? crossCandidates : crossPositionMixed ? [...baseCandidates, ...crossCandidates] : baseCandidates;
     const branded = assignCompatibleBrandEquipment(targetVisuals.loadouts, target, brandCandidates, usedDonors, rng,donorAssetAllowed);
@@ -765,7 +788,7 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     const brandCorrections = guardBrandEquipment(targetVisuals.loadouts, target, originalLoadouts);
 
     targetVisuals.loadouts.forEach(loadout => { sleeveCompatibilityCorrections += enforceArmSleeveCompatibility(loadout.loadoutElements, compatibilityOptions).length; });
-    const generatedCorrections = enforceGeneratedEquipmentCompatibility(targetVisuals.loadouts, generated, target.position);
+    const generatedCorrections = [...headbandCorrections, ...enforceGeneratedEquipmentCompatibility(targetVisuals.loadouts, generated, target.position)];
     for(const [index,loadout] of targetVisuals.loadouts.entries()){
       const elements=loadout.loadoutElements,helmet=elements.find(element=>slotOf(element)==='HeadWear')?.itemAssetName;
       const mask=elements.find(element=>slotOf(element)==='FaceMask')?.itemAssetName;

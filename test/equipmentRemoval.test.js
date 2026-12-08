@@ -34,7 +34,7 @@ test('removal only offers supported optional categories and rejects protected ge
  assert.throws(()=>normalizeRemovalItems(['Unknown_Invented_Item']),/supported None/);assert.deepEqual(normalizeRemovalItems([choices[0].value,choices[0].value]),[choices[0].value]);assert.ok(ids.has('Gear_Undershirt_CompressionTCrewSleeveless_White'));assert.ok(ids.has('FaceGear_BalaclavaOverNose_White'));assert.equal(ids.has('FaceGear_BalaclavaNone'),false);assert.equal(ids.has('Gear_JerseyStyle_Rolled'),false,'Jerseys have no eligible None category');
 });
 test('removal includes native NeckWear turtlenecks and Q Collar with an existing None representation',()=>{
- const ids=new Set(removalCatalog().map(item=>item.value)),neckwear=EQUIPMENT_ITEMS.filter(item=>item.slots.includes('NeckWear'));
+ const ids=new Set(removalCatalog({usingUnlockedMod:true,usingAceEquipmentMod:true}).map(item=>item.value)),neckwear=EQUIPMENT_ITEMS.filter(item=>item.slots.includes('NeckWear'));
  assert.ok(neckwear.some(item=>item.itemName==='NeckWear_Raw_Turtleneck'));
  assert.ok(neckwear.some(item=>item.itemName==='NeckWear_Turtleneck_Tight2'));
  assert.ok(neckwear.some(item=>item.itemName==='GearNeckpad_QCollar'));

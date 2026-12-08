@@ -1,5 +1,5 @@
 import {EQUIPMENT_ITEMS,RAW_314,equipmentDisplayName,equipmentItem,equipmentModContext,equipmentMenuLabel,equipmentForSelectedMods} from '../catalog.js';
-import {ACE_PRIMARY_HOODIE,usesAceCatalog} from '../aceInventory.js';
+import {ACE_LEGACY_HEADBANDS,ACE_PRIMARY_HOODIE,usesAceCatalog} from '../aceInventory.js';
 import {UNLOCKED_TATTOO_POOL} from './tattoos.js';
 import {isTattooElement} from '../realTattooProtection.js';
 import {requiresAxiomVisor} from './helmets.js';
@@ -23,7 +23,7 @@ export const removalCatalog = options => [...catalog.values()].filter(item=>!ite
   const aliases = [...new Set([item.displayName, ...labels.get(item.itemName), ...(REMOVAL_DISPLAY_ALIASES[item.itemName] ?? [])])];
   return {
     value: item.itemName,
-    label: `${label} · ${item.category || 'Equipment'}${current.origin === 'specter' ? ' · Specter’s Helmets & Visors' : ''}`,
+    label: `${label} · ${item.category || 'Equipment'}${Object.hasOwn(ACE_LEGACY_HEADBANDS,item.itemName) ? ' · Legacy Guardian Cap' : ''}${current.origin === 'specter' ? ' · Specter’s Helmets & Visors' : ''}`,
     searchAliases: aliases.filter(alias => alias && alias !== label),
     group: item.category === 'Tattoos' ? 'Tattoo' : item.category || 'Equipment',
   };

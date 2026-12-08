@@ -18,7 +18,7 @@ const pads='Ace_Low_Profile_Pads',paint='FaceMarks_Ace_castellanos',elbow='Elbow
 const sourceId=slot=>`catalog:${slot}:${newChain}`;
 const e=(slotType,itemAssetName)=>({slotType,itemAssetName});
 
-test('one AEA v1.80+ source enables the full catalog and keeps Mapper IDs and menu names',()=>{
+test('one AEA v1.82+ source enables the full catalog and keeps Mapper IDs and menu names',()=>{
   assert.equal(ACE_QA_ITEMS.length,17);
   const old=mapperCatalog({confirmed:true,unlocked:true});
   const current=mapperCatalog({confirmed:true,...mod});
@@ -39,19 +39,20 @@ test('one AEA v1.80+ source enables the full catalog and keeps Mapper IDs and me
   assert.ok(removalCatalog(context).some(item=>item.value===newChain));
   assert.equal(removalCatalog({installedSources:{ace:false}}).some(item=>item.value===newChain),false);
   assert.throws(()=>sources.confirmSetup({unlocked:true,aceQa:true}),/Enable Ace/);
-  assert.throws(()=>sources.previewOptions('equipment-mapper',{rules:[{replacementId:sourceId('Neckpad')}]},{ace:false,unlocked:true}),/Equipment Additions v1\.80/);
+  assert.throws(()=>sources.previewOptions('equipment-mapper',{rules:[{replacementId:sourceId('Neckpad')}]},{ace:false,unlocked:true}),/Equipment Additions v1\.82/);
   assert.deepEqual(mapperCatalog({confirmed:true,...mod,aceQa:false}),current);
 });
 
 test('split AEA installations and preset requirements migrate to the unified source',()=>{
   const current=sources.confirmSetup(mod);
   assert.equal(Object.hasOwn(current,'aceQa'),false);
-  assert.equal(sources.sources.find(source=>source.key==='ace').version,'v1.80+');
+  assert.equal(sources.sources.find(source=>source.key==='ace').version,'v1.82+');
   assert.equal(sources.setupStatus({...mod,ace162Confirmed:true}).confirmed,false);
   assert.equal(sources.setupStatus({...mod,aceCatalogVersion:'1.71'}).needsAceConfirmation,true);
   assert.deepEqual(sources.setupStatus({...mod,aceCatalogVersion:'1.71'}).active,
     {...mod,specter:false,realTattoos:false});
-  assert.equal(sources.setupStatus({...mod,aceCatalogVersion:'1.80'}).confirmed,true);
+  assert.equal(sources.setupStatus({...mod,aceCatalogVersion:'1.80'}).needsAceConfirmation,true);
+  assert.equal(sources.setupStatus({...mod,aceCatalogVersion:'1.82'}).confirmed,true);
   assert.equal(sources.setupStatus({...mod,aceQa:false}).confirmed,false);
   assert.equal(sources.setupStatus({...mod,aceQa:false}).needsAceConfirmation,true);
   const values={'mapper-rules':JSON.stringify([{replacementId:sourceId('Neckpad')}])};

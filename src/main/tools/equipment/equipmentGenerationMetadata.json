@@ -27,7 +27,7 @@
     { "pattern": "^FaceGear_BalaclavaNone$", "actualType": "excluded-balaclava", "poolEligible": false },
     { "pattern": "^FaceGear_Balaclava(?:OverNose|UnderLip)(?:_|$)", "actualType": "balaclava", "bodyRegion": "head-and-neck", "groups": ["neckwear", "head-underlayer"], "excludedPositions": ["QB"] },
     { "pattern": "^(?:NeckWear_.*|GearNeckpad_Ski.*)$", "actualType": "neckwear", "bodyRegion": "neck", "groups": ["neckwear"] },
-    { "pattern": "^GuardianCap_Ace_TeamLogoHeadband_", "actualType": "headband", "bodyRegion": "head", "groups": ["head-underlayer"] },
+    { "pattern": "^(?:GuardianCap|FaceGear)_Ace_TeamLogoHeadband_", "actualType": "headband", "bodyRegion": "head", "groups": ["head-underlayer"] },
     { "pattern": "^GuardianCap_Raw.*SkullCap", "actualType": "skullcap", "bodyRegion": "head", "groups": ["head-underlayer"] },
     { "pattern": "^GearBicepBand_", "actualType": "bicep-band", "bodyRegion": "bicep" },
     { "pattern": "^ElbowGear_elbowSweatband", "actualType": "sweatband", "bodyRegion": "elbow" },

@@ -5,7 +5,7 @@
     if(!value||typeof value!=='object'||Array.isArray(value)||(value._version!==undefined&&value._version!==2))return value;
     const result=structuredClone(value),legacy=!Object.hasOwn(value,'vanilla');
     const category=(origin,id)=>definitions[origin]?.find(c=>c.id===id);
-    for(const id of ['neckwear','jerseys']){
+    for(const id of ['neckwear','jerseys','teamLogoHeadbands']){
       const choice=result.ace?.[id],aliases=category('ace',id)?.legacyItemIds;
       if(!choice||typeof choice!=='object'||Array.isArray(choice)||!aliases)continue;
       if(Array.isArray(choice.items))choice.items=remapItems(choice.items,aliases);

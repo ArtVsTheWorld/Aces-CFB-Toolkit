@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ACE_162_ITEMS, ACE_180_DISPLAY_NAMES } from '../src/main/tools/equipment/aceInventory.js';
+import { ACE_162_ITEMS, ACE_180_DISPLAY_NAMES, ACE_182_HEADBANDS, ACE_LEGACY_HEADBANDS } from '../src/main/tools/equipment/aceInventory.js';
 import { equipmentColorVariant, equipmentItem } from '../src/main/tools/equipment/catalog.js';
 import { doubleSleeveColors, isTeamOuterDoubleSleeve } from '../src/main/tools/equipment/doubleSleeves.js';
 import { quickstartSettings } from '../src/main/tools/equipmentQuickstart/runner.js';
@@ -8,6 +8,7 @@ import { normalizeEquipmentOptions } from '../src/main/tools/equipment/runner.js
 import { modPoolDefinitions, normalizeModPools } from '../src/main/tools/equipment/core/modPools.js';
 import { applyModdedRandomizerEquipment, applyUnlockedRandomizerEquipment, mulberry32, patchFreshmanEquipment } from '../src/main/tools/equipment/core/patcher.js';
 import { sleeveUndershirtConflict, incompatibleArmAccessories } from '../src/main/tools/equipment/core/armFit.js';
+import { generatedItemConflict } from '../src/main/tools/equipment/core/generatedCompatibility.js';
 import { createAccessoryThemeRecolorer, accessoryThemePreview } from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
 import { matchWornBalaclavas } from '../src/main/tools/equipment/core/balaclavaColors.js';
 import { mapperCatalog } from '../src/main/tools/equipmentMapper/catalog.js';
@@ -38,7 +39,7 @@ test('AEA 1.62 exposes all 37 verified item labels and slots and reserves four h
       assert.ok(row, id);
       assert.ok(!noAce.items.some(record => record.id === id), id);
       assert.equal(row.name, ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()] ?? item.displayName);
-      assert.equal(Boolean(row.assignmentIssue), Boolean(item.colorMatchOnly));
+      assert.equal(Boolean(row.assignmentIssue), Boolean(item.colorMatchOnly || item.assignmentIssue));
     }
   }
   assert.equal(ACE_162_ITEMS.filter(item => !item.colorMatchOnly).length, 37);
@@ -64,7 +65,8 @@ test('AEA Double Sleeves and Unlocked share the verified ordered palette and fit
 });
 
 test('approved rates are shared by Quickstart and Randomizer and explicit zero survives', () => {
-  const expected = {shortestSleeves:2,noseTape162:1,xenithBackplate:1,lowLogoSocks:1,teamLogoHeadbands:3};
+  const expected = {shortestSleeves:2,noseTape162:1,xenithBackplate:1,lowLogoSocks:1,teamLogoHeadbands:3,
+    highRollPads:1,whiteFaceMarks:1,relaxedShortSleeve:0};
   for (const modPools of [quickstartSettings({unlocked:true,ace:true}).randomizer.modPools,
     normalizeEquipmentOptions(ace, true).modPools]) {
     assert.equal(modPools.unlocked.armSleeves.chance, 2);
@@ -120,7 +122,7 @@ test('full and mixed Randomizer donor copies cannot bring in a black- or white-o
 
 test('every new independent AEA category can apply a correct-slot item at 100%', () => {
   const cases = {shortestSleeves:'LeftArmWear',noseTape162:'FacePaint',xenithBackplate:'BackPlate',
-    lowLogoSocks:'InnerSocks',teamLogoHeadbands:'GuardianCap'};
+    lowLogoSocks:'InnerSocks',teamLogoHeadbands:'FaceWear',highRollPads:'Shoulderpads',whiteFaceMarks:'FacePaint'};
   const definitions = modPoolDefinitions(ace).ace;
   for (const [id, slot] of Object.entries(cases)) {
     const category = definitions.find(entry => entry.id === id);
@@ -130,10 +132,72 @@ test('every new independent AEA category can apply a correct-slot item at 100%',
       unlocked: Object.fromEntries(modPoolDefinitions().unlocked.map(entry => [entry.id,{chance:0,items:[]}])),
       ace: Object.fromEntries(definitions.map(entry => [entry.id,{chance:entry.id === id ? 100 : 0,items:entry.id === id ? [selected.itemName] : []}]))
     };
-    const loadout = outfit(element('HeadWear','GearHelmet_Speed_Flex'));
+    const loadout = outfit(element('HeadWear','GearHelmet_Speed_Flex'),element('OuterShirt','Gear_JerseyStyle_SleeveTight'));
     applyModdedRandomizerEquipment([loadout], {position:'WR', branding:'Nike'}, () => 0, 0, undefined, {...ace, modPools});
     assert.equal(at(loadout, slot), selected.itemName, id);
   }
+});
+
+test('AEA relaxed short sleeve colors use the compression tee sleeve rules and High Roll Pads require a matching jersey', () => {
+  const base = 'Gear_Undershirt_Ace_RelaxedShortSleeve';
+  for (const suffix of ['', '_Black', '_Primary', '_Secondary']) {
+    const item = equipmentItem(base + suffix, ace);
+    assert.equal(sleeveUndershirtConflict(quarter, item.itemName, ace), sleeveUndershirtConflict(quarter, shirt, ace));
+    assert.match(generatedItemConflict([element('LeftArmWear',quarter)], item, ['InnerShirt'], 'WR', ace), /Compression Tees/);
+    assert.equal(generatedItemConflict([element('LeftArmWear','GearArmSleeve_None')], item, ['InnerShirt'], 'WR', ace), null);
+  }
+  const pads = equipmentItem('Ace_High_Roll_Pads', ace);
+  for (const jersey of ['Gear_JerseyStyle_SleeveTight','Gear_JerseyStyle_Rolled','Gear_JerseyStyle_RolledLow','Gear_JerseyStyle_RolledLowest']) {
+    assert.equal(generatedItemConflict([element('OuterShirt',jersey)],pads,['Shoulderpads'],'WR',ace), null);
+  }
+  for (const jersey of ['Gear_JerseyStyle_SleeveLong','Gear_JerseyStyle_SleeveStandard','Gear_Low_TuckedUndershirt']) {
+    assert.match(generatedItemConflict([element('OuterShirt',jersey)],pads,['Shoulderpads'],'WR',ace), /compatible rolled or tight/);
+  }
+});
+
+test('AEA 1.82 assigns new headbands through Facewear and retains the legacy removal IDs', () => {
+  const legacy = 'GuardianCap_Ace_TeamLogoHeadband_black';
+  const black = ACE_LEGACY_HEADBANDS[legacy];
+  const library = mapperCatalog({confirmed:true,unlocked:true,ace:true});
+  const noAce = mapperCatalog({confirmed:true,unlocked:true});
+  for (const item of ACE_182_HEADBANDS) {
+    for (const slot of item.slots) {
+      const id = `catalog:${slot}:${item.itemName}`;
+      assert.equal(library.items.find(row => row.id === id)?.name, item.displayName);
+      assert.ok(!noAce.items.some(row => row.id === id));
+    }
+    assert.deepEqual(equipmentItem(item.itemName, ace).semantic.groups, ['head-underlayer']);
+    assert.equal(equipmentColorVariant(item.itemName, 'black', ace), black);
+  }
+  assert.match(library.items.find(row => row.id === `catalog:GuardianCap:${legacy}`)?.assignmentIssue, /hidden in AEA 1.82/);
+  assert.ok(!library.groups.some(group => group.asset === legacy));
+
+  const saved = {chance:0,items:[legacy],rollGroups:[{chance:8,items:[legacy]}]};
+  const migrated = normalizeModPools({_version:2,ace:{teamLogoHeadbands:saved}}, 10, ace);
+  assert.deepEqual(migrated.ace.teamLogoHeadbands, {chance:0,items:[black],rollGroups:[{chance:8,items:[black]}]});
+  const modPools = {
+    unlocked: Object.fromEntries(modPoolDefinitions().unlocked.map(entry => [entry.id, {chance:0,items:[]}])),
+    ace: Object.fromEntries(modPoolDefinitions(ace).ace.map(entry =>
+      [entry.id, entry.id === 'teamLogoHeadbands' ? {chance:100,items:[black]} : {chance:0,items:[]}]))
+  };
+  const roll = (...items) => {
+    const loadout = outfit(element('HeadWear', 'GearHelmet_Speed_Flex'), ...items);
+    applyModdedRandomizerEquipment([loadout], {position:'WR',branding:'Nike'}, () => 0, 0, undefined, {...ace,modPools});
+    return loadout;
+  };
+  const withNone = roll(element('FaceWear', 'FaceGear_BalaclavaNone'), element('NeckWear', 'NeckWear_Turtleneck_Tight'));
+  assert.equal(at(withNone, 'FaceWear'), black);
+  assert.equal(at(withNone, 'NeckWear'), 'NeckWear_Turtleneck_Tight');
+  assert.equal(at(withNone, 'GuardianCap'), undefined);
+  for (const slot of ['FaceWear', 'NeckWear']) {
+    const asset = 'FaceGear_BalaclavaUnderLip';
+    const occupied = roll(element(slot, asset));
+    assert.equal(at(occupied, slot), asset);
+    assert.ok(!occupied.loadoutElements.some(item => item.itemAssetName === black));
+  }
+  const olderOutfit = roll(element('GuardianCap', legacy));
+  assert.equal(at(olderOutfit, 'GuardianCap'), legacy);
+  assert.equal(at(olderOutfit, 'FaceWear'), undefined);
 });
 
 test('balaclavas track the final undershirt in recolor and preserve the worn style', () => {

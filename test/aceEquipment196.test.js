@@ -44,7 +44,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.80.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
+  assert.match(EquipmentCollisions.aceHelp,/v1\.82.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -53,7 +53,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.80');
+  assert.equal(EquipmentCollisions.aceVersion,'1.82');
   assert.equal(ACE_ITEMS.length,98);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
   assert.ok(!stock.items.some(item => item.origin === 'ace'));
@@ -302,7 +302,9 @@ test('AEA 1.80 adds the new menu items and moves legacy jersey rolls to Unlocked
     assert.deepEqual(pools.ace.jerseys,{chance:0,items:[ACE_LEGACY_JERSEY_FALLBACK],rollGroups:[{chance:7,items:[ACE_LEGACY_JERSEY_FALLBACK]}]});
   }
   const configuration=quickstartSettings({unlocked:true,ace:true}).randomizer.modPools.ace;
-  for(const category of ['highRollPads','relaxedShortSleeve','whiteFaceMarks'])assert.equal(configuration[category].chance,0);
+  assert.equal(configuration.highRollPads.chance,1);
+  assert.equal(configuration.relaxedShortSleeve.chance,0);
+  assert.equal(configuration.whiteFaceMarks.chance,1);
 });
 
 test('AEA 1.80 tees preserve the original White ID and share verified color variants', () => {
