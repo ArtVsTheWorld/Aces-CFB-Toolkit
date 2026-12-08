@@ -22,8 +22,12 @@ test('all other sleeves, including unknown future sleeves, block same-side wrist
 test('all Longsleeve Undershirt colors remove both sleeves and all wrist/elbow gear, including exceptions',()=>{
  for(const shirt of LONG_SLEEVE_UNDERSHIRTS)for(const sleeve of [quarter,SHORT_BLACK_TAPE_JAMO,full,'FutureUnknownSleeve']){const items=arms(sleeve,shirt);enforceEquipmentCompatibility(items);for(const side of ['Left','Right']){assert.equal(get(items,side+'ArmWear'),'ArmSleeve_None');assert.equal(get(items,side+'WristWear'),'GearWrist_None');assert.equal(get(items,side+'ElbowWear'),'ElbowGear_None');}assert.equal(get(items,'InnerShirt'),shirt);assert.deepEqual(enforceEquipmentCompatibility(items),[]);}
 });
-test('Compression Tee colors block exactly the five named sleeve families, retaining the shirt and permitted arm tape',()=>{
- assert.equal(COMPRESSION_TEES.size,4);assert.ok(COMPRESSION_TEE_BLOCKED_SLEEVES.size>=20);
+test('Compression Tee and AEA Relaxed Short Sleeve colors share the same sleeve and tape rules',()=>{
+ assert.deepEqual(COMPRESSION_TEES,new Set([
+  ...['WHI','BLA','PRI','SEC'].map(color=>'G_CompressionT_Crew_ShortSleeve_Basic_'+color),
+  ...['','_Black','_Primary','_Secondary'].map(color=>'Gear_Undershirt_Ace_RelaxedShortSleeve'+color)
+ ]));
+ assert.ok(COMPRESSION_TEE_BLOCKED_SLEEVES.size>=20);
  for(const shirt of COMPRESSION_TEES)for(const sleeve of COMPRESSION_TEE_BLOCKED_SLEEVES){const items=arms(sleeve,shirt);enforceEquipmentCompatibility(items);assert.equal(get(items,'LeftArmWear'),'ArmSleeve_None');assert.equal(get(items,'RightArmWear'),'ArmSleeve_None');assert.equal(get(items,'InnerShirt'),shirt);assert.equal(get(items,'LeftWristWear'),wrist);assert.equal(get(items,'LeftElbowWear'),elbow);}
  for(const shirt of COMPRESSION_TEES){const items=arms('GearArmSleeve_Undershirt_armTape_normal_TeamColor',shirt);assert.deepEqual(enforceEquipmentCompatibility(items),[]);}
  assert.ok(!COMPRESSION_TEES.has('G_CompressionT_Crew_ShortSleeve_BasicJ_WHI'));assert.ok(!COMPRESSION_TEES.has('G_CompressionT_Crew_ShortSleeve_99Club_B_WHI'));
