@@ -12,7 +12,7 @@ import {assertEquipmentAssetWrites} from "./assetWriteSafety.js";
 import {buildEquipmentUserProtection,assertEquipmentUserProtection,EQUIPMENT_USER_TABLE_UID,EQUIPMENT_FRANCHISE_TABLE_UID} from './userProtection.js';
 import {memoForPreparation} from '../../services/preparationSession.js';
 
-import {matchesSkinTone} from "../playerSkinTone.js";
+import {matchesSkinTone, normalizeSkinToneGroups} from "../playerSkinTone.js";
 
 export {VISUALS_TABLE_UID};
 export const ROSTER_TABLE_UID = 461505069;
@@ -33,7 +33,11 @@ export const EQUIPMENT_SETTINGS_FIELDS=Object.freeze({
   teams:Object.freeze(['TeamIndex','DisplayName','LongName','ShortName','TeamApparel','Roster','AssetName','UniformAssetName','IsTeamBuilder',...['','2'].flatMap(suffix=>['R','G','B'].map(channel=>'TEAM_BACKGROUNDCOLOR'+channel+suffix))]),
   seasonInfo:Object.freeze(['CurrentWeekType','CurrentWeek','PostSeasonNumWeeks'])
 });
-export const loadEquipmentSettingsTables=(savePath,schemaPath,visuals=true)=>loadEquipmentTables(savePath,schemaPath,visuals,true,EQUIPMENT_SETTINGS_FIELDS);
+export const loadEquipmentSettingsTables=(savePath,schemaPath,visuals=true,{skinTone=false}={})=>loadEquipmentTables(
+  savePath,schemaPath,visuals,true,skinTone
+    ? {...EQUIPMENT_SETTINGS_FIELDS,players:[...EQUIPMENT_SETTINGS_FIELDS.players,'GenericHeadAssetName']}
+    : EQUIPMENT_SETTINGS_FIELDS
+);
 export async function loadEquipmentTables(savePath, schemaPath, visuals = true, enforceSeason = true, fields = {}) {
   const opened=await openCfb27Save(savePath,schemaPath);
   const tables=await readTables(opened.franchise,{players:PLAYER_TABLE_UID,teams:TEAM_TABLE_UID,rosters:ROSTER_TABLE_UID,franchiseUsers:EQUIPMENT_USER_TABLE_UID,franchiseInfo:EQUIPMENT_FRANCHISE_TABLE_UID,...(enforceSeason?{seasonInfo:SEASON_INFO_TABLE_UID}:{}),...(visuals?{visuals:VISUALS_TABLE_UID}:{})},{...fields,franchiseUsers:['UserEntity'],franchiseInfo:['LeagueOwner']});
@@ -129,7 +133,65 @@ function buildRosterPlayerIndex(players, teams, rosters) {
 export function snapshotVisualRawData(records) { return new Map(records.map((record, row) => [row, record && !record.isEmpty && !isVisualOverflowStorage(record) ? sf(record, "RawData") : undefined])); }
 export function splitList(value) { return Array.isArray(value) ? value.map(String).map(v => v.trim()).filter(Boolean) : String(value ?? "").split(",").map(v => v.trim()).filter(Boolean); }
 export function validateSeed(value) { const seed = Number(value); if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error("Random seed must be a whole number from 0 through 4,294,967,295."); return seed; }
-export function makeEligible(options, names, includedIndexes, skinToneOf, rosterTeamOf) { const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase())); const positions = new Set(options.positions.map(value => value.toUpperCase())); const classes = new Set(options.classes.map(value => value.toLowerCase())); const bodies = new Set(options.bodyTypes.map(value => value.toLowerCase())); const redshirts = new Set(options.redshirtStatuses.map(value => value.toLowerCase())); return record => { const teamIndex = Number(sf(record, "TeamIndex")), overall = Number(sf(record, "OverallRating")); if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false; if (includedIndexes.size && !includedNames.has(String((rosterTeamOf ? rosterTeamOf(record) : names.get(teamIndex)) ?? "").toLowerCase())) return false; if (positions.size && !positions.has(String(sf(record, "Position") ?? "").toUpperCase())) return false; if (classes.size && !classes.has(String(sf(record, "SchoolYear") ?? "").toLowerCase())) return false; if (bodies.size && !bodies.has(String(sf(record, "CharacterBodyType") ?? "").toLowerCase())) return false; if (redshirts.size && !redshirts.has(String(sf(record, "RedshirtStatus") ?? "").toLowerCase())) return false; if (options.minimumOverall !== null && overall < options.minimumOverall) return false; if (options.maximumOverall !== null && overall > options.maximumOverall) return false; return matchesSkinTone(record, options.skinToneGroups, skinToneOf); }; }
+export function normalizeEquipmentPlayerFilters(options = {}, includeBodyTypes = false) {
+  const allowed = (key, valid, label) => {
+    const lookup = new Map(valid.map(value => [value.toLowerCase(), value]));
+    return splitList(options[key]).map(value => {
+      const match = lookup.get(value.toLowerCase());
+      if (!match) throw Error(`Invalid ${label}: ${value}.`);
+      return match;
+    });
+  };
+  const overall = (key, label) => {
+    const value = options[key];
+    if (value === '' || value === undefined) return null;
+    const number = Number(value);
+    if (!Number.isInteger(number) || number < 0 || number > 99) throw Error(`${label} overall must be a whole number from 0 through 99.`);
+    return number;
+  };
+  const minimumOverall = overall('minimumOverall', 'Minimum'), maximumOverall = overall('maximumOverall', 'Maximum');
+  if (minimumOverall !== null && maximumOverall !== null && minimumOverall > maximumOverall) throw Error('Minimum overall cannot be greater than maximum overall.');
+  const group = String(options.redshirtGroup ?? 'all');
+  const redshirtStatuses = options.redshirtStatuses !== undefined ? splitList(options.redshirtStatuses)
+    : group === 'all' ? [] : Object.hasOwn(REDSHIRT_FILTERS,group) ? REDSHIRT_FILTERS[group] : null;
+  if (!redshirtStatuses) throw Error('Redshirt group must be all, true, or redshirt.');
+  if (redshirtStatuses.some(value => !['Eligible','Current','Previous'].includes(value))) throw Error('Invalid redshirt status.');
+  return {
+    positions: allowed('positions', VALID_POSITIONS, 'position'),
+    classes: allowed('classes', VALID_CLASSES, 'class year'),
+    bodyTypes: includeBodyTypes ? allowed('bodyTypes', VALID_BODY_TYPES, 'body type').map(value => value === 'Lean' ? 'Freshman' : value) : [],
+    redshirtStatuses, minimumOverall, maximumOverall, skinToneGroups: normalizeSkinToneGroups(options.skinToneGroups)
+  };
+}
+
+export function matchEquipmentPlayerFilters(options, skinToneOf) {
+  const fields = [['Position',options.positions],['SchoolYear',options.classes],
+    ['CharacterBodyType',options.bodyTypes],['RedshirtStatus',options.redshirtStatuses]];
+  const selected = fields.filter(([, values]) => values.length)
+    .map(([field, values]) => [field, new Set(values.map(value => value.toLowerCase()))]);
+  return record => {
+    if (!selected.every(([field, values]) => values.has(String(sf(record, field) ?? '').toLowerCase()))) return false;
+    if (options.minimumOverall !== null || options.maximumOverall !== null) {
+      const overall = Number(sf(record, 'OverallRating'));
+      if (options.minimumOverall !== null && overall < options.minimumOverall) return false;
+      if (options.maximumOverall !== null && overall > options.maximumOverall) return false;
+    }
+    return matchesSkinTone(record, options.skinToneGroups, skinToneOf);
+  };
+}
+
+export function makeEligible(options, names, includedIndexes, skinToneOf, rosterTeamOf) {
+  const includedNames = new Set(options.includedTeams.map(value => value.toLowerCase()));
+  const matches = matchEquipmentPlayerFilters(options,skinToneOf);
+  return record => {
+    if (originalEaProtectionEnabled(options) && isOriginalEaPlayer(record)) return false;
+    if (includedIndexes.size) {
+      const team = rosterTeamOf ? rosterTeamOf(record) : names.get(Number(sf(record, 'TeamIndex')));
+      if (!includedNames.has(String(team ?? '').toLowerCase())) return false;
+    }
+    return matches(record);
+  };
+}
 export function cacheEquipmentPlan(plan) {
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) {
     throw Error('The Active Save changed during Preview. Run Preview again.');

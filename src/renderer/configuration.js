@@ -42,20 +42,24 @@ function configurationSelectionSummary(control, empty = multiSelectEmptyMeaning(
 }
 function configurationRead(root, id) { return root.querySelector(`[data-config-original="${id}"]`) ?? root.querySelector(`#${id}`); }
 function configurationLabel(root, id) { const control = configurationRead(root, id); return control?.selectedOptions?.[0]?.textContent.trim() ?? ""; }
-function equipmentPlayerFilterSummary(root) {
+function equipmentPlayerFilterSummary(root, prefix = 'equipment') {
   const parts = [];
+  const trueFreshmenOnly = configurationRead(root, prefix + '-true-freshmen')?.checked;
+  if (trueFreshmenOnly) parts.push('True Freshmen Only');
   for (const [id, label] of [['positions', 'Positions'], ['classes', 'Class Years'], ['bodies', 'Body Types']]) {
-    const control = configurationRead(root, 'equipment-' + id);
+    if (id === 'classes' && trueFreshmenOnly) continue;
+    const control = configurationRead(root, prefix + '-' + id);
     if (control?.selectedOptions.length && control.selectedOptions.length < control.options.length) {
       parts.push(label + ': ' + configurationSelectionSummary(control));
     }
   }
-  const skinTone = skinToneScopeSummary(root, 'equipment');
+  const skinTone = skinToneScopeSummary(root, prefix);
   if (skinTone) parts.push(skinTone);
-  const redshirt = configurationRead(root, 'equipment-redshirt-group');
-  if (redshirt?.value !== 'all' && redshirt?.value) parts.push(configurationLabel(root, redshirt.id || 'equipment-redshirt-group'));
-  const min = configurationRead(root, 'equipment-min').value;
-  const max = configurationRead(root, 'equipment-max').value;
+  const redshirtId = prefix + '-redshirt-group';
+  const redshirt = configurationRead(root, redshirtId);
+  if (!trueFreshmenOnly && redshirt?.value && redshirt.value !== 'all') parts.push(configurationLabel(root, redshirtId));
+  const min = configurationRead(root, prefix + '-min').value;
+  const max = configurationRead(root, prefix + '-max').value;
   if (min && max) parts.push(`OVR ${min}–${max}`);
   else if (min) parts.push(`OVR ${min}+`);
   else if (max) parts.push(`OVR ${max} or Lower`);
@@ -63,7 +67,7 @@ function equipmentPlayerFilterSummary(root) {
 }
 
 function configurationNumber(root, id) { const control = configurationRead(root, id); return control?.value.trim() === "" ? NaN : Number(control?.value); }
-const redshirtFilterIds = ['equipment-redshirt-group','commentary-redshirt','boost-redshirt','nil-redshirts','dna-redshirt'];
+const redshirtFilterIds = ['equipment-redshirt-group','quickstart-redshirt-group','commentary-redshirt','boost-redshirt','nil-redshirts','dna-redshirt'];
 function redshirtScopeValue(value) {
   if (!Array.isArray(value)) return ['all','true','redshirt'].includes(value) ? value : 'all';
   if (!value.length || value.includes('Previous') && value.some(status => status !== 'Previous')) return 'all';
@@ -132,13 +136,34 @@ function skinToneScopeSummary(root, prefix) {
   const values = [...(configurationRead(root, prefix + '-skin-tone-groups')?.selectedOptions ?? [])];
   return values.map(option => option.textContent).join(', ');
 }
+function equipmentPlayerFiltersMarkup(prepared, prefix, {includeBodyTypes = false, trueFreshmenShortcut = false} = {}) {
+  const positions = [...prepared.positions].sort(positionCompare).map(value => ({value,label:localizedPosition(value)}));
+  const overall = (end, label) => `<div><label for="${prefix}-${end}">${label} Overall</label><input class="input" id="${prefix}-${end}" type="number" min="0" max="99" placeholder="Any"></div>`;
+  return `<section class="player-pool-group player-filter-group"><div class="ops-subheading">Player Filters</div>
+    <div class="compact-grid selector-grid player-filter-grid">
+      ${multiSelect(prefix + '-positions', 'Positions', positions)}
+      ${trueFreshmenShortcut ? ruleToggle(prefix + '-true-freshmen','True Freshmen Only','Includes freshmen who have never used a redshirt year.',false) : ''}
+      ${multiSelect(prefix + '-classes','Class Years',prepared.classes)}
+      ${includeBodyTypes ? multiSelect(prefix + '-bodies','Body Types',prepared.bodyTypes) : ''}
+      ${redshirtScopeMarkup(prefix + '-redshirt-group')}
+      ${skinToneScopeMarkup(prefix)}
+    </div>
+    <div class="compact-grid overall-range">${overall('min','Minimum')}${overall('max','Maximum')}</div></section>`;
+}
+
 function addPlayerFilterPages(dialog, root) {
   const read = id => configurationRead(root, id);
   const field = id => read(id)?.closest('.team-picker,.toggle-card,.redshirt-scope,.overall-range,.tool-player-condition');
   const page = (title, ids) => ({ title, nodes: [...new Set(ids.map(field).filter(Boolean))] });
   let pages;
-  if (read('equipment-positions')) {
-    pages = [page('Positions', ['equipment-positions']), page('Class & Redshirt', ['equipment-classes','equipment-redshirt-group']), page('Appearance & Overall', ['equipment-bodies','equipment-skin-tone-groups','equipment-min']), page('Run Protections', ['equipment-protect-previous','equipment-randomize-donors'])];
+  const equipmentPrefix = ['equipment','quickstart'].find(prefix => read(prefix + '-positions'));
+  if (equipmentPrefix) {
+    const prefix = equipmentPrefix;
+    const positions = page('Positions', [prefix + '-positions']);
+    const classes = page('Class & Redshirt', [prefix + '-true-freshmen',prefix + '-classes',prefix + '-redshirt-group']);
+    pages = prefix === 'quickstart' ? [classes,positions] : [positions,classes];
+    pages.push(page('Appearance & Overall', [prefix + '-bodies',prefix + '-skin-tone-groups',prefix + '-min']),
+      page('Run Protections', ['equipment-protect-previous','equipment-randomize-donors']));
     root.querySelector('.ops-subheading')?.remove();
   } else if(read('db-protected-values')) {
     pages=[page('Dealbreakers',['db-protected-values']),page('Players',['db-protected-players'])];
@@ -386,7 +411,10 @@ function validateConfigurationDraft(root, specification) {
     if (!active(input) || input.value.trim() === "" && !input.hasAttribute("value")) continue;
     if (input.value.trim() === "" || !input.checkValidity()) return "Check the highlighted numbers. Use values within the shown range and step size.";
   }
-  if (control("equipment-min") && control("equipment-min").value !== "" && control("equipment-max").value !== "" && Number(control("equipment-min").value) > Number(control("equipment-max").value)) return "Minimum Overall cannot be greater than Maximum Overall.";
+  for (const prefix of ['equipment','quickstart']) {
+    const minimum = control(prefix + '-min'), maximum = control(prefix + '-max');
+    if (minimum?.value && maximum?.value && Number(minimum.value) > Number(maximum.value)) return "Minimum Overall cannot be greater than Maximum Overall.";
+  }
   if (control("equipment-cross-percent") && configurationNumber(root, "equipment-cross-percent") + configurationNumber(root, "equipment-multiple-percent") > 100) return "Cross-position and multiple-donor chances must total no more than 100%.";
   if (control("unlocked-color-theme")?.value === "weighted" && [...root.querySelectorAll("[data-accessory-color]")].reduce((sum, input) => sum + Number(input.value), 0) !== 100) return "Accessory percentages must total 100%.";
   if (control("unlocked-color-theme")?.value === "team") {

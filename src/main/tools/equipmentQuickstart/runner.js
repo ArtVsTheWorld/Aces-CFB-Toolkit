@@ -13,11 +13,12 @@ import {isOriginalEaPlayer,originalEaProtectionAudit} from '../../services/origi
 import {quickstartPlayerKey,equipmentDynastyId} from '../../services/quickstartMemory.js';
 import {saveFingerprint,takePlan} from '../jersey/planStore.js';
 import {normalizeEquipmentOptions} from '../equipment/runner.js';
+import {playerSkinToneReader} from '../playerSkinTone.js';
 import {DEFAULT_CUTOFF_PANTS_CAPS} from '../equipment/core/unlockedUniforms.js';
 import {quickstartCutoffAudit} from './cutoffAudit.js';
 import {collectEquipmentDonors,patchFreshmanEquipment,randomizerLowestEntries,mulberry32} from '../equipment/core/patcher.js';
 import {applyGlobalEquipmentFixes,omitUnwornLowestCoverage} from '../equipment/core/globalFixes.js';
-import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan,equipmentTeamColors} from '../equipment/shared.js';
+import {applyEquipmentPlan,buildRosterPlayerRows,buildTeamNames,buildTeamApparel,buildRosterPlayerApparel,buildRosterTeamNames,buildFcsTeamIndexes,loadEquipmentTables,snapshotVisualRawData,cacheEquipmentPlan,equipmentTeamColors,matchEquipmentPlayerFilters,normalizeEquipmentPlayerFilters,REDSHIRT_FILTERS} from '../equipment/shared.js';
 import {equipmentPreviewChanges,summarizeVisualChanges,limitEquipmentPreview} from '../equipment/preview.js';
 import {sf} from '../equipment/openSave.js';
 import {displayPosition} from '../../../shared/localization.js';
@@ -42,12 +43,16 @@ import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equi
 export const QUICKSTART_ID='equipment-quickstart',QUICKSTART_NAME='Equipment Quickstart';
 function memoryFor(context){if(!context.quickstartMemory)throw Error('Quickstart player tracking is unavailable. Your save has not been changed.');return context.quickstartMemory;}
 export function quickstartOptions(input={}){
-  for(const key of ['unlocked','raw','gameday','specter','specterPool','protectOriginalEaPlayers'])if(input[key]!==undefined&&typeof input[key]!=='boolean')throw Error('Choose options using the Quickstart checkboxes.');
+  for(const key of ['unlocked','raw','gameday','specter','specterPool','protectOriginalEaPlayers','trueFreshmenOnly'])if(input[key]!==undefined&&typeof input[key]!=='boolean')throw Error('Choose options using the Quickstart checkboxes.');
   const ace=EquipmentCollisions.validateAce(input.ace,input.unlocked);
   const includedTeams=input.includedTeams??[];
   if(!Array.isArray(includedTeams)||includedTeams.some(team=>typeof team!=='string'||!team.trim()))throw Error('Choose recipient teams from the current save.');
   if(input.specterPool&&!input.specter)throw Error('Select Specter’s Helmets & Visors before enabling its pool.');
-  return {unlocked:input.unlocked===true,raw:input.raw===true,gameday:input.gameday===true,...(ace?{ace}:{}),...(input.specter?{specter:true}:{}),...(input.specterPool?{specterPool:true}:{}),protectOriginalEaPlayers:input.protectOriginalEaPlayers!==false,...(includedTeams.length?{includedTeams:[...new Set(includedTeams)]}:{})};
+  const trueFreshmenOnly = input.trueFreshmenOnly === true;
+  const playerFilters = normalizeEquipmentPlayerFilters(trueFreshmenOnly
+    ? {...input,classes:['Freshman'],redshirtStatuses:REDSHIRT_FILTERS.true}
+    : input);
+  return {unlocked:input.unlocked===true,raw:input.raw===true,gameday:input.gameday===true,...(ace?{ace}:{}),...(input.specter?{specter:true}:{}),...(input.specterPool?{specterPool:true}:{}),protectOriginalEaPlayers:input.protectOriginalEaPlayers!==false,...(includedTeams.length?{includedTeams:[...new Set(includedTeams)]}:{}),playerFilters:{...playerFilters,trueFreshmenOnly}};
 }
 const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   vanilla: ['neckwear','facepaint','waistPlaycalls'],
@@ -118,7 +123,7 @@ export function sampleQuickstartDonors(donors,limit=30){
     return Array.from({length:limit},(_,i)=>group[Math.floor((i+.5)*group.length/limit)]);
   });
 }
-async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,includedTeams=[]}={},settingsOnly=false,externalDonors=null){
+async function scope(loaded,memory,savePath,{protectOriginalEaPlayers,includedTeams=[],playerFilters},settingsOnly=false,externalDonors=null){
   const roster=buildRosterPlayerRows(loaded.players,loaded.teams,loaded.rosters),snapshot=memory.snapshot(await equipmentDynastyId(loaded.franchise),{savePath,players:loaded.players}),keys=new Map(),pending=new Set();let protectedPlayers=0,remembered=0,donorPlayersProtected=0;
   const blockedRows=loaded.userProtection.blockedPlayerRows;
   const recipients=new Set();
@@ -133,9 +138,11 @@ async function scope(loaded,memory,savePath,{protectOriginalEaPlayers=true,inclu
   const preparedDonors=sampleQuickstartDonors(externalDonors ?? (settingsOnly ? equipmentSettingsDonors(loaded) :
     collectEquipmentDonors(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{excludedPlayerRows:blockedRows,rosterRows:roster,fcsTeamIndexes:fcs,teamNames,teamApparel,playerApparel})));
   const donorRows=new Set(externalDonors ? [] : preparedDonors.map(donor=>donor.row));
+  const skinToneOf = playerFilters.skinToneGroups.length ? playerSkinToneReader(loaded.visuals) : undefined;
+  const matchesFilters = matchEquipmentPlayerFilters(playerFilters,skinToneOf);
   for(const row of roster){
     const record=loaded.players.records[row];
-    if(!record||record.isEmpty||selectedTeams.size&&!selectedTeams.has(rosterNames.get(row)))continue;
+    if(!record||record.isEmpty||selectedTeams.size&&!selectedTeams.has(rosterNames.get(row))||!matchesFilters(record))continue;
     recipients.add(row);
     if(blockedRows.has(row))continue;
     if(protectOriginalEaPlayers&&isOriginalEaPlayer(record)){protectedPlayers++;continue;}
@@ -174,9 +181,12 @@ export function finishQuickstartEquipment({players,visuals,visualsTableId,settin
   return {fixes,qbGlovePopulation};
 }
 export async function prepareEquipmentQuickstart(context){
-  const loaded=await loadEquipmentSettingsTables(context.savePath,context.schemaPath),s=await scope(loaded,memoryFor(context),context.savePath,quickstartOptions(context.options),true,context.options?.donorSave ? [] : null);
+  const options = quickstartOptions(context.options);
+  const useExternalDonors = Boolean(context.options?.donorSave), skinTone = options.playerFilters.skinToneGroups.length > 0;
+  const loaded = await loadEquipmentSettingsTables(context.savePath,context.schemaPath,!useExternalDonors||skinTone,{skinTone});
+  const s = await scope(loaded,memoryFor(context),context.savePath,options,true,useExternalDonors ? [] : null);
   const configuration=context.options?.includeConfiguration
-    ? {teams:prepareEquipment(loaded.teams.records).teams,defaultVisorFrequencies:DEFAULT_VISOR_FREQUENCIES,quickstartPoolCategories:quickstartPoolCatalog(context.options)}
+    ? {...prepareEquipment(loaded.teams.records),defaultVisorFrequencies:DEFAULT_VISOR_FREQUENCIES,quickstartPoolCategories:quickstartPoolCatalog(context.options)}
     : {};
   const recipientCount = context.options?.includeConfiguration || context.options?.includeRecipientCount
     ? {matchedPlayers:s.recipients.size}

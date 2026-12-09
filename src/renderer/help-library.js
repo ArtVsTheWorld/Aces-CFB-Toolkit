@@ -3,6 +3,7 @@ const ToolkitHelp = (() => {
     ['Equipment', [
       ['Equipment Quickstart', [
         'Refresh gear in one run. Choose recipient teams, confirm your installed mods, and select Preview Outfits. Quickstart picks donor outfits and runs the finishing passes.',
+        'For true freshmen, open Player Filters and enable True Freshmen Only. Player Memory and original EA roster protection still apply.',
         'Open Customize to choose a different donor file, edit pools and accessories, or adjust visor and secondary accessory chances. Player Memory lets you outfit new arrivals in later seasons. Protect Original EA Roster Players covers verified EA players and Real Players imports.'
       ]],
       ['Equipment Randomizer', [

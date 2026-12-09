@@ -9,13 +9,27 @@ function quickstartRecipientTeams() {
   return all ? [] : selected('#quickstart-included-teams');
 }
 
+function quickstartRecipientOptions() {
+  return {
+    includedTeams: quickstartRecipientTeams(),
+    positions: selected('#quickstart-positions'),
+    classes: selected('#quickstart-classes'),
+    redshirtGroup: document.getElementById('quickstart-redshirt-group').value,
+    trueFreshmenOnly: document.getElementById('quickstart-true-freshmen').checked,
+    skinToneGroups: selected('#quickstart-skin-tone-groups'),
+    minimumOverall: document.getElementById('quickstart-min').value,
+    maximumOverall: document.getElementById('quickstart-max').value,
+    protectOriginalEaPlayers: document.getElementById('quickstart-protect-ea').checked
+  };
+}
+
 function quickstartFormOptions() {
   const specterPool = document.getElementById('quickstart-specter-pool').checked;
   const specter = installedEquipmentSources().specter || specterPool;
   const donorSave = document.getElementById('quickstart-donor-file').value;
   const donor = quickstartDonorChecks.get(donorSave);
   return {
-    includedTeams: quickstartRecipientTeams(),
+    ...quickstartRecipientOptions(),
     ...(donorSave ? { donorSave, donorFingerprint: donor?.donorFingerprint } : {}),
     visorFrequencies: visorFrequencyOptions(),
     secondaryAccessoryTheme: secondaryAccessoryThemeOptions(document, 'quickstart'),
@@ -23,7 +37,6 @@ function quickstartFormOptions() {
     ...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),
     ...(document.getElementById('quickstart-ace')?.checked ? { ace: true } : {}),
     ...(specter ? { specter: true, specterPool } : {}),
-    protectOriginalEaPlayers: document.getElementById('quickstart-protect-ea').checked,
   };
 }
 function equipmentMemoryMarkup(id,count){return `<div class="tool-memory-row"><div><strong>Player Memory ${modelHelpButton('Dynasty Equipment Memory','Quickstart and Randomizer share player memory for this dynasty and its saved copies on this computer. Clearing it lets previously equipped players be randomized again. It does not undo equipment changes.')}</strong><span data-equipment-memory-count>${count==null?'Shared by Quickstart and Randomizer':Number(count).toLocaleString()+' players remembered'}</span></div><button type="button" class="button secondary" id="${id}" ${count===0?'disabled':''}>Clear Dynasty Memory</button></div>`;}
@@ -54,8 +67,7 @@ async function refreshQuickstartCounts() {
   const savePath = state.activeSave?.path;
   const request = ++quickstartCountsRequest;
   const metrics = content.querySelector('[data-quickstart-metrics]');
-  const include = quickstartRecipientTeams();
-  const protectOriginalEaPlayers = content.querySelector('#quickstart-protect-ea')?.checked !== false;
+  const recipients = quickstartRecipientOptions();
   const donorSave = content.querySelector('#quickstart-donor-file')?.value;
   const current = () => request === quickstartCountsRequest && metrics?.isConnected &&
     state.page === 'equipment-quickstart' && state.activeSave?.path === savePath;
@@ -67,7 +79,7 @@ async function refreshQuickstartCounts() {
   try {
     const prepared = await window.cfbToolkit.prepareTool({
       toolId: 'equipment-quickstart', savePath,
-      options: { includeRecipientCount: true, includedTeams: include, protectOriginalEaPlayers, donorSave }
+      options: { includeRecipientCount: true, ...recipients, donorSave }
     });
     if (!current()) return;
     updateQuickstartCounts(prepared);
@@ -315,7 +327,7 @@ async function equipmentQuickstartPage(tool) {
     content.innerHTML = toolHeader(tool) + `<div class="standard-config-workspace quickstart-workspace tool-ui">
       <section class="ui-setup-flow" data-equipment-flow="quickstart">
         <div class="ui-flow-pages">
-          ${ToolkitUI.section('Players to Refresh', `${scope}
+          ${ToolkitUI.section('Players to Refresh', `${scope}${equipmentPlayerFiltersMarkup(prepared,'quickstart',{trueFreshmenShortcut:true})}
             ${originalEaProtectionMarkup('quickstart-protect-ea')}
             <p class="muted" role="status" data-quickstart-count-status></p>`)}
           ${ToolkitUI.section('Equipment Setup', '<div class="compact-grid quickstart-setup-grid">' + quickstartCustomizeMarkup(prepared) + installedSourceSummaryMarkup({ summary: false }) + '</div>')}
@@ -336,15 +348,40 @@ async function equipmentQuickstartPage(tool) {
       description: 'Choose the schools whose players can receive equipment. All Teams includes the full active roster.',
       summary: () => quickstartRecipientTeams().length ? selectedSummary('#quickstart-included-teams', 'All teams') : 'All teams'
     });
+    const playerFilters = content.querySelector('.player-filter-group');
+    condenseConfiguration(playerFilters, {
+      title: 'Player Filters',
+      description: 'Filters narrow the recipients on your selected teams. They do not change the donor pool.',
+      summary: root => equipmentPlayerFilterSummary(root,'quickstart'),
+      syncDraft: root => {
+        const onlyFreshmen = configurationRead(root,'quickstart-true-freshmen').checked;
+        configurationRead(root,'quickstart-classes').closest('.team-picker').hidden = onlyFreshmen;
+        configurationRead(root,'quickstart-redshirt-group').closest('.redshirt-scope').hidden = onlyFreshmen;
+      }
+    });
     mountFocusedQuickstartEditor(prepared);
     bindCommon();
     restoreToolSettings();
     bindModelHelp(content);
     updateQuickstartCounts(prepared);
     bindRun(tool.id);
-    const scopeControls = ['#quickstart-included-teams', '#quickstart-protect-ea', '#quickstart-donor-file'];
-    for (const selector of scopeControls) content.querySelector(selector).addEventListener('change', refreshQuickstartCounts);
-    if (quickstartRecipientTeams().length || Boolean(saved['quickstart-donor-file']) !== Boolean(content.querySelector('#quickstart-donor-file').value)) void refreshQuickstartCounts();
+    let refreshQueued = false;
+    const queueCountsRefresh = () => {
+      if (refreshQueued) return;
+      refreshQueued = true;
+      queueMicrotask(() => {
+        refreshQueued = false;
+        if (playerFilters.isConnected && state.page === tool.id && state.activeSave?.path === savePath) void refreshQuickstartCounts();
+      });
+    };
+    playerFilters.addEventListener('change',queueCountsRefresh);
+    for (const id of ['quickstart-included-teams','quickstart-protect-ea','quickstart-donor-file']) {
+      document.getElementById(id).addEventListener('change',queueCountsRefresh);
+    }
+    const recipients = quickstartRecipientOptions();
+    if (recipients.includedTeams.length || recipients.positions.length || recipients.classes.length || recipients.redshirtGroup !== 'all' ||
+        recipients.trueFreshmenOnly || recipients.skinToneGroups.length || recipients.minimumOverall || recipients.maximumOverall ||
+        Boolean(saved['quickstart-donor-file']) !== Boolean(content.querySelector('#quickstart-donor-file').value)) queueCountsRefresh();
     const clear = content.querySelector('#quickstart-clear');
     clear.onclick = () => clearDynastyEquipmentMemory(clear, refreshQuickstartCounts);
     const cached = state.genericPreviews.get(tool.id);
@@ -360,7 +397,9 @@ async function equipmentQuickstartPage(tool) {
 function quickstartResults(result) {
   const donor = result.details?.donorSource;
   const noMatch = result.details?.donorSkipReasons?.['no compatible upperclassman donor in position pool'] ?? 0;
-  return `${donor ? `<p class="muted">Donor file: ${escapeHtml(donor.name)} · ${donor.eligible.toLocaleString()} eligible donors</p>` : ''}
+  const freshmanScope = result.details?.mods?.playerFilters?.trueFreshmenOnly;
+  return `${freshmanScope ? '<p class="muted">Player filter: True Freshmen Only</p>' : ''}
+    ${donor ? `<p class="muted">Donor file: ${escapeHtml(donor.name)} · ${donor.eligible.toLocaleString()} eligible donors</p>` : ''}
     ${noMatch ? `<p class="notice warning">${noMatch.toLocaleString()} players kept their outfits because no compatible donors were available for their positions.</p>` : ''}
     ${equipmentResults(result)}`;
 }

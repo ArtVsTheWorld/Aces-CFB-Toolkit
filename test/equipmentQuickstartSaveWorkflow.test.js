@@ -153,3 +153,47 @@ test('a team-scoped Quickstart plan preserves out-of-scope outfits and accepts a
   const [columns,record]=parseCsv(fs.readFileSync(result.reportPath,'utf8'));
   assert.equal(JSON.parse(record[columns.indexOf('PatcherOptionsJSON')]).visorFrequencies.QB,0);
 });
+
+test('Quickstart counts, previews and applies the same true-freshman-only scope',{timeout:180000},async t=>{
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(),'cfb-quickstart-freshmen-'));
+  t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const savePath = path.join(directory,'DYNASTY-QUICKSTART-FRESHMEN'), sourceHash = hash(fixture);
+  fs.copyFileSync(fixture,savePath);
+  const context = {savePath,schemaPath,quickstartMemory:new QuickstartMemory(path.join(directory,'tracking.json')),
+    reports:new ReportService(path.join(directory,'reports'))};
+  const original = await loadEquipmentTables(savePath,schemaPath);
+  const outfits = snapshotVisualRawData(original.visuals.records);
+  const rosterRows = buildRosterTeamNames(original.players,original.teams,original.rosters).keys();
+  const players = [...rosterRows].map(row=>original.players.records[row]).filter(player=>!player.isEmpty);
+  assert.ok(players.some(player=>player.SchoolYear==='Freshman'&&player.RedshirtStatus==='Previous'));
+  const freshmen = players.filter(player=>player.SchoolYear==='Freshman'&&['Eligible','Current'].includes(player.RedshirtStatus));
+  const options = {includeRecipientCount:true,trueFreshmenOnly:true,protectOriginalEaPlayers:false};
+  const counts = await prepareEquipmentQuickstart({...context,options});
+  assert.equal(counts.matchedPlayers,freshmen.length);
+  const filtered = await prepareEquipmentQuickstart({...context,options:{...options,positions:['QB'],minimumOverall:65}});
+  assert.equal(filtered.matchedPlayers,freshmen.filter(player=>player.Position==='QB'&&player.OverallRating>=65).length);
+  const preview = await runEquipmentQuickstart({...context,options,mode:'preview'});
+  assert.equal(hash(savePath),sourceHash);
+  assert.equal(preview.details.matchedPlayers,counts.matchedPlayers);
+  assert.equal(preview.details.eligiblePlayers,counts.newPlayers);
+  const plan = takePlan(preview.planId);
+  assert.ok(plan.previewRows.length>0);
+  const eligiblePlayers = new Set(freshmen);
+  assert.ok(plan.previewRows.every(({row})=>eligiblePlayers.has(original.players.records[row])));
+  const reviewed = new Map(plan.assignments.map(({row,newValue})=>[row,newValue]));
+  assert.ok(reviewed.size>0);
+  const applied = await runEquipmentQuickstart({...context,mode:'apply',options:{planId:preview.planId}});
+  assert.equal(applied.status,'completed');
+  assert.equal(hash(applied.backupPath),sourceHash);
+  assert.equal(hash(fixture),sourceHash);
+  const after = await loadEquipmentTables(savePath,schemaPath);
+  for (const [row,raw] of outfits) {
+    if (typeof raw!=='string') continue;
+    const actual = sf(after.visuals.records[row],'RawData');
+    if (reviewed.has(row)) assert.deepEqual(JSON.parse(actual),JSON.parse(reviewed.get(row)));
+    else assert.equal(actual,raw,'Every unreviewed visual record stays unchanged');
+  }
+  const next = await prepareEquipmentQuickstart({...context,options});
+  assert.equal(next.remembered,plan.previewRows.length);
+  t.diagnostic(`${counts.matchedPlayers} true freshmen matched · ${reviewed.size} reviewed outfits changed`);
+});
