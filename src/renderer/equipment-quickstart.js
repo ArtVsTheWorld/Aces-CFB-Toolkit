@@ -83,7 +83,7 @@ async function refreshQuickstartCounts() {
 
 function quickstartPoolEnabled(root, origin) {
   if (Object.hasOwn(ToolkitInstalledEquipmentSources.retired, origin) || origin === 'gameday') return false;
-  return origin === 'vanilla' || configurationRead(root, 'quickstart-' + origin)?.checked === true;
+  return origin === 'vanilla' || configurationRead(root, origin === 'specter' ? 'quickstart-specter-pool' : 'quickstart-' + origin)?.checked === true;
 }
 
 function quickstartPoolOptions(root) {
@@ -167,6 +167,10 @@ function syncQuickstartPoolDraft(root) {
   const specterInstalled = installedEquipmentSources().specter;
   specter.disabled = !specterInstalled && !specter.checked;
   if (specter.checked && specterInstalled) configurationRead(root, 'quickstart-specter').checked = true;
+  for (const pool of root.querySelectorAll('[data-quickstart-pool-settings]')) {
+    const source = pool.dataset.quickstartPoolSettings;
+    pool.hidden = !quickstartPoolEnabled(root, source);
+  }
   for (const section of root.querySelectorAll('[data-quickstart-pool]')) {
     const enabled = quickstartPoolEnabled(root, section.dataset.quickstartPool);
     section.hidden = !enabled;
@@ -178,22 +182,19 @@ function syncQuickstartPoolDraft(root) {
   }
 }
 
-function quickstartPoolCategoryMarkup(prepared, groupName, match) {
-  return Object.entries(prepared.quickstartPoolCategories ?? {}).flatMap(([source, categories]) =>
-    categories.filter(category => match(category, source)).map(category => {
-      const pool = QUICKSTART_MOD_CHOICES.find(([key]) => key === source)?.[2] ?? 'Base Game Equipment';
-      const label = category.id.startsWith('qa') || category.legacyItemIds || category.requiresPositiveChance ? category.label :
-        groupName === 'neckwear' ? `${category.id === 'neckwear' && source !== 'ace' ? 'Turtlenecks' : 'Necklaces'} · ${pool}` : pool;
+function quickstartPoolCategoryMarkup(prepared, source) {
+  return (prepared.quickstartPoolCategories?.[source] ?? []).map(category => {
+      const label = category.id === 'waistPlaycalls' ? `${category.label} · QBs only` : category.label;
       const id = `quickstart-pool-${source}-${category.id}`;
       return `<section class="quickstart-pool-category" data-quickstart-pool="${source}" data-category="${category.id}">
         <h3>${escapeHtml(label)}</h3>
         <label class="quickstart-rate">Chance <input class="input" id="${id}-chance" type="number" min="0" max="100" step="1" value="${category.defaultChance ?? 10}" aria-label="${escapeHtml(label)} chance in percent"><span>%</span></label>
-        <details class="tactile-disclosure quickstart-item-list${category.items.length <= 12 ? ' quickstart-short-list' : ''}" name="quickstart-${groupName}-items">
+        <details class="tactile-disclosure quickstart-item-list${category.items.length <= 12 ? ' quickstart-short-list' : ''}" name="quickstart-${source}-items">
           <summary aria-label="Choose items for ${escapeHtml(label)}">Choose Items <span class="muted" data-quickstart-item-count></span></summary>
           ${checkboxPicker(id + '-items', category.label, category.items, '', category.defaultItems)}
         </details>
       </section>`;
-    })).join('');
+    }).join('');
 }
 
 function quickstartVisorMarkup(prepared) {
@@ -233,12 +234,15 @@ function bindQuickstartVisorCopy(host) {
 
 function quickstartCustomizeMarkup(prepared) {
   const installed = installedEquipmentSources();
-  const modOptions = QUICKSTART_MOD_CHOICES.map(([source, id, label, help]) =>
-    `<div class="quickstart-mod-row"><label><input type="checkbox" id="${id}" ${source !== 'specter' && installed[source] ? 'checked' : ''} ${!installed[source] ? 'disabled' : ''}><strong>${label}</strong></label>
-      ${equipmentInstallationStatusMarkup(installed[source])}${modelHelpButton(label, help)}</div>`
-  ).join('');
-  const qaExtra=quickstartPoolCategoryMarkup(prepared,'qa-fit',category=>['qaElbowGear','qaShoulderPads'].includes(category.id));
-  const optionalAceGear = quickstartPoolCategoryMarkup(prepared, 'optional-ace-gear', category => category.requiresPositiveChance);
+  const pools = [['vanilla', null, 'Base Game Equipment'], ...QUICKSTART_MOD_CHOICES].map(([source, id, label, help]) => {
+    const categories = quickstartPoolCategoryMarkup(prepared, source) + (source === 'unlocked'
+      ? `<details class="tactile-disclosure"><summary>Accessory Colors</summary><div>${secondaryAccessoryThemeMarkup('quickstart', true)}</div></details>` : '');
+    const title = id ? `<label><input type="checkbox" id="${id}" ${source !== 'specter' && installed[source] ? 'checked' : ''} ${!installed[source] ? 'disabled' : ''}><strong>${label}</strong></label>
+      ${equipmentInstallationStatusMarkup(installed[source])}${modelHelpButton(label, help)}` :
+      '<strong>Base Game Equipment</strong><span class="muted">Always on</span>';
+    return `<section class="quickstart-pool-source"><div class="quickstart-mod-row">${title}</div>
+      ${categories ? `<details class="tactile-disclosure" data-quickstart-pool-settings="${source}"><summary aria-label="${escapeHtml(label)} pool settings">Pool Settings</summary><div>${categories}</div></details>` : ''}</section>`;
+  }).join('');
   return `<div id="quickstart-customize-source">
     <details class="ui-config-review" name="quickstart-customize" open><summary>Donor Source</summary><div>
       <input type="hidden" id="quickstart-donor-file" value="">
@@ -252,24 +256,8 @@ function quickstartCustomizeMarkup(prepared) {
       <p class="notice warning" data-equipment-collisions role="status" hidden></p>
       <input type="checkbox" id="quickstart-raw" hidden><input type="checkbox" id="quickstart-gameday" hidden>
       <input type="checkbox" id="quickstart-specter" ${installed.specter ? 'checked' : ''} hidden>
-      <div class="quickstart-mod-list"><div class="quickstart-mod-row"><strong>Base Game Equipment</strong><span class="muted">Always on</span></div>
-        ${modOptions}</div></div>
+      <div class="quickstart-mod-list">${pools}</div></div>
     </details>
-    <details class="ui-config-review" name="quickstart-customize"><summary>Neckwear</summary><div>
-      ${quickstartPoolCategoryMarkup(prepared, 'neckwear', category => ['neckwear','necklaces'].includes(category.id))}</div>
-    </details>
-    <details class="ui-config-review" name="quickstart-customize"><summary>Face Paint</summary><div>
-      ${quickstartPoolCategoryMarkup(prepared, 'facepaint', category => category.id === 'facepaint')}</div>
-    </details>
-    <details class="ui-config-review" name="quickstart-customize"><summary>Waist Playcall Bands · QBs Only</summary><div>
-      ${quickstartPoolCategoryMarkup(prepared, 'waist-playcalls', category => category.id === 'waistPlaycalls')}</div>
-    </details>
-    ${qaExtra ? `<details class="ui-config-review" name="quickstart-customize"><summary>Elbow Bands & Shoulder Pads</summary><div>${qaExtra}</div></details>` : ''}
-    ${optionalAceGear ? `<details class="ui-config-review" name="quickstart-customize"><summary>Optional AEA Gear</summary><div>${optionalAceGear}</div></details>` : ''}
-    <details class="ui-config-review" name="quickstart-customize"><summary>Accessory Colors</summary><div>
-      <p class="muted">These settings apply when Unlocked is enabled in Quickstart.</p>
-      ${secondaryAccessoryThemeMarkup('quickstart', true)}
-    </div></details>
     <details class="ui-config-review" name="quickstart-customize"><summary>Visor Frequency</summary><div>
       ${quickstartVisorMarkup(prepared)}</div>
     </details>
