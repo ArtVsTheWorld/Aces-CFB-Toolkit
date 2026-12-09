@@ -24,11 +24,15 @@ function advanceDnaEquipmentFingerprint(result,savePath) {
   if (Number.isInteger(result.details?.animationMemoryCount)) updateAnimationMemory(savePath,result.details.animationMemoryCount);
 }
 
+function animationMemoryLabel(count) {
+  return `${count.toLocaleString()} ${count === 1 ? 'player' : 'players'} remembered`;
+}
+
 function updateAnimationMemory(savePath,count) {
   const prepared = state.prepared.get('player-dna|'+savePath);
   if (prepared) prepared.animationMemoryCount = count;
   const label = content.querySelector('[data-animation-memory-count]');
-  if (label) label.textContent = count.toLocaleString()+' players remembered';
+  if (label) label.textContent = animationMemoryLabel(count);
   const button = content.querySelector('#dna-clear-animation-memory');
   if (button) button.disabled = count === 0;
 }
@@ -95,7 +99,7 @@ async function playerDnaPage(tool) {
       toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. The game’s default styles are included. Changed styles use individual records so in-game edits stay with that player.') +
       `<div class="dna-animation-options" data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Include existing styles for players outside Animation Memory. Run-style fit violations are corrected whenever Animation Styles is on.')}</div>`;
     const memory = Number.isInteger(prepared.animationMemoryCount) ? `<div class="tool-memory-row">
-      <div><strong>Animation Memory ${modelHelpButton('Animation Memory','Player DNA remembers players reviewed in an applied animation run, even when they roll a default style. Clear this memory to include them in future rolls.')}</strong><span data-animation-memory-count>${prepared.animationMemoryCount.toLocaleString()} players remembered</span></div>
+      <div><strong>Animation Memory ${modelHelpButton('Animation Memory','Player DNA remembers players reviewed in an applied animation run, even when they roll a default style. Clear this memory to include them in future rolls.')}</strong><span data-animation-memory-count>${animationMemoryLabel(prepared.animationMemoryCount)}</span></div>
       <button type="button" class="button secondary" id="dna-clear-animation-memory" ${prepared.animationMemoryCount===0?'disabled':''}>Clear Animation Memory</button></div>` : '';
     const protection = originalEaProtectionMarkup('dna-protect-ea') +
       (prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : '');

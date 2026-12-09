@@ -53,7 +53,8 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   vanilla: ['neckwear','facepaint','waistPlaycalls'],
   unlocked: ['neckwear','facepaint'],
   raw: ['neckwear','necklaces','facepaint'],
-  ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads', ...Object.keys(ACE_171_POOLS), 'highRollPads','relaxedShortSleeve','whiteFaceMarks']
+  ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads','shortestSleeves','noseTape162','xenithBackplate',
+    'lowLogoSocks','teamLogoHeadbands',...Object.keys(ACE_171_POOLS),'highRollPads','relaxedShortSleeve','whiteFaceMarks']
 });
 const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
 const AEA_CUTOFF_CAPS = Object.freeze({

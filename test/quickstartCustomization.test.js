@@ -40,6 +40,18 @@ test('Quickstart rejects disabled source overrides and unavailable categories or
   assert.throws(() => quickstartSettings({poolOverrides:{vanilla:{facepaint:{chance:0, items:['not-an-item']}}}}), /supported pool/);
 });
 
+test('Quickstart exposes the existing AEA headband and companion pool defaults for per-run editing', () => {
+  const options = { ace:true, unlocked:true };
+  const factory = quickstartSettings(options).randomizer.modPools.ace;
+  const rates = { shortestSleeves:2, noseTape162:1, xenithBackplate:1, lowLogoSocks:1, teamLogoHeadbands:3 };
+  for (const [category, chance] of Object.entries(rates)) {
+    assert.equal(factory[category].chance, chance);
+    const configured = quickstartSettings({...options, poolOverrides:{ace:{[category]:{chance:0}}}})
+      .randomizer.modPools.ace;
+    assert.deepEqual(configured[category], {...factory[category], chance:0});
+  }
+});
+
 test('Unlocked Custom7 and Custom10 are off by default and remain selectable in both tools', () => {
   const items = ['FaceMarks_NoseTape_C7', 'FaceMarks_NoseTape_C10'];
   const defaults = normalizeEquipmentOptions({ usingUnlockedMod:true }, true).modPools.unlocked.facepaint;

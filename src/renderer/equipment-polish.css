@@ -88,6 +88,7 @@
 .quickstart-customize-dialog .quickstart-mod-row > strong { flex: 1; }
 .quickstart-customize-dialog .quickstart-mod-list { display: grid; gap: 6px; }
 .quickstart-customize-dialog .quickstart-pool-source > details { margin: 6px 0 6px; }
+.quickstart-customize-dialog [data-quickstart-pool-settings] > div { padding-inline: 12px; }
 .quickstart-customize-dialog .quickstart-mod-row:has(input:checked) { border-color: var(--action); background: var(--action-soft); }
 .quickstart-customize-dialog .quickstart-mod-row button.model-help-button { flex: 0 0 auto; }
 .quickstart-customize-dialog .quickstart-pool-category {
