@@ -39,6 +39,20 @@ test('Wearing Item filters also cover shared tattoo layers and implicit None slo
   assert.equal(buildMapperPreview([player(2,[{loadoutType:'PlayerOnField',loadoutElements:[]}])],catalog,[add]).changes.length,1);
 });
 
+test('Not Wearing complements the chosen color match on each original outfit and supports OR',()=>{
+  const withoutWhite = {id:find(white).id,matchMode:'asset',negated:true};
+  const input = [player(1,[outfit(white),outfit(normal)]),player(2,[outfit(black)]),player(3,[outfit(white)])];
+  const run = (conditions,wearingOperator='all') => buildMapperPreview(input,catalog,[rule({
+    wearingItemId:undefined,wearingConditions:conditions,wearingOperator
+  })]);
+  const result = run([withoutWhite]);
+  assert.deepEqual(result.changes.map(change=>change.row), [1,2]);
+  assert.deepEqual(JSON.parse(result.changes[0].newRawData).loadouts.map(neck), [turtle,'NeckWear_None']);
+  assert.deepEqual(run([{...withoutWhite,matchMode:'item'}]).changes.map(change=>change.row), [1]);
+  assert.deepEqual(run([withoutWhite,{id:find(white).id,matchMode:'asset'}],'any').changes.map(change=>change.row), [1,2,3]);
+  assert.throws(()=>run([{...withoutWhite,negated:'false'}]), /valid outfit conditions/);
+});
+
 test('Relaxed Tee variants retain their shirt while clearing turtlenecks and masks in the proper slot',()=>{
   const neckItems=catalog.items.filter(i=>['NeckWear','Neckpad','FaceWear'].includes(i.slot)&&relaxedTeeNeckwearConflict(white,i.asset));assert.ok(neckItems.length>=25);
   for(const shirt of Object.keys(RELAXED_TEE_REPLACEMENTS))for(const neckItem of neckItems){

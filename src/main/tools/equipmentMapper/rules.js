@@ -2,7 +2,7 @@ import MapperEditor from '../../../shared/mapperEditor.cjs';
 import {mapperDigest,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 import {equipmentSemantics,equipmentAssetIdentity} from '../equipment/catalog.js';
 import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatibility.js';
-export const pairedMapperSlot=slot=>({LeftHandWear:'RightHandWear',RightHandWear:'LeftHandWear',LeftShoe:'RightShoe',RightShoe:'LeftShoe',LeftArmWear:'RightArmWear',RightArmWear:'LeftArmWear'})[slot]??null;
+export const pairedMapperSlot=MapperEditor.pairedSlot;
 export function expandMapperRules(rules,items){
   return rules.flatMap((rule,index)=>{
     const replacement=items.get(rule.replacementId),source=items.get(rule.sourceId),pair=rule.pairSides===true;
@@ -151,11 +151,13 @@ export function mapperWearingMatches(raw,loadout,rule,items,resolution,sameColor
   if(!conditions.length)return true;
   const matches=(candidate,item,matchMode)=>candidate&&mapperMatches(mapperElements(candidate.loadoutElements??[],resolution),item,{matchMode},resolution,sameColorFamily).length>0;
   function matchesOutfit(candidate) {
-    const matchesCondition = ({id,matchMode}) => {
+    const matchesCondition = ({id,matchMode,negated}) => {
       const item = items.get(id);
-      return mapperTattooItem(item)
+      if (!item || !candidate && !mapperTattooItem(item)) return false;
+      const wearing = mapperTattooItem(item)
         ? mapperRuleLoadouts(raw,item).some(layer => matches(layer,item,matchMode))
         : matches(candidate,item,matchMode);
+      return negated ? !wearing : wearing;
     };
     return rule.wearingOperator === 'any' ? conditions.some(matchesCondition) : conditions.every(matchesCondition);
   }

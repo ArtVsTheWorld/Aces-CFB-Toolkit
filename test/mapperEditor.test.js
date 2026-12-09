@@ -23,6 +23,18 @@ test('paired slot lookup is reversible and rule summaries retain filter, conditi
   for(const slot of ['LeftHandWear','RightHandWear','LeftShoe','RightShoe','LeftArmWear','RightArmWear'])assert.equal(editor.pairedSlot(editor.pairedSlot(slot)),slot);
   const summary=editor.describe({action:'replace',sourceId:find(turtle).id,replacementId:find('NeckWear_None').id,wearingItemId:find(tee).id,wearingMatchMode:'item',frequency:35,teams:['A'],positions:['WR'],pairSides:false},items);assert.match(summary.operation,/Remove.*Turtleneck/);assert.match(summary.condition,/Relaxed Tee.*any color/);assert.equal(summary.frequency,35);
 });
+test('wristband removal uses the verified opposite catalog item and clears both slots',()=>{
+  const left = find('GearWrist_wristTapedNormal_White','LeftWristWear');
+  assert.ok(left);
+  const right = editor.pairedItem(left,items);
+  assert.equal(right?.slot,'RightWristWear');
+  const oneSide = {action:'replace',sourceId:left.id,replacementId:editor.removeReplacement(left,items,removable).id,matchMode:'asset',scope:'all'};
+  const both = {...oneSide,pairSides:true,sourcePairId:right.id,replacementPairId:editor.removeReplacement(right,items,removable).id};
+  const loadouts = [{loadoutType:'PlayerOnField',loadoutElements:[left.element,right.element]}];
+  const player = {row:0,team:'A',teamIndex:1,player:'Test',position:'WR',rawData:JSON.stringify({loadouts})};
+  assert.equal(buildMapperPreview([player],library,[oneSide]).changes[0].edits.length,1);
+  assert.deepEqual(buildMapperPreview([player],library,[both]).changes[0].edits.map(edit=>edit.slot).sort(),['LeftWristWear','RightWristWear']);
+});
 test('background targets use original-outfit intersections, 100-row pages, selections and fresh fingerprints',t=>{
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'mapper-targets-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));const savePath=path.join(directory,'SAVE');fs.writeFileSync(savePath,'unmodified fixture');const fingerprint=saveFingerprint(savePath);
   const players=Array.from({length:260},(_,row)=>({row,team:row<250?'A':'B',teamIndex:row<250?1:2,player:'Player '+String(row).padStart(3,'0'),position:row<240?'WR':'MLB',rawData:JSON.stringify({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'InnerShirt',itemAssetName:row<255?tee:normal},{slotType:'NeckWear',itemAssetName:turtle}]},{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'InnerShirt',itemAssetName:normal}]}]})}));

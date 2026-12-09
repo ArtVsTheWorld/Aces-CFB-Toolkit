@@ -200,7 +200,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
         if(stale)void refresh(savedIndex);
         else if(preview)document.getElementById('mapper-preview').click();
       },{
-        savePath:save,names:session.names,resume,
+        savePath:save,names:session.names,resume,isNew:index===null,
         remember:editor=>{session.draft={index,initial:starting,editor};},
         previewLabel:read().length>(index===null?0:1)?'Preview Queue':'Preview Rule',
         canPreview:()=>!read().some((rule,ruleIndex)=>ruleIndex!==index&&issues(rule).length),
@@ -209,7 +209,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
       });
     };
     document.getElementById('mapper-add').onclick=()=>edit(null,{action:'replace',matchMode:'asset',scope:'all'});
-    document.getElementById('mapper-browse').onclick=()=>openMapperBrowser(prepared,item=>edit(null,{action:'replace',sourceId:item.id,matchMode:'asset',scope:'all',pairSides:/^(Left|Right)HandWear$/.test(item.slot)}));
+    document.getElementById('mapper-browse').onclick=()=>openMapperBrowser(prepared,item=>edit(null,{action:'replace',sourceId:item.id,matchMode:'asset',scope:'all'}));
     document.getElementById('mapper-queue').onclick=event=>{const button=event.target.closest('[data-mapper-edit],[data-mapper-duplicate],[data-mapper-remove]');if(!button)return;if(button.dataset.mapperEdit!==undefined)edit(Number(button.dataset.mapperEdit));else if(button.dataset.mapperDuplicate!==undefined)edit(null,structuredClone(read()[Number(button.dataset.mapperDuplicate)]));else{control.value=JSON.stringify(read().filter((_,index)=>index!==Number(button.dataset.mapperRemove)));control.dispatchEvent(new Event('change',{bubbles:true}));}};
     control.addEventListener('change',update);bindCommon();restoreToolSettings();update();
     if(session.draft){

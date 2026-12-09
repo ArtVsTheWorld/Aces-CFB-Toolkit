@@ -79,10 +79,25 @@
     const selections=rule.action==='copy'?[['Assign from',replacement]]:empty(replacement)?[['Existing',source]]:[['Existing',source],['Replacement',replacement]];
     if(rule.pairSides){if(rule.action!=='copy')selections.push(['Other existing',get(rule.sourcePairId)]);if(!empty(replacement))selections.push(['Other replacement',get(rule.replacementPairId)]);}
     if(rule.action==='copy')for(const id of rule.additionalAssignments??[])selections.push(['Also assign',get(id)]);
-    for(const condition of conditions(rule))selections.push(['Only when wearing',get(condition.id)]);
+    for(const condition of conditions(rule))selections.push([condition.negated?'Only when not wearing':'Only when wearing',get(condition.id)]);
     return selections.filter(([,item])=>item).map(([role,item])=>[role,sourceLabels(item,items).join(' / ')]);
   }
-  const pairedSlot=slot=>({LeftHandWear:'RightHandWear',RightHandWear:'LeftHandWear',LeftShoe:'RightShoe',RightShoe:'LeftShoe',LeftArmWear:'RightArmWear',RightArmWear:'LeftArmWear'})[slot]??null;
+  const sidedSlots=new Set(['ArmWear','ElbowWear','WristWear','HandWear','Shoe','Spat','ThighWear','KneeBrace','CalfWear','ArmTattoo']);
+  function pairedSlot(slot){
+    const sides=/^(Left|Right)(.+)$/.exec(slot??'');
+    return sides&&sidedSlots.has(sides[2]) ? (sides[1]==='Left'?'Right':'Left')+sides[2] : null;
+  }
+  function pairedItem(item,items){
+    if(!item)return null;
+    const slot=pairedSlot(item.slot);
+    if(!slot)return null;
+    const left=item.slot.startsWith('Left');
+    const mirror=item.asset?.replace(left?/(^|_)Left(?=[A-Z_]|$)|(^|_)left(?=_|$)/g:/(^|_)Right(?=[A-Z_]|$)|(^|_)right(?=_|$)/g,
+      (_match, capitalPrefix, lowerPrefix)=>(capitalPrefix??lowerPrefix)+(left?'Right':'Left'));
+    return items.find(other=>other.slot===slot&&!other.legacy&&other.copyable!==false&&
+      (item.categorySelection ? other.categorySelection&&other.category===item.category :
+        !other.categorySelection&&(other.asset===item.asset||mirror!==item.asset&&other.asset?.toLowerCase()===mirror?.toLowerCase())))??null;
+  }
   const removalIndexes=new WeakMap(),removalSets=new WeakMap();
   function removeReplacement(source,items,removableAssets){
     if(!removalIndexes.has(items)){
@@ -121,9 +136,14 @@
     });
     const operation=action+(rule.pairSides?' on both sides':'')+(added.length?' + '+added.join(' + '):'');
     const color=rule.colorMode==='accessory'?', matching accessory colors':rule.preserveColor&&!empty(replacement)?", keeping each player's current color":'';
-    const wearing=conditions(rule).map(({id,matchMode})=>{const item=get(id);return (ruleItemLabel(item)??'unavailable item')+(matchMode==='item'&&!empty(item)&&!item?.categorySelection?' (any color)':'');});
-    return {operation,sentence:operation+color+(wearing.length?(rule.wearingConditions?.length?', only when wearing ':`, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `)+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'')+'.',filters,
-      condition:wearing.length?'Only when wearing '+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'',frequency:rule.frequency??rule.replacementCap??100};
+    const outfitConditions=conditions(rule);
+    const hasNegation=outfitConditions.some(item=>item.negated);
+    const wearing=outfitConditions.map(({id,matchMode,negated})=>{const item=get(id);return (hasNegation?(negated?'not wearing ':'wearing '):'')+(ruleItemLabel(item)??'unavailable item')+(matchMode==='item'&&!empty(item)&&!item?.categorySelection?' (any color)':'');});
+    const condition=wearing.length?'Only when '+(hasNegation?'':'wearing ')+wearing.join(rule.wearingOperator==='any'?' or ':' and '):'';
+    const qualifier=!condition?'':rule.wearingConditions?.length||hasNegation?', '+condition[0].toLowerCase()+condition.slice(1):
+      `, only ${rule.action==='copy'?'to':empty(replacement)?'from':'for'} players wearing `+wearing.join(rule.wearingOperator==='any'?' or ':' and ');
+    return {operation,sentence:operation+color+qualifier+'.',filters,
+      condition,frequency:rule.frequency??rule.replacementCap??100};
   }
-  return Object.freeze({empty,emptyAsset,nonePlaceholder,conditions,assignments,ruleIds,pairedSlot,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,hiddenEquipmentAssignmentMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
+  return Object.freeze({empty,emptyAsset,nonePlaceholder,conditions,assignments,ruleIds,pairedSlot,pairedItem,removeReplacement,actionOf,withFrequency,describe,categoryOf,categoryName,ruleItemLabel,withCategories,sourceLabels,sourceSummary,retiredEquipment,retiredItemMessage,retiredItemLabel,retiredRuleMessage,hiddenEquipmentAssignmentMessage,isRetiredAceHandwarmer,protectedRemovalSlots,removalAllowed,removalRestriction});
 });

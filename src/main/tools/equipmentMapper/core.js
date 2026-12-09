@@ -76,7 +76,8 @@ export function normalizeMapperRules(value){
     if(rule.wearingItemId!==undefined&&(typeof rule.wearingItemId!=='string'||!rule.wearingItemId))throw new Error('Choose a Wearing Item from the equipment catalog.');
     if(rule.wearingMatchMode!==undefined&&!['asset','item'].includes(rule.wearingMatchMode))throw new Error('Choose selected color or all colors for Wearing Item.');
     if(rule.wearingConditions!==undefined&&(!Array.isArray(rule.wearingConditions)||rule.wearingConditions.length>13||
-      rule.wearingConditions.some(item=>!item||typeof item.id!=='string'||!item.id||!['asset','item'].includes(item.matchMode))))throw Error('Choose valid Wearing Item conditions.');
+      rule.wearingConditions.some(item=>!item||typeof item.id!=='string'||!item.id||!['asset','item'].includes(item.matchMode)||
+        item.negated!==undefined&&typeof item.negated!=='boolean')))throw Error('Choose valid outfit conditions.');
     if(rule.wearingOperator!==undefined&&!['all','any'].includes(rule.wearingOperator))throw Error('Choose Match All or Match Any for outfit conditions.');
     if(rule.additionalAssignments!==undefined&&(!Array.isArray(rule.additionalAssignments)||rule.additionalAssignments.length>12||
       rule.additionalAssignments.some(id=>typeof id!=='string'||!id)))throw Error('Choose valid additional assignments.');

@@ -1,11 +1,11 @@
 /* Presentation adapter: saved rules retain the existing Mapper contract. */
-function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSave?.path,names=new Map(),resume,remember,revalidate,onStale,previewLabel='Preview Rule',canPreview=()=>true}={}){
+function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSave?.path,names=new Map(),resume,remember,revalidate,onStale,previewLabel='Preview Rule',canPreview=()=>true,isNew=false}={}){
   const dialog=createConfigurationDialog({title:'Equipment Rule',description:'',eyebrow:'Equipment Mapper',saveLabel:'Save to Queue',className:'mapper-dialog mapper-rule-dialog',toolLayout:true});if(!dialog)return;
   describeMapperSourceContext(dialog,prepared.mods);
   const original=structuredClone(initial),draft=structuredClone(resume?.draft??initial),items=MapperEditor.withCategories(prepared.items),byId=id=>items.find(item=>item.id===id),removable=prepared.removableAssets??[];
   draft.equipmentSourcesReviewed = true;
   const existing=Boolean(initial.sourceId||initial.replacementId);
-  if(existing&&draft.pairSides===undefined)draft.pairSides=false;
+  if(!isNew&&existing&&draft.pairSides===undefined)draft.pairSides=false;
   let kind=resume?.kind??action??MapperEditor.actionOf(initial,items,removable),
     frequencyEdited=resume?.frequencyEdited??false,allConfirmed=resume?.allConfirmed??(initial.scope==='all'||initial.action==='replace'&&initial.scope===undefined),
     timer,request=0,targetPage=resume?.targetPage??0,visible=[],count=null,targetError='',pending=false,saving=false;
@@ -36,7 +36,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     <p class="mapper-match-status" data-map-match-status role="status" aria-live="polite"></p><p class="muted" data-map-outside-warning hidden></p><div data-map-all-choice hidden><button type="button" class="button secondary" data-map-use-all>Use All Matches</button></div>
   </div></details>
   <section class="mapper-outfit" aria-labelledby="mapper-outfit-title">
-    <header><div><h3 id="mapper-outfit-title">Only When Wearing</h3><small data-map-conditions-empty>Any outfit</small></div>
+    <header><div><h3 id="mapper-outfit-title">Outfit Conditions</h3><small data-map-conditions-empty>Any outfit</small></div>
       <select data-map-wearing-operator aria-label="Outfit condition matching" hidden>
         <option value="all">Match All (AND)</option><option value="any">Match Any (OR)</option>
       </select>
@@ -85,9 +85,9 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     const slot = byId(draft.replacementId)?.slot;
     const conditions = draft.wearingConditions;
     if (!slot || (conditions.length > 1 && get('[data-map-wearing-operator]').value === 'any')) return false;
-    return conditions.some(({id}) => {
+    return conditions.some(({id,negated}) => {
       const item = byId(id);
-      return item?.slot === slot && MapperEditor.empty(item);
+      return !negated && item?.slot === slot && MapperEditor.empty(item);
     });
   }
   const newColor = () => kind === 'remove' || MapperEditor.empty(byId(draft.replacementId)) ||
@@ -240,10 +240,11 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     get('[data-map-match-field]').hidden=kind==='assign'||source?.categorySelection===true||MapperEditor.empty(source);
     get('[data-map-keep-field]').hidden=kind==='remove'||MapperEditor.empty(replacement);
     const slot=kind==='assign'?replacement?.slot:source?.slot,partnerSlot=MapperEditor.pairedSlot(slot),pairAvailable=Boolean(partnerSlot);get('[data-map-pair-section]').hidden=!pairAvailable;
-    if(draft.pairSides===undefined&&slot)draft.pairSides=/^(Left|Right)HandWear$/.test(slot);get('[data-map-pair]').checked=pairAvailable&&draft.pairSides===true;
+    const primary=kind==='assign'?replacement:source;
+    get('[data-map-pair]').checked=pairAvailable&&(draft.pairSides??Boolean(MapperEditor.pairedItem(primary,items)));
     get('[data-map-pair-choices]').hidden=!get('[data-map-pair]').checked;get('[data-map-existing-pair-label]').hidden=kind==='assign';get('[data-map-replacement-pair-label]').hidden=kind==='remove';
     for(const [selected,key,name]of [[source,'sourcePairId','source'],[replacement,'replacementPairId','replacement']]){
-      if(partnerSlot&&!draft[key])draft[key]=items.find(item=>item.slot===partnerSlot&&(selected?.categorySelection?item.categorySelection&&item.category===selected.category:!item.categorySelection&&item.asset===selected?.asset))?.id;
+      if(partnerSlot&&!draft[key])draft[key]=MapperEditor.pairedItem(selected,items)?.id;
       get('[data-map-'+name+'-pair-title]').textContent=(partnerSlot?mapperSlotLabel(partnerSlot):'Other Side')+(name==='source'?' — Existing':kind==='assign'?' — Assign':' — Replacement');get('[data-map-'+name+'-pair-name]').textContent=byId(draft[key])?.name??(draft[key]?'Unavailable: '+(itemName(draft[key])||draft[key]):'Not selected');get('[data-map-'+name+'-pair-origin]').textContent=MapperEditor.sourceLabels(byId(draft[key]),items).join(' / ');
     }
     if(kind==='remove'){
@@ -257,21 +258,22 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     if (get('[data-map-color] option[value=current]').hidden && get('[data-map-color]').value==='current') {
       get('[data-map-color]').selectedIndex=0;
     }
-    const card=(id,index,role,mode='asset')=>{
+    const card=(id,index,role,mode='asset',negated=false)=>{
       const item=byId(id), condition=role==='condition';
       const itemLabel = item?.name ?? 'Unavailable: ' + (itemName(id) || id);
       const supportsColors = condition && item && !MapperEditor.empty(item) && !item.categorySelection;
       const subtitle = item ? [mapperSlotLabel(item.slot), ...MapperEditor.sourceLabels(item,items)].join(' · ') : '';
       const variant = supportsColors ? `<select data-map-condition-color="${index}" aria-label="Color filter for ${escapeHtml(itemLabel)}"><option value="asset" ${mode==='asset'?'selected':''}>Exact Color</option><option value="item" ${mode==='item'?'selected':''}>Any Color</option></select>` : '';
-      return `<div class="mapper-extra-item"><div><strong>${escapeHtml(itemLabel)}</strong><small>${escapeHtml(subtitle)}</small></div><div class="mapper-wearing-actions">${variant}<button type="button" class="button secondary" data-map-edit-${role}="${index}" aria-label="Edit ${escapeHtml(itemLabel)}">Edit</button><button type="button" class="button secondary" data-map-drop-${role}="${index}" aria-label="Remove ${escapeHtml(itemLabel)}">Remove</button></div></div>`;
+      const polarity = condition ? `<select data-map-condition-negated="${index}" aria-label="Match presence of ${escapeHtml(itemLabel)}"><option value="wearing">Wearing</option><option value="absent" ${negated?'selected':''}>Not Wearing</option></select>` : '';
+      return `<div class="mapper-extra-item"><div><strong>${escapeHtml(itemLabel)}</strong><small>${escapeHtml(subtitle)}</small></div><div class="mapper-wearing-actions">${polarity}${variant}<button type="button" class="button secondary" data-map-edit-${role}="${index}" aria-label="Edit ${escapeHtml(itemLabel)}">Edit</button><button type="button" class="button secondary" data-map-drop-${role}="${index}" aria-label="Remove ${escapeHtml(itemLabel)}">Remove</button></div></div>`;
     };
     get('[data-map-bundle]').hidden=kind!=='assign'||!replacement;
     get('[data-map-assignment-list]').innerHTML=draft.additionalAssignments.map((id,index)=>card(id,index,'assign')).join('');
     const operator = get('[data-map-wearing-operator]');
     operator.hidden = draft.wearingConditions.length < 2;
     get('[data-map-conditions-empty]').hidden = draft.wearingConditions.length > 0;
-    get('[data-map-condition-list]').innerHTML=draft.wearingConditions.map(({id,matchMode},index)=>
-      (index ? `<span class="mapper-condition-join">${operator.value==='any'?'OR':'AND'}</span>` : '') + card(id,index,'condition',matchMode)).join('');
+    get('[data-map-condition-list]').innerHTML=draft.wearingConditions.map(({id,matchMode,negated},index)=>
+      (index ? `<span class="mapper-condition-join">${operator.value==='any'?'OR':'AND'}</span>` : '') + card(id,index,'condition',matchMode,negated)).join('');
     get('[data-map-add-assignment]').disabled=draft.additionalAssignments.length>=12;
     get('[data-map-add-condition]').disabled=draft.wearingConditions.length>=13;
     targetView();
@@ -298,7 +300,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
       if(extraAssignment){
         if(index===null)draft.additionalAssignments.push(choice.id);else draft.additionalAssignments[index]=choice.id;
       }else if(role==='extraCondition'){
-        if(index===null)draft.wearingConditions.push({id:choice.id,matchMode:'asset'});else draft.wearingConditions[index]={id:choice.id,matchMode:MapperEditor.empty(choice)||choice.categorySelection?'asset':draft.wearingConditions[index].matchMode};
+        if(index===null)draft.wearingConditions.push({id:choice.id,matchMode:'asset'});else draft.wearingConditions[index]={...draft.wearingConditions[index],id:choice.id,matchMode:MapperEditor.empty(choice)||choice.categorySelection?'asset':draft.wearingConditions[index].matchMode};
       }else{
         draft[{source:'sourceId',replacement:'replacementId',sourcePair:'sourcePairId',replacementPair:'replacementPairId'}[role]]=choice.id;
         if(role==='source'){delete draft.sourcePairId;if(byId(draft.replacementId)?.slot!==choice.slot){delete draft.replacementId;delete draft.replacementPairId;}}
@@ -329,8 +331,12 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
   }
   get('[data-map-condition-list]').onchange=event=>{
     const input=event.target;
-    if(!input.matches('[data-map-condition-color]'))return;
-    draft.wearingConditions[Number(input.dataset.mapConditionColor)].matchMode=input.value;
+    if(input.matches('[data-map-condition-color]'))draft.wearingConditions[Number(input.dataset.mapConditionColor)].matchMode=input.value;
+    else if(input.matches('[data-map-condition-negated]')){
+      const condition=draft.wearingConditions[Number(input.dataset.mapConditionNegated)];
+      if(input.value==='absent')condition.negated=true;
+      else delete condition.negated;
+    }else return;
     schedule();
   };
   root.querySelectorAll('[data-map-action]').forEach(button=>button.onclick=()=>{
