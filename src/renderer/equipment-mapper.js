@@ -210,7 +210,18 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
     };
     document.getElementById('mapper-add').onclick=()=>edit(null,{action:'replace',matchMode:'asset',scope:'all'});
     document.getElementById('mapper-browse').onclick=()=>openMapperBrowser(prepared,item=>edit(null,{action:'replace',sourceId:item.id,matchMode:'asset',scope:'all'}));
-    document.getElementById('mapper-queue').onclick=event=>{const button=event.target.closest('[data-mapper-edit],[data-mapper-duplicate],[data-mapper-remove]');if(!button)return;if(button.dataset.mapperEdit!==undefined)edit(Number(button.dataset.mapperEdit));else if(button.dataset.mapperDuplicate!==undefined)edit(null,structuredClone(read()[Number(button.dataset.mapperDuplicate)]));else{control.value=JSON.stringify(read().filter((_,index)=>index!==Number(button.dataset.mapperRemove)));control.dispatchEvent(new Event('change',{bubbles:true}));}};
+    document.getElementById('mapper-queue').onclick=event=>{
+      const button=event.target.closest('[data-mapper-edit],[data-mapper-duplicate],[data-mapper-remove]');
+      if(!button)return;
+      if(button.dataset.mapperEdit!==undefined)edit(Number(button.dataset.mapperEdit));
+      else if(button.dataset.mapperDuplicate!==undefined){
+        const duplicate=structuredClone(read()[Number(button.dataset.mapperDuplicate)]);
+        edit(null,{...duplicate,pairSides:duplicate.pairSides===true});
+      }else{
+        control.value=JSON.stringify(read().filter((_,index)=>index!==Number(button.dataset.mapperRemove)));
+        control.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    };
     control.addEventListener('change',update);bindCommon();restoreToolSettings();update();
     if(session.draft){
       const saved=session.draft;session.draft=null;

@@ -160,10 +160,13 @@ function registerIpc() {
     if (!event.sender.isDestroyed() && typeof request?.operationId === 'string') event.sender.send(IPC.toolProgress, {operationId:request.operationId, ...update});
   };
   ipcMain.handle(IPC.clearQuickstartMemory,async(event,request)=>toolOperation(async()=>{if(!sessionActiveSave)throw Error('Select an Active Save first.');const savePath=validateSavePath(sessionActiveSave),schema=await assertToolSaveCompatibility('equipment-quickstart',savePath);return toolWorker.request('clearMemory',{savePath,schemaPath:schema.path},progressFor(event,request));}));
-  ipcMain.handle(IPC.clearAnimationMemory,async()=>toolOperation(async()=>{
+  ipcMain.handle(IPC.clearAnimationMemory,async(_event,request)=>toolOperation(async()=>{
     if(!sessionActiveSave)throw Error('Select an Active Save first.');
-    const savePath=validateSavePath(sessionActiveSave),schema=await assertToolSaveCompatibility('player-dna',savePath);
-    return toolWorker.request('clearAnimationMemory',{savePath,schemaPath:schema.path});
+    if(request.savePath!==sessionActiveSave)throw Error('The active save changed. Open Player DNA again before clearing Animation Memory.');
+    const savePath=validateSavePath(sessionActiveSave),expectedSaveFingerprint=activeSaveFingerprint;
+    const schema=await assertToolSaveCompatibility('player-dna',savePath);
+    if(sessionActiveSave!==savePath||!expectedSaveFingerprint)throw Error('Refresh the active save before clearing Animation Memory.');
+    return toolWorker.request('clearAnimationMemory',{savePath,schemaPath:schema.path,expectedSaveFingerprint});
   }));
   ipcMain.handle(IPC.respondUpdatePrompt,(event,request)=>updatePrompts.respond(event.sender,request));
   ipcMain.handle(IPC.getUpdateStatus, () => updates.snapshot());

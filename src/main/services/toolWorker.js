@@ -124,8 +124,11 @@ async function execute(action, payload) {
     return memory.clear(await equipmentDynastyId(franchise));
   }
   if (action === 'clearAnimationMemory') {
+    assertPreparedSave(payload, saveFingerprint(payload.savePath));
     const {franchise} = await openCfb27Save(payload.savePath, payload.schemaPath);
-    return animationMemory.clear(await equipmentDynastyId(franchise));
+    const dynastyId = await equipmentDynastyId(franchise);
+    assertPreparedSave(payload, saveFingerprint(payload.savePath));
+    return animationMemory.clear(dynastyId);
   }
   if (action === 'home') return readToolHomeContext(payload.savePath, payload.schemaPath);
   if (action === 'lines') return readSeasonLines(context);

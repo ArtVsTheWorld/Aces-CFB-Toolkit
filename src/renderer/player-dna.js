@@ -40,7 +40,7 @@ async function clearDnaAnimationMemory(button,savePath) {
       'Clear Animation Memory') || !current()) return;
   button.disabled = true;
   try {
-    const {remembered} = await window.cfbToolkit.clearAnimationMemory();
+    const {remembered} = await window.cfbToolkit.clearAnimationMemory(savePath);
     if (!current()) return;
     state.genericPreviews.delete('player-dna');
     const apply = content.querySelector('#apply');

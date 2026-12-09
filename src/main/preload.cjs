@@ -86,7 +86,7 @@ contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   prepareTool: request => invokeOperation(channels.prepareTool, request),
   prepareEquipmentDonors: request => invokeOperation(channels.prepareEquipmentDonors, request),
   clearQuickstartMemory: () => invokeOperation('equipment:clear-quickstart-memory'),
-  clearAnimationMemory: () => invokeOperation('player-dna:clear-animation-memory'),
+  clearAnimationMemory: savePath => invokeOperation('player-dna:clear-animation-memory', {savePath}),
   searchPreview: request => ipcRenderer.invoke(channels.searchPreview, request),
   mapperTargets: request => ipcRenderer.invoke(channels.mapperTargets, request),
   listReports: () => invokeOperation(channels.listReports),
