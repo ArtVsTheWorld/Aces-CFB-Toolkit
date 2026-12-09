@@ -250,3 +250,22 @@ test('Player DNA accepts Dynasty and Road to Glory saves', () => {
   assert.equal(validatePickedSaveName('RTG-TEST', 'player-dna'), 'RTG-TEST');
   assert.throws(() => validatePickedSaveName('ROSTER-TEST', 'player-dna'), /Player DNA/);
 });
+test('run style eligibility uses the 220 lb boundary and repairs Heavy or Bruiser without rerolling other styles',()=>{
+  const player = {position:'HB',height:73,build:'Heavy',weight:59};
+  const repair = (starting, info) => rollAnimations({bcLocomotionStyle:starting,bcCarryStyle:3},info,false,()=>0.999,{repairOnly:true}).animations;
+  assert.deepEqual(repair(5,player), {bcLocomotionStyle:2,bcCarryStyle:3});
+  assert.deepEqual(repair(3,{...player,weight:60}), {bcLocomotionStyle:5,bcCarryStyle:3});
+  assert.notEqual(repair(2,{...player,build:'Muscular',weight:60}).bcLocomotionStyle, 2);
+  assert.notEqual(repair(5,{...player,build:'Standard'}).bcLocomotionStyle, 5);
+  assert.deepEqual(repair(5,{...player,build:'Standard',weight:60}), {bcLocomotionStyle:5,bcCarryStyle:3});
+});
+
+test('ordinary rolls include Default and leave Loaf of Bread to the save-wide allocation',()=>{
+  const player = {position:'HB',height:73,build:'Standard',weight:60};
+  assert.deepEqual(rollAnimations({},player,false,()=>0.05).animations, {});
+  for(let roll=0;roll<100;roll++){
+    assert.notEqual(rollAnimations({},player,false,()=>roll/100).animations.bcCarryStyle,4);
+  }
+  assert.equal(rollAnimations({},player,false,()=>0.5,{assignLoaf:true}).animations.bcCarryStyle,4);
+  assert.equal(rollAnimations({bcCarryStyle:4},player,true,()=>0.5).animations.bcCarryStyle,4);
+});

@@ -34,6 +34,7 @@ export const IPC = Object.freeze({
   prepareTool: "tools:prepare",
   prepareEquipmentDonors: "equipment:prepare-donors",
   clearQuickstartMemory: 'equipment:clear-quickstart-memory',
+  clearAnimationMemory: 'player-dna:clear-animation-memory',
   searchPreview: "tools:search-preview",
   mapperTargets: 'equipment:mapper-targets',
   listReports: "reports:list",

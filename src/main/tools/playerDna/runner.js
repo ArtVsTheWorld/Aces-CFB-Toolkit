@@ -17,8 +17,9 @@ import {buildEquipmentUserProtection, EQUIPMENT_USER_TABLE_UID, EQUIPMENT_FRANCH
 import {matchesPlayerScope, normalizePlayerScope, playerScopeCatalog} from '../playerScope.js';
 import {loadPlayerSkinToneReader} from '../playerSkinTone.js';
 import {completePlan, saveFingerprint, storePlan, takePlan} from '../jersey/planStore.js';
-import {animationSlotCounts, byAnimationPriority, openPlayerAnimationStorage, planGameplay, poolForReference, writeGameplay} from './gameplay.js';
-import {buildLabel, bodyTypeNeedsMeasurementReview, chooseBodyType, knownBuild, rollAnimations} from './styles.js';
+import {equipmentDynastyId, quickstartPlayerKey} from '../../services/quickstartMemory.js';
+import {animationSlotCounts, byAnimationPriority, currentGameplayAnimations, openPlayerAnimationStorage, planGameplay, poolForReference, writeGameplay} from './gameplay.js';
+import {buildLabel, bodyTypeNeedsMeasurementReview, canRollBallCarryStyle, chooseBodyType, knownBuild, LOAF_OF_BREAD, rollAnimations} from './styles.js';
 
 const ID = 'player-dna', NAME = 'Player DNA';
 const fields = [...PLAYER_PICKER_FIELDS, 'CharacterGameplay', 'CharacterBodyType', 'Height', 'Weight', 'JerseyNum'];
@@ -31,6 +32,32 @@ const tableFields = {
   franchiseUsers:['UserEntity'], franchiseInfo:['LeagueOwner']
 };
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+
+async function animationTracking(context, loaded) {
+  if (!context.animationMemory) return null;
+  const id = await equipmentDynastyId(loaded.franchise).catch(() => null);
+  return id === null ? null : context.animationMemory.snapshot(id);
+}
+
+function carryDistribution(loaded, gameplay) {
+  const existing = new Map();
+  let carriers = 0, alreadyLoaf = 0, unreadable = 0;
+  for (const row of loaded.teamNames.keys()) {
+    const player = loaded.players.records[row];
+    if (!canRollBallCarryStyle(player.Position)) continue;
+    carriers++;
+    const reference = player.CharacterGameplay;
+    if (!existing.has(reference)) existing.set(reference, currentGameplayAnimations(gameplay, reference));
+    const animations = existing.get(reference);
+    if (!animations) unreadable++;
+    else if (animations.bcCarryStyle === LOAF_OF_BREAD) alreadyLoaf++;
+  }
+  // An unreadable record could already use this style. Reserve that room
+  // rather than exceeding the save-wide cap without knowing it.
+  const cap = Math.floor(carriers / 100);
+  return {carriers, cap, alreadyLoaf, unreadable, added:0,
+    remaining:Math.max(0,cap-alreadyLoaf-unreadable)};
+}
 
 async function load(context, readHead = false, settingsOnly = false) {
   validatePickedSaveName(context.savePath, ID);
@@ -61,13 +88,15 @@ async function load(context, readHead = false, settingsOnly = false) {
 
 export async function preparePlayerDna(context) {
   const loaded = await load(context,false,true);
+  const tracking = await animationTracking(context, loaded);
   const teamNames = new Map([...loaded.teamNames].map(([row, name]) => [Number(loaded.players.records[row].TeamIndex), name]));
   const catalog = playerScopeCatalog(loaded.players.records, teamNames);
   const players = catalog.players.filter(player => loaded.teamNames.has(Number(player.value))).map(player => {
     const team = loaded.teamNames.get(Number(player.value));
     return {...player, team, label:`${player.name} · ${team} · ${displayPosition(player.position)}`};
   });
-  return {...catalog, players, teams:[...new Set(loaded.teamNames.values())].sort(), protectedRtgPlayers:loaded.protectedRtgRows.size};
+  return {...catalog, players, teams:[...new Set(loaded.teamNames.values())].sort(), protectedRtgPlayers:loaded.protectedRtgRows.size,
+    animationMemoryCount:tracking?.keys.size ?? null};
 }
 
 function flags(options) {
@@ -99,6 +128,10 @@ async function preview(context) {
   }
   const isDynasty = /^DYNASTY-/i.test(path.basename(loaded.savePath));
   const gameplay = enabled.animationStyles ? await openPlayerAnimationStorage(loaded.franchise, loaded.players, isDynasty) : null;
+  const tracking = gameplay && await animationTracking(context, loaded);
+  const trackedKeys = [];
+  let rememberedPlayers = 0;
+  const carry = gameplay && carryDistribution(loaded,gameplay);
   const availableAnimationSlots = gameplay ? animationSlotCounts(gameplay).free : 0;
   const sharedAnimationPlayers = gameplay ? [gameplay, gameplay.extended].reduce((total, pool) =>
     total + [...(pool?.owners.values() ?? [])].reduce((sum, count) => sum + (count > 1 ? count : 0), 0), 0) : 0;
@@ -137,9 +170,15 @@ async function preview(context) {
       notices.push('Body type left alone because the measurements or current build are unfamiliar.');
     }
     const reference = gameplay ? player.CharacterGameplay : null;
+    const playerKey = tracking && quickstartPlayerKey(player,row);
+    const remembered = playerKey && tracking.keys.has(playerKey);
+    if (remembered) rememberedPlayers++;
     const animation = gameplay && planGameplay(gameplay, reference, current => rollAnimations(current, {
-      position:player.Position, height:player.Height, build:body ?? before
-    }, enabled.replaceExisting));
+      position:player.Position, height:player.Height, weight:player.Weight, build:body ?? before
+    }, enabled.replaceExisting, Math.random, {repairOnly:Boolean(remembered),assignLoaf:carry.remaining > carry.added}));
+    if (animation?.proposal?.characterAnimations?.bcCarryStyle === LOAF_OF_BREAD &&
+        animation.changes.some(change => change.label === 'Ball Carry Style')) carry.added++;
+    if (playerKey && !remembered && animation && !animation.capacityExhausted && !animation.notice) trackedKeys.push(playerKey);
     if (animation?.capacityExhausted) {
       animationSlotsSkipped++;
       notices.push('No private animation slot was available. The player’s style was kept.');
@@ -168,7 +207,11 @@ async function preview(context) {
       {label:'Animation slots available to Player DNA',value:animationCapacity.free},
       ...(animationCapacity.regularFree === undefined ? [] :
         [{label:'Regular slots left for in-game edits',value:animationCapacity.regularFree}]),
-      {label:'Players skipped for animation space',value:animationCapacity.skipped}] : [])
+      {label:'Players skipped for animation space',value:animationCapacity.skipped},
+      {label:'New Loaf of Bread styles',value:carry.added},
+      {label:'Loaf of Bread players after Apply',value:carry.alreadyLoaf+carry.added},
+      {label:'Loaf of Bread cap across the save',value:carry.cap},
+      ...(tracking ? [{label:'Players in Animation Memory',value:rememberedPlayers}] : [])] : [])
   ];
   const report = {
     prefix:'player-dna-report', toolId:ID, toolName:NAME,
@@ -183,6 +226,7 @@ async function preview(context) {
   if (sharedAnimationPlayers) warnings.push(`${sharedAnimationPlayers.toLocaleString()} players already share animation records. An in-game style edit can affect every player on the same record.`);
   if (animationSlotsSkipped) warnings.push(`Kept animations for ${animationSlotsSkipped.toLocaleString()} ${animationSlotsSkipped===1?'player':'players'} because there was no private animation slot available.`);
   if (gameplay && animationCapacity.free === 0) warnings.push('The planned changes leave no free animation slots.');
+  if (carry?.alreadyLoaf > carry?.cap) warnings.push('Existing Loaf of Bread styles already exceed the 1% cap. This run keeps those styles and adds no more.');
   const result = {
     resultKind:ID, mode:'preview', status:'preview', savePath:loaded.savePath, backupPath:null,
     reportPath:context.reports.create(report), summary, historySummary:summary.slice(1,4),
@@ -191,7 +235,8 @@ async function preview(context) {
       protectedRtgPlayers:loaded.protectedRtgRows.size, warnings, totalPreviewRows:rows.length, changes:rows.slice(0,100)}
   };
   return {...result, planId:storePlan({
-    toolId:ID, savePath:loaded.savePath, saveFingerprint:fingerprint, equipmentScoped:options.equipmentFingerprint!==undefined, assignments, previewRows:rows, report, result
+    toolId:ID, savePath:loaded.savePath, saveFingerprint:fingerprint, equipmentScoped:options.equipmentFingerprint!==undefined, assignments, previewRows:rows, report, result,
+    animationTracking:tracking ? {dynastyId:tracking.dynastyId,revision:tracking.revision,keys:trackedKeys} : null
   })};
 }
 
@@ -247,6 +292,11 @@ async function apply(context) {
     throw Error('This preview does not belong to Player DNA and the active save.');
   }
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. Run Preview again.');
+  const tracking = plan.animationTracking;
+  const memory = context.animationMemory;
+  if (tracking && (!memory || memory.snapshot(tracking.dynastyId).revision !== tracking.revision)) {
+    throw Error('Animation Memory changed after Preview. Run Preview again.');
+  }
   if (!plan.assignments.length) return {...plan.result, mode:'apply', status:'no-changes', planId:context.options.planId};
   const loaded = await load(context);
   const gameplay = plan.assignments.some(change => change.animation) ?
@@ -259,16 +309,28 @@ async function apply(context) {
     }
   }
   if (saveFingerprint(plan.savePath) !== plan.saveFingerprint) throw Error('The save changed after Preview. Run Preview again.');
-  const backupPath = createBackup(loaded.savePath);
-  const equipmentFingerprint = await writeVerifiedCandidate(loaded, context, plan, gameplay);
-  completePlan(context.options.planId);
-  const reportPath = context.reports.create(plan.report);
-  return {...plan.result, ...(equipmentFingerprint ? {equipmentFingerprint} : {}), mode:'apply', status:'completed', backupPath, reportPath, planId:context.options.planId};
+  const staged = tracking?.keys.length ? memory.stage(tracking.dynastyId,tracking.keys,tracking.revision) : null;
+  try {
+    const backupPath = createBackup(loaded.savePath);
+    const equipmentFingerprint = await writeVerifiedCandidate(loaded, context, plan, gameplay);
+    completePlan(context.options.planId);
+    const details = {...plan.result.details};
+    if (staged) {
+      try { details.animationMemoryCount = staged.commit(); }
+      catch {
+        details.warnings = [...details.warnings, 'The save was updated, but Animation Memory could not be saved. Check the Toolkit settings folder before rerunning.'];
+      }
+    }
+    const reportPath = context.reports.create(plan.report);
+    return {...plan.result, details, ...(equipmentFingerprint ? {equipmentFingerprint} : {}), mode:'apply', status:'completed', backupPath, reportPath, planId:context.options.planId};
+  } finally {
+    staged?.cancel();
+  }
 }
 
 export async function runPlayerDna(context) {
   validatePickedSaveName(context.savePath, ID);
   if (context.mode === 'preview') return preview(context);
-  if (context.mode === 'apply') return apply(context);
+  if (context.mode === 'apply') return context.animationMemory ? context.animationMemory.exclusive(() => apply(context)) : apply(context);
   throw Error('Run mode must be preview or apply.');
 }

@@ -65,6 +65,8 @@ export const animationStyles = {
 };
 
 const carriers = new Set(['QB','HB','FB','WR','TE','CB','FS','SS']);
+export const canRollBallCarryStyle = position => carriers.has(position);
+export const LOAF_OF_BREAD = 4;
 const stances = {
   QB:['qbThrowStyle','qbShotgunStance','qbUnderCenterStance'], HB:['hb2PtStance'], WR:['wr2PtStance'],
   LOLB:['lb2PtStance'], MLB:['lb2PtStance'], ROLB:['lb2PtStance'], CB:['db2PtStance']
@@ -90,7 +92,7 @@ function styleWeight(key, id, name, {position, height, build}) {
   return 4;
 }
 
-export function rollAnimations(current, player, replaceExisting, random = Math.random) {
+export function rollAnimations(current, player, replaceExisting, random = Math.random, {repairOnly = false, assignLoaf = false} = {}) {
   const keys = ['bcLocomotionStyle', ...(carriers.has(player.position) ? ['bcCarryStyle'] : []),
     ...(stances[player.position] ?? [])];
   const animations = {...current}, changes = [];
@@ -99,8 +101,21 @@ export function rollAnimations(current, player, replaceExisting, random = Math.r
     const before = Object.hasOwn(current, key) ? current[key] : 0;
     const defaultAlias = key === 'qbThrowStyle' && before === 16;
     const known = Number.isInteger(before) && Boolean(names[before]);
-    if (!known && !defaultAlias || !replaceExisting && before !== 0) continue;
-    const next = weighted(names.flatMap((name, value) => name ? [{value, weight:styleWeight(key,value,name,player)}] : []), random);
+    const runStyle = key === 'bcLocomotionStyle';
+    const heavy = player.build === 'Heavy';
+    const bruiser = (weightPounds(player.weight) ?? 0) >= 220;
+    const runStyleAllowed = value => (value !== 2 || heavy) && (value !== 5 || bruiser) && (!heavy || value === 2 || value === 5);
+    const repair = runStyle && known && !runStyleAllowed(before);
+    if ((!known && !defaultAlias) || (!repair && (repairOnly || !replaceExisting && before !== 0))) continue;
+    if (key === 'bcCarryStyle' && before === LOAF_OF_BREAD) continue;
+    const choices = names.flatMap((name, value) => name && value !== 0 &&
+      !(runStyle && !runStyleAllowed(value)) && !(key === 'bcCarryStyle' && value === LOAF_OF_BREAD)
+      ? [{value, weight:styleWeight(key,value,name,player)}] : []);
+    if (!runStyle || !heavy) {
+      const total = choices.reduce((sum, choice) => sum + choice.weight, 0);
+      choices.unshift({value:0,weight:total/9});
+    }
+    const next = key === 'bcCarryStyle' && assignLoaf ? LOAF_OF_BREAD : weighted(choices, random);
     if (next === before) continue;
     if (next === 0) delete animations[key];
     else animations[key] = next;

@@ -160,6 +160,11 @@ function registerIpc() {
     if (!event.sender.isDestroyed() && typeof request?.operationId === 'string') event.sender.send(IPC.toolProgress, {operationId:request.operationId, ...update});
   };
   ipcMain.handle(IPC.clearQuickstartMemory,async(event,request)=>toolOperation(async()=>{if(!sessionActiveSave)throw Error('Select an Active Save first.');const savePath=validateSavePath(sessionActiveSave),schema=await assertToolSaveCompatibility('equipment-quickstart',savePath);return toolWorker.request('clearMemory',{savePath,schemaPath:schema.path},progressFor(event,request));}));
+  ipcMain.handle(IPC.clearAnimationMemory,async()=>toolOperation(async()=>{
+    if(!sessionActiveSave)throw Error('Select an Active Save first.');
+    const savePath=validateSavePath(sessionActiveSave),schema=await assertToolSaveCompatibility('player-dna',savePath);
+    return toolWorker.request('clearAnimationMemory',{savePath,schemaPath:schema.path});
+  }));
   ipcMain.handle(IPC.respondUpdatePrompt,(event,request)=>updatePrompts.respond(event.sender,request));
   ipcMain.handle(IPC.getUpdateStatus, () => updates.snapshot());
   ipcMain.handle(IPC.acknowledgeRelease,(_event,version)=>updates.acknowledgeRelease(version));
@@ -384,7 +389,7 @@ function registerIpc() {
 
 app.whenReady().then(() => {
   if (!ownsInstance) return;
-  paths = appPaths(); backgroundReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); toolWorker=new ToolWorkerClient({memoryFile:path.join(paths.data,'equipment-quickstart-memory.json'),reportsDirectory:paths.reports,reviewsDirectory:path.join(paths.data,'review-snapshots')}, {onFailure: reportToolWorkerFailure}); settings = new SettingsStore(paths.settings); settings.load(); logger = new AppLogger(paths.logs); reports = new ReportService(paths.reports); history = new HistoryStore(paths.history); history.load(); dynastyProfiles=new DynastyProfiles({settings,history,dataDirectory:paths.data,reportsDirectory:paths.reports,resolveIdentity:recoverIdentity,log:(event,error)=>logger.write('error',event,{message:error.message})});if(settings.get().activeSave)settings.update({activeSave:null}); initializeUpdates(); registerIpc();
+  paths = appPaths(); backgroundReadWorker=new ToolWorkerClient({}, {workerUrl:new URL('./services/saveReadWorker.js',import.meta.url)}); toolWorker=new ToolWorkerClient({memoryFile:path.join(paths.data,'equipment-quickstart-memory.json'),animationMemoryFile:path.join(paths.data,'player-dna-animation-memory.json'),reportsDirectory:paths.reports,reviewsDirectory:path.join(paths.data,'review-snapshots')}, {onFailure: reportToolWorkerFailure}); settings = new SettingsStore(paths.settings); settings.load(); logger = new AppLogger(paths.logs); reports = new ReportService(paths.reports); history = new HistoryStore(paths.history); history.load(); dynastyProfiles=new DynastyProfiles({settings,history,dataDirectory:paths.data,reportsDirectory:paths.reports,resolveIdentity:recoverIdentity,log:(event,error)=>logger.write('error',event,{message:error.message})});if(settings.get().activeSave)settings.update({activeSave:null}); initializeUpdates(); registerIpc();
   if (process.argv.includes("--smoke-test")) {
     const { tools } = registrySnapshot();
     const available = tools.filter(tool => tool.status === "available").map(tool => tool.id).sort();

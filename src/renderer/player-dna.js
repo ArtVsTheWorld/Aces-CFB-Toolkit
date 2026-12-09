@@ -21,6 +21,35 @@ function advanceDnaEquipmentFingerprint(result,savePath) {
   if(dnaEquipmentScope?.savePath===savePath&&result.equipmentFingerprint) {
     dnaEquipmentScope.fingerprint=result.equipmentFingerprint;
   }
+  if (Number.isInteger(result.details?.animationMemoryCount)) updateAnimationMemory(savePath,result.details.animationMemoryCount);
+}
+
+function updateAnimationMemory(savePath,count) {
+  const prepared = state.prepared.get('player-dna|'+savePath);
+  if (prepared) prepared.animationMemoryCount = count;
+  const label = content.querySelector('[data-animation-memory-count]');
+  if (label) label.textContent = count.toLocaleString()+' players remembered';
+  const button = content.querySelector('#dna-clear-animation-memory');
+  if (button) button.disabled = count === 0;
+}
+
+async function clearDnaAnimationMemory(button,savePath) {
+  const current = () => button.isConnected && state.page === 'player-dna' && state.activeSave?.path === savePath;
+  if (!await appConfirm('Clear Animation Memory?',
+      'Players remembered in this dynasty and its saved copies can be styled again. Their current animations and equipment memory stay saved.',
+      'Clear Animation Memory') || !current()) return;
+  button.disabled = true;
+  try {
+    const {remembered} = await window.cfbToolkit.clearAnimationMemory();
+    if (!current()) return;
+    state.genericPreviews.delete('player-dna');
+    const apply = content.querySelector('#apply');
+    if (apply) apply.disabled = true;
+    updateAnimationMemory(savePath,remembered);
+    toast('Animation Memory cleared for this dynasty.');
+  } catch (error) {
+    if (current()) { button.disabled = false; toast(readableError(error).message); }
+  }
 }
 
 function playerDnaOptions() {
@@ -63,8 +92,11 @@ async function playerDnaPage(tool) {
       </div>`;
     const scopeFields = extendedPlayerMarkup('dna', prepared, {teams:true, positions:true, individual:!scope});
     const actions = toggle('dna-body','Body Types','Use height and weight to pick a build. The same measurements give every position the same chances. If the measurements suggest a much slimmer build, keep the current body type and flag the measurements for review.',true) +
-      toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. Each position gets styles it can use. Some players need a free animation slot. Player DNA keeps their changed styles in individual records so in-game edits stay with that player.') +
-      `<div class="dna-animation-options" data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Animation Styles normally fills default styles. Select this to also change styles players already have.')}</div>`;
+      toggle('dna-animations','Animation Styles','Vary how players run, carry the ball, throw and line up. The game’s default styles are included. Changed styles use individual records so in-game edits stay with that player.') +
+      `<div class="dna-animation-options" data-dna-existing hidden>${toggle('dna-replace-styles','Replace Existing Styles','Include existing styles for players outside Animation Memory. Run-style fit violations are corrected whenever Animation Styles is on.')}</div>`;
+    const memory = Number.isInteger(prepared.animationMemoryCount) ? `<div class="tool-memory-row">
+      <div><strong>Animation Memory ${modelHelpButton('Animation Memory','Player DNA remembers players reviewed in an applied animation run, even when they roll a default style. Clear this memory to include them in future rolls.')}</strong><span data-animation-memory-count>${prepared.animationMemoryCount.toLocaleString()} players remembered</span></div>
+      <button type="button" class="button secondary" id="dna-clear-animation-memory" ${prepared.animationMemoryCount===0?'disabled':''}>Clear Animation Memory</button></div>` : '';
     const protection = originalEaProtectionMarkup('dna-protect-ea') +
       (prepared.protectedRtgPlayers ? '<p class="notice" role="note">Your Road to Glory player is protected.</p>' : '');
     content.innerHTML = `${toolHeader(tool)}
@@ -73,6 +105,7 @@ async function playerDnaPage(tool) {
           <div class="ui-flow-pages">
             ${ToolkitUI.section('Player Changes', '<div class="tool-choice-list">' + actions + '</div>')}
             ${ToolkitUI.section('Players to Update', (scope ? `<div class="notice configuration-entry"><div><strong>${scope.playerRows.length.toLocaleString()} players from ${scope.tool==='equipment-quickstart'?'Quickstart':'Randomizer'}</strong><p>Player filters can narrow this equipment scope.</p></div><button type="button" class="button secondary" id="dna-clear-equipment-scope">Clear Equipment Scope</button></div>` : '') + protection + scopeFields)}
+            ${memory}
             <div class="ui-presets-bar"><div class="tool-command-bar actions ui-tool-commands"></div></div>
           </div>
           <footer class="ui-flow-actions actions"><span class="ui-flow-status" role="status">Choose body types, animation styles, or both.</span>
@@ -108,6 +141,7 @@ async function playerDnaPage(tool) {
     content.querySelector('#dna-animations').addEventListener('change', refresh);
     content.querySelector('#dna-body').addEventListener('change', refresh);
     refresh();
+    content.querySelector('#dna-clear-animation-memory')?.addEventListener('click',event=>void clearDnaAnimationMemory(event.currentTarget,savePath));
     document.getElementById('dna-clear-equipment-scope')?.addEventListener('click',()=>{
       dnaEquipmentScope=null;
       state.genericPreviews.delete(tool.id);

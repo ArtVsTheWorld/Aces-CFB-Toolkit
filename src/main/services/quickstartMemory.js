@@ -38,15 +38,15 @@ const legacyPathScope=savePath=>{
 };
 
 export class QuickstartMemory {
-  constructor(filePath){this.filePath=filePath;this.busy=false;}
+  constructor(filePath,label='Equipment tracking'){this.filePath=filePath;this.label=label;this.busy=false;}
   scope(dynastyId){
-    if(!Number.isInteger(dynastyId)||dynastyId===0||dynastyId< -2147483648||dynastyId>2147483647)throw Error('Equipment tracking requires a valid dynasty identifier.');
+    if(!Number.isInteger(dynastyId)||dynastyId===0||dynastyId< -2147483648||dynastyId>2147483647)throw Error(this.label+' requires a valid dynasty identifier.');
     return digest(JSON.stringify(['cfb27-dynasty',dynastyId]));
   }
   load(){
     if(!fs.existsSync(this.filePath))return {version:2,saves:{},legacySaves:{}};
-    let value;try{value=JSON.parse(fs.readFileSync(this.filePath,'utf8'));}catch{throw Error('Equipment tracking could not be read. Restore its tracking file before running this tool. Your save has not been changed.');}
-    if(!value||![1,2].includes(value.version)||!validEntries(value.saves)||(value.version===2&&!validEntries(value.legacySaves)))throw Error('Equipment tracking is damaged or unsupported. Your save has not been changed.');
+    let value;try{value=JSON.parse(fs.readFileSync(this.filePath,'utf8'));}catch{throw Error(this.label+' could not be read. Restore its tracking file before running this tool. Your save has not been changed.');}
+    if(!value||![1,2].includes(value.version)||!validEntries(value.saves)||(value.version===2&&!validEntries(value.legacySaves)))throw Error(this.label+' is damaged or unsupported. Your save has not been changed.');
     return value.version===1?{version:2,saves:{},legacySaves:value.saves}:value;
   }
   snapshot(dynastyId,{savePath,players}={}){
@@ -75,7 +75,7 @@ export class QuickstartMemory {
   stage(dynastyId,keys,revision,migration={}){
     const value=this.load(),scope=this.scope(dynastyId),current=value.saves[scope];
     const legacy=migration.legacyScope?value.legacySaves[migration.legacyScope]:null;
-    if((current?.revision??'new')!==revision||(migration.legacyScope&&(legacy?.revision??null)!==migration.legacyRevision))throw Error('Equipment tracking changed after Preview. Generate a new preview before applying.');
+    if((current?.revision??'new')!==revision||(migration.legacyScope&&(legacy?.revision??null)!==migration.legacyRevision))throw Error(this.label+' changed after Preview. Generate a new preview before applying.');
     value.saves[scope]={revision:randomUUID(),keys:[...new Set([...(current?.keys??[]),...(migration.migratedKeys??[]),...keys])],ignoreLegacy:current?.ignoreLegacy??false};
     if(migration.legacyScope)delete value.legacySaves[migration.legacyScope];
     fs.mkdirSync(path.dirname(this.filePath),{recursive:true});

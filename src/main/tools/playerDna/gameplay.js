@@ -149,7 +149,7 @@ export function poolForReference(storage, ref) {
   return null;
 }
 
-export function planGameplay(storage, reference, roll) {
+function readAnimationDocument(storage, reference) {
   const ref = parseRef(reference);
   const missing = reference === NULL_REFERENCE;
   const from = poolForReference(storage, ref);
@@ -165,6 +165,17 @@ export function planGameplay(storage, reference, roll) {
   } catch {
     return {notice:'Animation data could not be read safely.'};
   }
+  return {document,record,missing,from,ref,pointer};
+}
+
+export function currentGameplayAnimations(storage, reference) {
+  const {document} = readAnimationDocument(storage, reference);
+  return document ? document.characterAnimations ?? {} : null;
+}
+
+export function planGameplay(storage, reference, roll) {
+  const {document,record,missing,from,ref,pointer,notice} = readAnimationDocument(storage, reference);
+  if (notice) return {notice};
   const {animations, changes} = roll(document.characterAnimations ?? {});
   if (!changes.length) return {changes};
   const proposal = {...document, characterAnimations:animations};

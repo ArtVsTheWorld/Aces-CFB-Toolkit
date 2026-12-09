@@ -17,6 +17,7 @@ import {EquipmentSettingsCache} from './equipmentSettingsCache.js';
 import {PreparationSession} from './preparationSession.js';
 const preparation = new PreparationSession();
 const memory = new QuickstartMemory(workerData.memoryFile);
+const animationMemory = workerData.animationMemoryFile && new QuickstartMemory(workerData.animationMemoryFile,'Animation Memory');
 const reports = new ReportService(workerData.reportsDirectory);
 const reviews = new ReviewSnapshots(workerData.reviewsDirectory);
 const equipmentSettings=new EquipmentSettingsCache(workerData.memoryFile);
@@ -29,7 +30,7 @@ function assertPreparedSave(payload, actualFingerprint) {
 }
 
 async function execute(action, payload) {
-  const context = {...payload, quickstartMemory:memory};
+  const context = {...payload, quickstartMemory:memory, animationMemory};
   if (action === 'inspect') return cachedSaveSchema(payload.savePath, payload.schemaDirectory) ??
     inspectSaveSchema(payload.savePath, payload.schemaDirectory);
   if (action === 'snapshot') {
@@ -121,6 +122,10 @@ async function execute(action, payload) {
     equipmentSettings.clear();
     const {franchise} = await openCfb27Save(payload.savePath, payload.schemaPath);
     return memory.clear(await equipmentDynastyId(franchise));
+  }
+  if (action === 'clearAnimationMemory') {
+    const {franchise} = await openCfb27Save(payload.savePath, payload.schemaPath);
+    return animationMemory.clear(await equipmentDynastyId(franchise));
   }
   if (action === 'home') return readToolHomeContext(payload.savePath, payload.schemaPath);
   if (action === 'lines') return readSeasonLines(context);
