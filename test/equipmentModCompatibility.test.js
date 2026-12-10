@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { patchFreshmanEquipment, mulberry32 } from "../src/main/tools/equipment/core/patcher.js";
 import { applyGlobalEquipmentFixes } from "../src/main/tools/equipment/core/globalFixes.js";
 import { isBrandCompatibleItem, assignCompatibleBrandEquipment, guardBrandEquipment, BRAND_SLOTS } from "../src/main/tools/equipment/core/brandCompatibility.js";
+import { createCleatOutfitter } from "../src/main/tools/equipment/core/cleatPolicy.js";
 import { buildFacePaintPool, rollFacePaint, VANILLA_FACE_PAINT_OPTIONS, MOD_FACE_PAINT_ITEMS } from "../src/main/tools/equipment/core/facepaint.js";
 import { buildTeamApparel, buildRosterPlayerApparel } from "../src/main/tools/equipment/shared.js";
 import { normalizeEquipmentOptions } from "../src/main/tools/equipment/runner.js";
@@ -92,7 +93,7 @@ test("compatible item copying and restoration never retain stale source-item met
   target[0].loadoutElements.find(element => element.slotType === "LeftShoe").obsoleteItemMetadata = "old";
   const donor = { row: 1, visuals: { loadouts: loadouts(visual(kit(shoes.underarmour)).RawData) } };
   donor.visuals.loadouts[0].loadoutElements.find(element => element.slotType === "LeftShoe").donorItemMetadata = "new";
-  assignCompatibleBrandEquipment(target, { branding: "underarmour" }, [donor], [donor], () => 0);
+  createCleatOutfitter({})(target, { branding: "underarmour",position:'WR' }, [donor], [donor], () => 0);
   assert.equal(target[0].loadoutElements.find(element => element.slotType === "LeftShoe").obsoleteItemMetadata, undefined);
   const copied = target[0].loadoutElements.find(element => element.slotType === "LeftShoe");
   assert.equal(copied.donorItemMetadata, "new"); copied.itemAssetName = shoes.nike;
@@ -117,7 +118,7 @@ test("brand guard repairs known bad cleats and overrides, but preserves unverifi
   assert.deepEqual(guardBrandEquipment(custom, { branding: "underarmour" }, structuredClone(custom)), []);
   assert.equal(custom[0].loadoutElements.find(element => element.slotType === "LeftShoe").itemAssetName, "Custom_Original_Cleat");
   const badOriginal = loadouts(visual(kit(shoes.nike)).RawData); guardBrandEquipment(badOriginal, { branding: "underarmour" }, structuredClone(badOriginal));
-  assert.equal(badOriginal[0].loadoutElements.find(element => element.slotType === "LeftShoe").itemAssetName, shoes.underarmour);
+  assert.equal(badOriginal[0].loadoutElements.find(element => element.slotType === "LeftShoe").itemAssetName, shoes.nike);
 });
 
 test("external-save donors and recipient roster brands pass through the same compatibility stage", () => {

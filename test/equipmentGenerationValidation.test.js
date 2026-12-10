@@ -13,10 +13,11 @@ const get = (loadouts, slot) => loadouts[0].loadoutElements.find(item => item.sl
 const bluePink = "GearMouthpiece_PacifierDualHanging_Black4";
 
 test("repurposed cleats use verified current names instead of the older exported names", () => {
-  assert.equal(equipmentDisplayName("GearFootwear_shoe_mid_NikeAlphaMenacePro299Club"), "Nike Vapor Edge Pro 360 2 Spat");
-  assert.equal(equipmentDisplayName("GearFootwear_shoe_mid_NikeAlphaMenacePro"), "Nike Vapor Edge Pro 360 VC");
-  assert.equal(equipmentDisplayName("GearFootwear_shoeLowVintage_nike"), "Nike Foamposite Pro - School PE");
-  assert.equal(equipmentDisplayName("GearFootwear_shoe_Low_NikeVaporUntouchable2"), "Jordan 4 Alpha Menace");
+  const unlocked = {usingUnlockedMod:true};
+  assert.equal(equipmentDisplayName("GearFootwear_shoe_mid_NikeAlphaMenacePro299Club",unlocked), "Nike Vapor Edge Pro 360 2 Spat");
+  assert.equal(equipmentDisplayName("GearFootwear_shoe_mid_NikeAlphaMenacePro",unlocked), "Nike Vapor Edge Pro 360 VC");
+  assert.equal(equipmentDisplayName("GearFootwear_shoeLowVintage_nike",unlocked), "Nike Foamposite Pro - School PE");
+  assert.equal(equipmentDisplayName("GearFootwear_shoe_Low_NikeVaporUntouchable2",unlocked), "Jordan 4 Alpha Menace");
 });
 
 test("generated cleats require positive football-model eligibility, not shoe-slot or Player-role assumptions", () => {
@@ -25,8 +26,8 @@ test("generated cleats require positive football-model eligibility, not shoe-slo
     assert.ok(pool.length);
     for (const item of pool) { assert.equal(item.semantic.actualType, "football-cleat"); assert.ok(isBrandCompatibleItem("LeftShoe", item.itemName, brand)); }
   }
-  for (const name of ["GearFootwear_shoe_low_NikeAirMax90PlayLikeMad", "GearFootwear_shoe_low_Jordan5_99Club2", "GearFootwear_shoe_mid_AirJordanRetro199", "GearFootwear_shoe_low_AdidasUltraBoostMono", "GoodellRoger_SuitShoe"]) assert.equal(canGenerateItem(equipmentItem(name)), false, name);
-  assert.equal(isBrandCompatibleItem("LeftShoe", "GearFootwear_shoe_low_Jordan5_99Club2", "Nike"), true, "donor-copy compatibility is separate from generated pool eligibility");
+  for (const name of ["GearFootwear_shoe_low_NikeAirMax90PlayLikeMad", "GearFootwear_shoe_low_Jordan5_99Club2", "GearFootwear_shoe_mid_AirJordanRetro199", "GearFootwear_shoe_low_AdidasUltraBoostMono", "GoodellRoger_SuitShoe"]) assert.equal(canGenerateItem(equipmentItem(name,{usingUnlockedMod:true})), false, name);
+  assert.equal(isBrandCompatibleItem("LeftShoe", "GearFootwear_shoe_low_Jordan5_99Club2", "Nike",{usingUnlockedMod:true}), true, "manual Mapper compatibility is separate from automatic eligibility");
 });
 
 test("legacy invisible neckpad masks and NFL undersocks are excluded from generation, not existing gear recoloring", () => {
@@ -89,7 +90,7 @@ test("combined Unlocked/Raw generation checks one shared loadout and never stack
   let balaclavas = 0;
   for (const position of ["QB", "WR", "TE", "RG", "RE", "SS"]) for (let seed = 0; seed < 350; seed++) {
     const loadouts = gear(), state = createGeneratedEquipmentState(loadouts), rng = mulberry32(seed);
-    const vanilla = applyUnlockedRandomizerEquipment(loadouts, {position,branding:"Nike"},rng,0.65,state,undefined,true,{},"vanilla");
+    const vanilla = applyUnlockedRandomizerEquipment(loadouts, {position,branding:"Nike"},rng,0.65,state,undefined,true,{usingUnlockedMod:true},"vanilla");
     const a = applyUnlockedRandomizerEquipment(loadouts, { position, branding: "Nike" }, rng, 0.65, state);
     const b = applyRawRandomizerEquipment(loadouts, rng, 0.65, state, position);
     assert.deepEqual(enforceGeneratedEquipmentCompatibility(loadouts, state, position), []);
@@ -100,7 +101,7 @@ test("combined Unlocked/Raw generation checks one shared loadout and never stack
   assert.ok(balaclavas > 0, "mutual exclusion must not make balaclavas unreachable");
 });
 
-test("QBs can still donor-copy a balaclava and donor sneakers/undersocks are not globally removed", () => {
+test("QBs still donor-copy balaclavas and undersocks, and receive verified football cleats instead of donor sneakers", () => {
   const ref = row => (10).toString(2).padStart(15, "0") + row.toString(2).padStart(17, "0");
   const player = (row, year) => ({ FirstName: "Test", LastName: `${row}`, Position: "QB", SchoolYear: year, RedshirtStatus: "Eligible", OverallRating: 80, CharacterVisuals: ref(row), TeamIndex: 1, IsNIL: false });
   const elements = [element("FaceWear", "FaceGear_BalaclavaOverNose_White"), element("InnerPants", "GearLegBase_Socks_Under_NFL_White"), element("LeftShoe", "GearFootwear_shoe_low_NikeAirMax90PlayLikeMad"), element("RightShoe", "GearFootwear_shoe_low_NikeAirMax90PlayLikeMad")];
@@ -108,7 +109,10 @@ test("QBs can still donor-copy a balaclava and donor sneakers/undersocks are not
   const result = patchFreshmanEquipment([player(0, "Freshman"), player(1, "Senior")], visuals, 10, { top: 1, seed: 20, apply: true, usingUnlockedMod:true, unlockedItemChance:0, teamApparel: new Map([[1, "Nike"]]), mixedChance: 0, crossMixedChance: 0 });
   assert.equal(result.changes.length, 1);
   const copied = JSON.parse(visuals[0].RawData).loadouts;
-  for (const item of elements) assert.equal(get(copied, item.slotType), item.itemAssetName);
+  for (const item of elements.slice(0,2)) assert.equal(get(copied, item.slotType), item.itemAssetName);
+  assert.equal(get(copied,"LeftShoe"),get(copied,"RightShoe"));
+  assert.notEqual(get(copied,"LeftShoe"),elements[2].itemAssetName);
+  assert.equal(canGenerateItem(equipmentItem(get(copied,"LeftShoe"),{usingUnlockedMod:true})),true);
 });
 
 test("final compatibility restores only invalid generated additions and retains donor gear", () => {

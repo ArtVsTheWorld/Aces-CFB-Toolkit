@@ -7,6 +7,7 @@ import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
 import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
+import {cleatCatalog,cleatCatalogItem} from '../cleatCatalog.js';
 
 export const POOL_OWNERSHIP = JSON.parse(fs.readFileSync(new URL("../equipmentPoolOwnership.json", import.meta.url), "utf8"));
 const STOCK = POOL_OWNERSHIP.vanillaItems;
@@ -128,6 +129,16 @@ export function modPoolDefinitions(options) {
   });
   definitions.unlocked.push(category("lowestJerseys", "Lowest Rolled Jerseys",
     STANDARD_LOWEST_JERSEYS.map(asset=>equipmentItem(asset,{usingUnlockedMod:true})), {defaultChance:32}));
+  // Retain existing preset IDs, even when a shoe is now manual-only. The
+  // active shoe definition and height are checked at the actual roll.
+  for (const [pool, usingUnlockedMod] of [[vanilla,false],[definitions.unlocked,true]]) {
+    const entry = pool.find(category=>category.id==='cleats');
+    const verified = cleatCatalog({usingUnlockedMod}).filter(item=>item.origin===(usingUnlockedMod?'unlocked':'vanilla'));
+    const items = new Map(entry.items.map(item=>[item.itemName,item]));
+    for (const item of verified) items.set(item.itemName,equipmentItem(item.itemName,{usingUnlockedMod}));
+    entry.items = [...items.values()];
+    entry.defaultItems = verified.filter(item=>item.automatic).map(item=>item.itemName);
+  }
   // Menu-confirmed additions are available for explicit selection. Existing
   // category defaults and old presets keep their previous items and chances.
   for(const [id,label]of Object.entries(POOL_OWNERSHIP.additionalVanillaCategoryLabels??{})){
@@ -179,5 +190,15 @@ export function configuredModItems(pool, configuration, category) {
 }
 export const modCategoryChance = (configuration, category, fallback) => configuration?.[category]?.chance === undefined ? fallback : configuration[category].chance / 100;
 export function modPoolEditorCatalog(context) {
-  return Object.fromEntries(Object.entries(modPoolDefinitions(context)).map(([origin, categories]) => [origin, categories.map(category => ({ ...category, items: category.items.map(item => ({ value: item.itemName, label: equipmentMenuLabel(item.itemName,item.displayName,context,origin), ...(item.replacedByUnlocked?{replacedByUnlocked:true}:{}),...(item.disabledWithUnlocked?{disabledWithUnlocked:true}:{}),...(item.replacedByRaw?{replacedByRaw:true}:{}) })) }))]));
+  return Object.fromEntries(Object.entries(modPoolDefinitions(context)).map(([origin, categories]) =>
+    [origin,categories.map(category=>({...category,items:category.items.map(item=>{
+      const cleat = category.id==='cleats' ? cleatCatalogItem(item.itemName,context) : null;
+      return {
+        value:item.itemName,label:equipmentMenuLabel(item.itemName,item.displayName,context,origin),
+        ...(category.id==='cleats' ? {brand:cleat?.brand,height:cleat?.height,manualOnly:!cleat?.automatic} : {}),
+        ...(item.replacedByUnlocked?{replacedByUnlocked:true}:{}),
+        ...(item.disabledWithUnlocked?{disabledWithUnlocked:true}:{}),
+        ...(item.replacedByRaw?{replacedByRaw:true}:{})
+      };
+    })}))]));
 }

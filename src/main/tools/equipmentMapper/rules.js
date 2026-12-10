@@ -2,6 +2,8 @@ import MapperEditor from '../../../shared/mapperEditor.cjs';
 import {mapperDigest,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 import {equipmentSemantics,equipmentAssetIdentity} from '../equipment/catalog.js';
 import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatibility.js';
+import {cleatCatalogItem,SHOE_MODEL_SLOTS} from '../equipment/cleatCatalog.js';
+import {cleatEligible} from '../equipment/core/cleatPolicy.js';
 export const pairedMapperSlot=MapperEditor.pairedSlot;
 export function expandMapperRules(rules,items){
   return rules.flatMap((rule,index)=>{
@@ -76,7 +78,10 @@ export function mapperCategoryAssignments(players,rules,items,selections,resolut
       const loadout=matchingLoadouts(raw,rule,items,resolution,sameColorFamily)[0];
       if(!loadout)continue;
       const current=mapperElements(loadout.loadoutElements??[],resolution).find(e=>e.slotType===pool.slot),colors=equipmentSemantics(current?.itemAssetName,context)?.colors??[];
-      const eligible=pool.memberIds.map(id=>items.get(id)).filter(item=>item&&!item.assignmentIssue&&(!BRAND_SLOTS.has(pool.slot)||isBrandCompatibleItem(pool.slot,item.asset,player.branding))&&(!rule.preserveColor||!colors.length||JSON.stringify(item.colors)===JSON.stringify(colors)));
+      const eligible=pool.memberIds.map(id=>items.get(id)).filter(item=>item&&!item.assignmentIssue&&
+        (!BRAND_SLOTS.has(pool.slot)||isBrandCompatibleItem(pool.slot,item.asset,player.branding,context))&&
+        (!SHOE_MODEL_SLOTS.includes(pool.slot)||cleatEligible(cleatCatalogItem(item.asset,context),player))&&
+        (!rule.preserveColor||!colors.length||JSON.stringify(item.colors)===JSON.stringify(colors)));
       if(!eligible.length){picks.set(player.row,null);continue;}
       const key=JSON.stringify(eligible.map(i=>i.asset).sort());
       if(!groups.has(key))groups.set(key,{eligible,players:[]});groups.get(key).players.push(player);

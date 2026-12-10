@@ -302,7 +302,7 @@ function installPositionCopy(dialog) {
 function donorProvenanceMarkup(change) {
   const corrections = [...change.brandAssignments ?? [], ...change.brandCorrections ?? []];
   if (!corrections.length && !(change.fallbackNotes ?? []).length) return '';
-  return `<details class="randomizer-gear-details"><summary>Compatibility & Fallbacks</summary><dl>${corrections.map(item=>`<dt>${escapeHtml(item.slot)}</dt><dd>${escapeHtml(equipmentDisplayValueForUI(item.oldItem))} → ${escapeHtml(equipmentDisplayValueForUI(item.newItem))}<br>${escapeHtml(item.reason==='Compatible donor item'?'Used a donor item matching this player’s equipment brand.':'Substituted a compatible original or safe base item.')}</dd>`).join('')}</dl>${(change.fallbackNotes??[]).map(note=>`<p>${escapeHtml(note)}</p>`).join('')}</details>`;
+  return `<details class="randomizer-gear-details"><summary>Compatibility & Fallbacks</summary><dl>${corrections.map(item=>`<dt>${escapeHtml(item.slot)}</dt><dd>${escapeHtml(equipmentDisplayValueForUI(item.oldItem))} → ${escapeHtml(equipmentDisplayValueForUI(item.newItem))}<br>${escapeHtml(item.reason==='Compatible donor item'?'Used a donor item matching this player’s equipment brand.':item.reason??'Substituted a compatible item.')}</dd>`).join('')}</dl>${(change.fallbackNotes??[]).map(note=>`<p>${escapeHtml(note)}</p>`).join('')}</details>`;
 }
 function equipmentDisplayValueForUI(value) { return String(value ?? 'None'); }
 function helmetPopulationMarkup(audit) {

@@ -71,6 +71,8 @@ function buildCatalog(mods){
   const slots=cap?['GuardianCap']:[...new Set(known.slots)];
   const category=cap?'Guardian Caps':/^GuardianCap_RawLongDreadlocks/.test(known.itemName)?'Dreadlocks':/^GuardianCap_Raw.*SkullCap/.test(known.itemName)?'Skullcaps':oldCategory;
   const name=known.itemName==='GuardianCap_None'?'No Guardian Cap':equipmentMenuLabel(known.itemName,known.displayName??mapperItemName(known.itemName),context,known.origin),colors=equipmentSemantics(known.itemName,context)?.colors??[],brand=mapperBrandLabel(itemBrand(known)||'Universal'),variants=[];
+  const footwear = known.category==='Cleats' && known.catalogId!==undefined ?
+    {catalogId:known.catalogId,height:known.height,assetSource:known.assetSource} : {};
   const linkedLegs=isAceLegTattoo(known.itemName);
   for(const slot of slots){
    const id='catalog:'+slot+':'+known.itemName,element={slotType:slot,itemAssetName:known.itemName};
@@ -79,7 +81,7 @@ function buildCatalog(mods){
    if(linkedLegs)element.itemInstanceTag=known.itemName;
    const stockPlaycall=known.category==='Waist Playcall Band'&&known.origin==='vanilla';
    const dependent=isAcePantsStrings(known.itemName)||stockPlaycall?{WaistWearOverride:null}:{};
-   items.push({id,slot,asset:known.itemName,name,category,brand,colors,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||assignmentIssue?{legacy:true}:{}),...(assignmentIssue?{assignmentIssue}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
+   items.push({id,slot,asset:known.itemName,name,category,brand,colors,...footwear,side:/^(Left|Right)/.exec(slot)?.[1]??'Center',element,context:dependent,catalog:true,origin:required??'vanilla',wearers:[],usage:0,copyable:!presentationOnly,locations:[],...(linkedLegs?{linkedLegs:true,placement:known.placement}:{}),...(presentationOnly||assignmentIssue?{legacy:true}:{}),...(assignmentIssue?{assignmentIssue}:{}),...(category!==oldCategory?{legacyCategories:[{category:oldCategory,slot}]}:{})});
   }
   if(mods.eljax&&known.category==='Waist Playcall Band'&&known.origin==='vanilla'){
    const canonical=items.find(item=>item.id==='catalog:WaistWear:'+known.itemName);

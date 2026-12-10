@@ -25,6 +25,8 @@ import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from '.
 import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,fitAxiomVisor,helmetModel,isRareFacemask,rollCompatibleFacemask} from './helmets.js';
 import {specterItem} from '../specterInventory.js';
 import {DEFAULT_VISOR_FREQUENCIES} from './passSettings.js';
+import {cleatCatalog,cleatCatalogItem,SHOE_MODEL_SLOTS} from '../cleatCatalog.js';
+import {chooseAutomaticCleat,cleatEligible,createCleatOutfitter,keepExistingCleats,projectedCleatUsage,setCleatPair} from './cleatPolicy.js';
 import {positionGroup} from '../../../../shared/positionGroups.js';
 export { rollFacePaint } from "./facepaint.js";
 
@@ -160,7 +162,10 @@ function applyCatalogItem(loadouts, label, item, slots, changes, state, cleanApp
   if (!item) return;
   slots ??= item.slots;
   const oldItems = currentSlotItems(loadouts, slots);
-  for (const loadout of loadouts) setPairedSlot(loadout.loadoutElements, slots, item.itemName);
+  for (const loadout of loadouts) {
+    if (item.category==='Cleats') setCleatPair(loadout.loadoutElements,slots.map(slotType=>({slotType,itemAssetName:item.itemName})));
+    else setPairedSlot(loadout.loadoutElements, slots, item.itemName);
+  }
   // Equipment Truck's game-written elements carry no palette or morph data.
   // Do not carry an old donor sleeve's appearance overrides into a new design.
   if (cleanAppearance) for (const loadout of loadouts) for (const element of loadout.loadoutElements) {
@@ -252,7 +257,14 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
     const winner=rollConfiguredItem(elbowPool,item=>['LeftElbowWear','RightElbowWear'].some(slot=>canGenerateEquipment(loadouts,item,[slot],target.position,fitOptions)),rng,chance('elbowGear'),configuration.elbowGear),group=configuration.elbowGear.rollGroups.find(g=>g.items.includes(winner?.itemName));
     if(winner)applyAsymmetricElbowGear(loadouts,elbowPool.filter(i=>group.items.includes(i.itemName)),rng,changes,state,target.position,true,fitOptions);
   }else if (elbowPool.length && rng() < chance("elbowGear")) applyAsymmetricElbowGear(loadouts, elbowPool, rng, changes, state, target.position, Boolean(configuration),fitOptions);
-  rollItem("cleats", "Cleats", brandedEquipmentItems("Cleats", target.branding).filter(canGenerateItem), ["LeftShoe", "RightShoe"]);
+  const cleatContext = origin==='unlocked' && fitOptions.usingUnlockedMod===undefined ?
+    {...fitOptions,usingUnlockedMod:true} : fitOptions;
+  if (!loadouts.some(({loadoutElements})=>keepExistingCleats(loadoutElements,cleatContext))) {
+    const pool = selected('cleats',cleatCatalog(cleatContext)).map(item=>cleatCatalogItem(item.itemName,cleatContext)).filter(Boolean);
+    const cleats = rollConfiguredItem(pool,item=>cleatEligible(item,target),fitOptions.cleatRandom ?? rng,
+      chance('cleats'),configuration?.cleats,(items,random)=>chooseAutomaticCleat(items,target,random,fitOptions.cleatUsage));
+    if (cleats) applyCatalogItem(loadouts,'Cleats',equipmentItem(cleats.itemName,cleatContext),SHOE_MODEL_SLOTS,changes,state);
+  }
   const brandedGloves = brandedEquipmentItems("Gloves", target.branding).filter(item => /^GearHand_(?!None)/i.test(item.itemName));
   const teamColorGloves = brandedGloves.filter(item => /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName));
   if (allowGloves && target.position!=="QB") rollItem("gloves", "Gloves", configuration ? brandedGloves : teamColorGloves.length ? teamColorGloves : brandedGloves, ["LeftHandWear", "RightHandWear"]);
@@ -689,6 +701,10 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
   const facePaintPool = buildFacePaintPool([], options);
   const donorMods={...options,usingUnlockedMod};
   const donorAssetAllowed=asset=>canCopyDonorAsset(asset,donorMods);
+  const outfitCleats = createCleatOutfitter(donorMods);
+  const cleatUsageFor = projectedCleatUsage(playerRecords,visualsRecords,visualsTableId,{
+    ...donorMods,cleatRosterRows:options.cleatRosterRows ?? recipientRosterRows
+  });
   let neededSources=null;
   if(Object.keys(sourceOverrides).length){
     neededSources=new Set();
@@ -764,6 +780,12 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
 
     const brandCandidates = forceSources && crossEligible ? crossCandidates : crossPositionMixed ? [...baseCandidates, ...crossCandidates] : baseCandidates;
     const branded = assignCompatibleBrandEquipment(targetVisuals.loadouts, target, brandCandidates, usedDonors, rng,donorAssetAllowed);
+    const cleatRandom = mulberry32((seed ^ 0x434c4541 ^ row) >>> 0);
+    const cleatUsage = cleatUsageFor(row,record,targetVisuals.ref.row);
+    const preferredCleatDonors = [...usedDonors].reverse();
+    const footwear = outfitCleats(targetVisuals.loadouts,target,brandCandidates,preferredCleatDonors,cleatRandom,cleatUsage);
+    branded.audits.push(...footwear.audits);
+    for (const donor of footwear.donors) branded.donorUses.push({group:'brand-compatible cleats',donor});
     donorUses.push(...branded.donorUses.map(use => ({ group: use.group, donor: donorSummary(use.donor) })));
     const compatibilityOptions = {usingUnlockedMod,usingRawAccessoriesMod:options.usingRawAccessoriesMod===true,usingAceEquipmentMod:options.usingAceEquipmentMod===true,deferCutoffTowels:options.clearCutoffTowels===true};
     targetVisuals.loadouts.forEach(loadout => {
@@ -776,7 +798,8 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     const lowestOptions=options.usingAceEquipmentMod?{...options,preferLowestCompressionTee:preferLowestCompressionTee(seed,target.row)}:options;
     const alternate=usingUnlockedMod&&!options.usingAceEquipmentMod?{rng:mulberry32(seed^0x484f4f44^target.row)}:undefined;
     const waistRng=target.position==='QB'&&options.usingVanillaPool&&options.automaticWaistPlaycalls!==false?mulberry32((seed^0x57414953^target.row)>>>0):rng;
-    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,lowestOptions,lowestJerseyRng,lowestFits,alternate,waistRng);
+    const pools=donorOnly?{}:applyModdedRandomizerEquipment(targetVisuals.loadouts,target,rng,unlockedItemChance,generated,
+      {...lowestOptions,cleatRandom,cleatUsage},lowestJerseyRng,lowestFits,alternate,waistRng);
     if(kickerJerseyPool){
       pools.unlocked=[];
       generated.options=lowestOptions;
@@ -785,7 +808,7 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     let vanillaChanges=pools.vanilla??[],unlockedChanges=pools.unlocked??[],rawChanges=pools.raw??[],equipmentTruckChanges=pools.eljax??[],aceChanges=pools.ace??[];
     const noDrip = (!donorOnly||options.allowDonorOnlyNoDrip===true)&&noDripProfile && rng() < noDripChanceForPosition(target.position, options.noDripPercentages);
     const noDripChanges = noDrip ? applyNoDripEquipment(targetVisuals.loadouts, target.position).changes : [];
-    const brandCorrections = guardBrandEquipment(targetVisuals.loadouts, target, originalLoadouts);
+    const brandCorrections = guardBrandEquipment(targetVisuals.loadouts, target, originalLoadouts,{plannedCleats:true});
 
     targetVisuals.loadouts.forEach(loadout => { sleeveCompatibilityCorrections += enforceArmSleeveCompatibility(loadout.loadoutElements, compatibilityOptions).length; });
     const generatedCorrections = [...headbandCorrections, ...enforceGeneratedEquipmentCompatibility(targetVisuals.loadouts, generated, target.position)];
@@ -840,6 +863,9 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
       return {loadout:index,asset,source:origin?({vanilla:'CFB 27 Equipment Pool',unlocked:'Unlocked Equipment Pool',raw:'RAW Accessories Equipment Pool',eljax:'Equipment Truck Pool',ace:'Ace’s Equipment Additions'})[origin]:'Copied from donor',...(origin?{origin}:{})};
     });
     const newRawData = JSON.stringify(targetVisuals.parsed);
+    cleatUsage.update(targetVisuals.loadouts);
+    branded.audits = branded.audits.filter(audit => audit.loadout === undefined || uniformItem(
+      targetVisuals.loadouts[audit.loadout].loadoutElements,audit.slot) === audit.newItem);
     if (apply) targetVisuals.visual.RawData = newRawData;
     changes.push({ fallbackNotes: [...(!explicit&&!ownPositionCandidates.length ? ["Used position-family donors because no eligible same-position donor was available."] : []), ...(crossPositions.length && !crossEligible ? [explicit?"Other selected sources unavailable; used allowed own-position donors.":"Cross-position sources unavailable; used the normal donor pool."] : []), ...(usedDonors.some(donor => donor.bodyType !== target.bodyType) ? ["Kept body-dependent gear where donor and receiver builds differ."] : [])], target, donor: donorUses[0].donor, donorUses, mixed, crossPositionMixed, isFcs, visualsRow: targetVisuals.ref.row, newRawData, ...(accessoryColors?.color||accessoryColors?.sleeveNotes?.length?{accessoryColors}:{}), brandAssignments: branded.audits, brandCorrections, facePaint, ...(generatedCorrections.length ? { generatedCorrections } : {}), ...(options.usingVanillaPool ? { vanillaChanges } : {}), ...(usingUnlockedMod ? { unlockedChanges } : {}), ...(options.usingRawAccessoriesMod ? { rawChanges } : {}), ...(options.usingEquipmentTruckMod ? { equipmentTruckChanges } : {}), ...(options.usingAceEquipmentMod ? {aceChanges} : {}), ...(options.usingSpecterMod ? {specterChanges:finalGeneratedChanges(targetVisuals.loadouts,pools.specter??[],generated?.options)} : {}), ...(noDripProfile ? { noDrip, noDripChanges } : {}) });
     if (lowestFits.length) changes.at(-1).lowestFits = lowestFits;

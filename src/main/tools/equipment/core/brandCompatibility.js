@@ -1,14 +1,19 @@
 import { equipmentItem, itemBrand, normalBrand } from "../catalog.js";
 import {isEquipmentLineman,isQbGlove} from './positionRestrictions.js';
+import {cleatCatalogItem,SHOE_MODEL_SLOTS} from '../cleatCatalog.js';
+import {createCleatOutfitter} from './cleatPolicy.js';
 
 export const BRAND_SLOTS = new Set(["LeftHandWear", "RightHandWear", "LeftShoe", "RightShoe", "LeftShoeOverride", "RightShoeOverride"]);
-const GROUPS = [{ name: "gloves", slots: ["LeftHandWear", "RightHandWear"] }, { name: "cleats", slots: ["LeftShoe", "RightShoe", "LeftShoeOverride", "RightShoeOverride"] }];
-const BASE_CLEATS = Object.freeze({ nike: "GearFootwear_shoe_low_NikeVaporEdge", adidas: "GearFootwear_shoe_low_AdidasAdizero_LTA58", underarmour: "GearFootwear_shoe_low_UnderArmourBlurPro2025", jordan: "GearFootwear_shoe_low_AirJordan1VaporEdge", newbalance: "GearFootwear_shoe_low_NewBalance_Prodigy" });
+const GROUPS = [{ name: "gloves", slots: ["LeftHandWear", "RightHandWear"] }];
 const baseSlot = slot => slot.replace(/Override$/, "");
 const isShoe = slot => /Shoe/.test(slot);
 
-export function isBrandCompatibleItem(slot, asset, teamBrand) {
-  const brand = normalBrand(teamBrand), item = equipmentItem(asset);
+export function isBrandCompatibleItem(slot, asset, teamBrand, options) {
+  const brand = normalBrand(teamBrand), item = equipmentItem(asset,options);
+  if (SHOE_MODEL_SLOTS.includes(slot)) {
+    const cleat = options ? cleatCatalogItem(asset,options) : item;
+    return Boolean(brand && cleat?.catalogId !== undefined && cleat.brand === brand && cleat.slots.includes(slot));
+  }
   if (!brand || !item || !item.slots.includes(baseSlot(slot))) return false;
   if (isShoe(slot)) return item.category === "Cleats" && itemBrand(item) === brand && item.itemName.startsWith("GearFootwear_");
   if (item.category !== "Gloves") return false;
@@ -49,11 +54,31 @@ export function assignCompatibleBrandEquipment(loadouts, target, candidates, pre
   return { audits, donorUses };
 }
 
-export function guardBrandEquipment(loadouts, target, originalLoadouts) {
+export function guardBrandEquipment(loadouts, target, originalLoadouts, {plannedCleats=false,mods={}}={}) {
   const audits = [], brand = normalBrand(target.branding);
   if (!brand) return audits;
+  if (!plannedCleats) {
+    const outfit = createCleatOutfitter(mods);
+    for (const [index, {loadoutElements:elements}] of loadouts.entries()) {
+      const shoes = elements.filter(item=>SHOE_MODEL_SLOTS.includes(item.slotType));
+      if (!shoes.length || shoes.every(item=>isBrandCompatibleItem(item.slotType,item.itemAssetName,brand,mods))) continue;
+      const original = originalLoadouts[index]?.loadoutElements.filter(item=>SHOE_MODEL_SLOTS.includes(item.slotType));
+      if (original?.length) {
+        for (const shoe of original) {
+          const oldItem = shoes.find(item=>item.slotType===shoe.slotType)?.itemAssetName;
+          if (oldItem!==shoe.itemAssetName) audits.push({slot:shoe.slotType,oldItem:oldItem??'Missing',newItem:shoe.itemAssetName,reason:'Restored original shoe',loadout:index});
+        }
+        loadouts[index].loadoutElements = elements.filter(item=>!SHOE_MODEL_SLOTS.includes(item.slotType)).concat(structuredClone(original));
+      } else {
+        const result = outfit([loadouts[index]],{...target,position:target.position??'HB'},[],[],()=>0);
+        audits.push(...result.audits.map(audit=>({...audit,loadout:index})));
+      }
+    }
+  }
   loadouts.forEach((loadout, index) => {
     for (const slot of BRAND_SLOTS) {
+      if (SHOE_MODEL_SLOTS.includes(slot)) continue;
+      if (plannedCleats && slot.endsWith('ShoeOverride')) continue;
       const element = loadout.loadoutElements.find(item => item.slotType === slot);
       if (!element || isBrandCompatibleItem(slot, element.itemAssetName, brand)) continue;
       const original = originalLoadouts[index]?.loadoutElements.find(item => item.slotType === slot);
@@ -64,7 +89,7 @@ export function guardBrandEquipment(loadouts, target, originalLoadouts) {
       if (original && isBrandCompatibleItem(slot, original.itemAssetName, brand)) loadout.loadoutElements[loadout.loadoutElements.indexOf(element)] = structuredClone(original);
       else if (slot.endsWith("Override")) loadout.loadoutElements.splice(loadout.loadoutElements.indexOf(element), 1);
       else {
-        const replacement = isShoe(slot) ? BASE_CLEATS[brand] : "GearHand_None";
+        const replacement = "GearHand_None";
         if (!replacement || !isBrandCompatibleItem(slot, replacement, brand)) continue;
         element.itemAssetName = replacement;
       }

@@ -95,6 +95,9 @@ function reviewEquipmentReason(row, result) {
       changes.some(change => /cutoff/i.test(change.proposedValue))) return 'Cutoff pants are worn without a towel.';
   const note = changes.find(change => change.colorNote)?.colorNote;
   if (note) return note;
+  if (row.brandAssignments?.some(item=>item.reason==='Less-used same-brand donor cleats for team variety')) {
+    return 'Used a less common same-brand cleat from an eligible donor.';
+  }
   if (result.resultKind === 'equipment-reset') return 'Equipment was sourced from the official base-game roster.';
   if (result.resultKind === 'equipment-patcher') return 'These equipment slots matched the selected fixes.';
   if (row.donor) return 'The tool used a position-matched donor and checked the resulting outfit for compatibility.';

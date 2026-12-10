@@ -209,11 +209,11 @@ async function preview(context){
   settings.patcher.protectedTattoos=protectedTattoos;
   const draft=createVisualDraft(loaded.visuals,protectedTattoos);loaded.visuals=draft.table;
   const {teamNames,teamApparel,playerApparel,fcs,preparedDonors}=s,before=snapshotVisualRawData(loaded.visuals.records);
+  const recolorTeamNames=buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters);
   // Donor outfits stay frozen and selected donors never become recipients.
   const recordRows=new Map(loaded.players.records.map((record,row)=>[record,row]));
-  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:donor?.players.records ?? loaded.players.records,preparedDonors,recipientRosterRows:null,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
+  const randomized=progressRange(25, 55, () => patchFreshmanEquipment(loaded.players.records,loaded.visuals.records,loaded.visuals.header.tableId,{...settings.randomizer,clearCutoffTowels:true,deferAccessoryColors:true,deferLowestMidriff:true,seed,teamNames,teamApparel,playerApparel,donorPlayerRecords:donor?.players.records ?? loaded.players.records,preparedDonors,recipientRosterRows:null,cleatRosterRows:s.roster,cleatTeamNames:recolorTeamNames,eligiblePlayer:record=>s.pending.has(recordRows.get(record)),fcsTeamIndexes:fcs,top:settings.randomizer.top,mixedChance:.30,crossMixedChance:.10,unlockedItemChance:.10,apply:true}));
   const processed=new Set(randomized.changes.map(change=>change.target.row));
-  const recolorTeamNames=buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters);
   let {fixes,qbGlovePopulation}=finishQuickstartEquipment({players:loaded.players.records,visuals:loaded.visuals.records,visualsTableId:loaded.visuals.header.tableId,settings:{...settings,patcher:{...settings.patcher,deferLowestMidriff:true}},changes:randomized.changes,seed,rosterRows:s.roster,processedRows:processed,teamNames,recolorTeamNames,accessoryPalettes:equipmentTeamColors(loaded.teams.records),fcsTeamIndexes:fcs,donorRows:s.donorRows,dynastyId:s.snapshot.dynastyId,originalVisuals:before,runCorrections:action=>progressRange(55,82,action)});
   const limitHanging=()=>limitQuickstartHangingMouthpieces({players:loaded.players.records,visuals:loaded.visuals.records,
     visualsTableId:loaded.visuals.header.tableId,changes:randomized.changes,rosterRows:s.roster,originalVisuals:before,seed,settings});

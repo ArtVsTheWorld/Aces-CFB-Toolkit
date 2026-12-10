@@ -8,6 +8,7 @@ import { doubleSleeveColors, doubleSleeveVariant } from './doubleSleeves.js';
 import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_180_ITEMS,ACE_180_DISPLAY_NAMES,ACE_182_HEADBANDS,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
+import {ALL_CLEAT_SAVE_NAMES,cleatBaseItem,cleatCatalogItem} from './cleatCatalog.js';
 
 // Retired after an in-game report; do not offer or introduce this broken asset.
 export const RETIRED_EQUIPMENT_ITEMS = Object.freeze(new Set([...Object.keys(MapperEditor.retiredEquipment),...ACE_RETIRED_ITEMS]));
@@ -36,6 +37,8 @@ const menuLabels = JSON.parse(fs.readFileSync(new URL("./equipmentMenuLabels.jso
 // Use catalog labels at display boundaries. Pool and compatibility rules keep
 // their existing item definitions and stable IDs.
 export function equipmentMenuLabel(asset, fallback, options, origin) {
+  const cleat = cleatCatalogItem(asset,options) ?? cleatBaseItem(asset);
+  if (cleat) return cleat.displayName;
   if (options?.installedSources) options = equipmentModContext(options.installedSources);
   const key = String(asset ?? '').toLowerCase();
   if (origin === 'ace' && options?.usingAceEquipmentMod && Object.hasOwn(ACE_180_DISPLAY_NAMES,key)) return ACE_180_DISPLAY_NAMES[key];
@@ -169,6 +172,10 @@ const FIXED_MOUTHPIECE_COLORS = {
 };
 function catalogSemantics(item, overrides) {
   const semantic = {...describeEquipment(item), ...overrides};
+  if (item.catalogId !== undefined && item.category === 'Cleats') Object.assign(semantic,{
+    actualType:item.automatic ? 'football-cleat' : 'manual-footwear',
+    bodyRegion:'feet', playerEligible:true, poolEligible:item.automatic, colors:[]
+  });
   if(item.origin==='ace'&&item.slots.includes('NeckWear')&&semantic.actualType!=='headband')semantic.groups=['neckwear'];
   if(item.itemName.startsWith(ACE_QA_NECKLACE)) Object.assign(semantic,{groups:['neck-pad-necklace'],bodyRegion:'neck'});
   if(item.requiresAceQa&&item.category==='Elbow Wear') Object.assign(semantic,{actualType:'sweatband',bodyRegion:'elbow'});
@@ -191,11 +198,16 @@ acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
 const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable. The stock playcalls supersede their archived slot and source.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName)||item.category==='Waist Playcall Band')mergedItems.set(item.itemName,item);
+for (const asset of ALL_CLEAT_SAVE_NAMES) mergedItems.set(asset,cleatBaseItem(asset));
 for(const item of SPECTER_ITEMS){
   const base=mergedItems.get(item.baseHelmet);
   mergedItems.set(item.itemName,base?{...item,tags:[...base.tags]}:item);
 }
 export const EQUIPMENT_ITEMS = Object.freeze([...mergedItems.values()].filter(item=>!RETIRED_EQUIPMENT_ITEMS.has(item.itemName)).map(item => {
+  if (item.catalogId !== undefined && item.category === 'Cleats') return Object.freeze({...item,semantic:catalogSemantics(item)});
+  if (item.category === 'Cleats' && item.slots?.some(slot=>slot==='LeftShoe'||slot==='RightShoe')) {
+    item = {...item,displayOnly:true,assignmentIssue:'This footwear has no verified player-menu entry. Replace it to remove it from an outfit.'};
+  }
   const resolved = { ...item, displayName: sourcedInventory.displayNames[item.itemName] ?? item.displayName, ...GENERATION_METADATA.itemOverrides[item.itemName] };
   if (isRecolorableTowel(item.itemName)) resolved.themeColors = [towelColor(item.itemName)];
   if (unlocked097.cleatDisplayNames[item.itemName]) resolved.displayName = unlocked097.cleatDisplayNames[item.itemName];
@@ -256,8 +268,14 @@ const FACEPAINT_DISPLAY_NAMES = new Map([
 
 // Exact verified styles can reuse an asset ID. Consumers with installed-mod
 // information must use the matching label and requirement, not filename origin.
+const cleatPresentations = new WeakMap();
 export function equipmentForSelectedMods(item, options) {
   if (options?.installedSources) options=equipmentModContext(options.installedSources);
+  if (item.catalogId !== undefined && item.category === 'Cleats') {
+    const active = cleatCatalogItem(item.itemName,options) ?? cleatBaseItem(item.itemName);
+    if (!cleatPresentations.has(active)) cleatPresentations.set(active,Object.freeze({...active,semantic:catalogSemantics(active)}));
+    return cleatPresentations.get(active);
+  }
   if (usesAceCatalog(options)&&Object.hasOwn(ACE_QA_LEGACY_NECKLACES,item.itemName)) return {...item,legacyAceNecklace:true};
   if(options?.usingAceEquipmentMod&&item.itemName===UNLOCKED_ROLLED_HOODIE)return acePrimaryHoodie;
   if(options?.usingRawAccessoriesMod&&RAW_JAMO_BY_NAME.has(item.itemName))return RAW_JAMO_BY_NAME.get(item.itemName);
@@ -325,6 +343,7 @@ export function recolorEquipmentItem(itemName, theme, options) {
 // Return only verified variants. Callers that need to guarantee a specific
 // color must be able to distinguish a missing variant from an unchanged item.
 export function equipmentColorVariant(itemName, theme, options, { singleColor = false } = {}) {
+  if (cleatBaseItem(itemName)) return null;
   const aceActive = options?.usingAceEquipmentMod === true;
   if (doubleSleeveColors(itemName) && aceActive) {
     return doubleSleeveVariant(itemName, theme, { singleColor, teamOuterOnly: options?.restrictDoubleSleeves });
@@ -420,7 +439,7 @@ export const normalBrand = value => {
 export function itemBrand(item) {
   for (const tag of item?.tags ?? []) {
     const brand = normalBrand(tag);
-    if (["nike", "adidas", "jordan", "underarmour", "newbalance", "generic"].includes(brand)) return brand;
+    if (["nike", "adidas", "jordan", "underarmour", "newbalance", "pony", "generic"].includes(brand)) return brand;
   }
   return "";
 }

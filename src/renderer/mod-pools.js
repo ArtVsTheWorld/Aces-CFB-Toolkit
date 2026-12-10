@@ -28,6 +28,15 @@ function openModPoolEditor(origin, prepared) {
   const body = dialog.querySelector(".configuration-body");
   body.innerHTML = `${origin === "ace" ? "" : `<p class="notice">${origin === "vanilla" ? "Standard game equipment. No equipment mod required. Some equipment mods replace standard styles; marked choices are skipped when the replacing mod is selected." : origin === "eljax" ? "Requires GameDay Gear v2.0+ (ELJAX's Equipment Truck) by ElJax YT." : origin === "raw" ? "Requires RAW Accessories v3.2.1+ by Delonte RAW." : "Requires CFB27 Unlocked v0.99+ by Orckestra."}</p>`}${modPoolCategoryMarkup(origin, categories)}<input type="search" class="input" data-pool-search aria-label="Find an equipment item" placeholder="Find an item…"><div class="actions"><button class="button secondary" type="button" data-pool-all>Select All</button><button class="button secondary" type="button" data-pool-clear>Clear</button><button class="button secondary" type="button" data-pool-defaults>Default Category</button></div><p data-pool-count></p><p class="notice" data-pool-migrated hidden></p><div class="mod-pool-items" data-pool-items></div>`;
   const categoryControl = body.querySelector("[data-pool-category]"), chance = body.querySelector("[data-pool-chance]"), search = body.querySelector("[data-pool-search]"), error = dialog.querySelector("[data-config-error]");
+  const shoeBrands = {adidas:'Adidas',jordan:'Jordan',newbalance:'New Balance',nike:'Nike',pony:'Pony',underarmour:'Under Armour',generic:'Generic'};
+  const shoeHeights = {low:'Low',mid:'Mid',high:'High',review:'Review'};
+  const shoeFilters = document.createElement('div');
+  shoeFilters.className = 'compact-grid';
+  const optionList = list=>Object.entries(list).map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+  shoeFilters.innerHTML = `<label>Cleat Brand<select data-pool-brand><option value="">All Brands</option>${optionList(shoeBrands)}</select></label>
+    <label>Cleat Height<select data-pool-height><option value="">All Heights</option>${optionList(shoeHeights)}</select></label>`;
+  search.before(shoeFilters);
+  const brand = shoeFilters.querySelector('[data-pool-brand]'), height = shoeFilters.querySelector('[data-pool-height]');
   const validate = () => {
     const invalid = categories.find(category => !Number.isInteger(draft[category.id].chance) || draft[category.id].chance < 0 || draft[category.id].chance > 100 || draft[category.id].items.some(id => !category.items.some(item => item.value === id)));
     const message = invalid ? `${invalid.label}: use a whole percentage from 0 through 100 and supported items only.` : "";
@@ -39,9 +48,11 @@ function openModPoolEditor(origin, prepared) {
     const groups=draft[active].rollGroups, note=body.querySelector('[data-pool-migrated]');
     note.hidden=!groups;note.textContent=groups?'Your saved items keep their previous percentages, shown beside their names. Changing Category Chance gives every selected item that percentage.':'';
     const category = categories.find(category => category.id === active), choices = draft[active], query = search.value.trim().toLowerCase(), selected = new Set(choices.items);
-    const items = category.items.filter(item => `${item.label} ${item.value}`.toLowerCase().includes(query));
+    shoeFilters.hidden = active!=='cleats';
+    const items = category.items.filter(item => `${item.label} ${item.value}`.toLowerCase().includes(query) &&
+      (shoeFilters.hidden || (!brand.value||item.brand===brand.value)&&(!height.value||item.height===height.value)));
     body.querySelector("[data-pool-count]").textContent = `${selected.size} of ${category.items.length} selected · ${items.length} shown. Clear prevents new additions in this category.`;
-    body.querySelector("[data-pool-items]").innerHTML = items.length ? items.map(item => `<label class="mod-pool-item ${selected.has(item.value) ? "selected" : ""}"><input type="checkbox" data-pool-item="${escapeHtml(item.value)}" ${selected.has(item.value) ? "checked" : ""}><span>${escapeHtml(item.label)}${choices.rollGroups?` · ${choices.rollGroups.find(g=>g.items.includes(item.value))?.chance??choices.chance}%`:''}${origin==='vanilla'&&item.replacedByUnlocked&&installedEquipmentSources().unlocked?' · Use the Unlocked pool for this style':''}${origin==='vanilla'&&item.disabledWithUnlocked&&installedEquipmentSources().unlocked?' · Unavailable with Unlocked':''}${origin==='vanilla'&&item.replacedByRaw&&installedEquipmentSources().raw?' · RAW replaces this style':''}</span></label>`).join("") : '<p class="muted">No matching items.</p>';
+    body.querySelector("[data-pool-items]").innerHTML = items.length ? items.map(item => `<label class="mod-pool-item ${selected.has(item.value) ? "selected" : ""}"><input type="checkbox" data-pool-item="${escapeHtml(item.value)}" ${selected.has(item.value) ? "checked" : ""} ${item.manualOnly?'disabled':''}><span>${escapeHtml(item.label)}${item.height?' · '+shoeHeights[item.height]:''}${item.manualOnly?' · Skipped by automatic rolls':''}${choices.rollGroups?` · ${choices.rollGroups.find(g=>g.items.includes(item.value))?.chance??choices.chance}%`:''}${origin==='vanilla'&&item.replacedByUnlocked&&installedEquipmentSources().unlocked?' · Use the Unlocked pool for this style':''}${origin==='vanilla'&&item.disabledWithUnlocked&&installedEquipmentSources().unlocked?' · Unavailable with Unlocked':''}${origin==='vanilla'&&item.replacedByRaw&&installedEquipmentSources().raw?' · RAW replaces this style':''}</span></label>`).join("") : '<p class="muted">No matching items.</p>';
     body.querySelectorAll("[data-pool-item]").forEach(input => input.addEventListener("change", () => { const items = new Set(draft[active].items); if (input.checked) items.add(input.dataset.poolItem); else items.delete(input.dataset.poolItem); draft[active].items = [...items]; if(draft[active].rollGroups){for(const g of draft[active].rollGroups)g.items=g.items.filter(id=>items.has(id));if(input.checked&&!draft[active].rollGroups.some(g=>g.items.includes(input.dataset.poolItem)))draft[active].rollGroups.push({chance:draft[active].chance,items:[input.dataset.poolItem]});} input.closest("label").classList.toggle("selected", input.checked); body.querySelector("[data-pool-count]").textContent = `${items.size} of ${category.items.length} selected · ${body.querySelectorAll("[data-pool-item]").length} shown. Clear prevents new additions in this category.`; validate(); }));
   };
   const render = () => {
@@ -62,7 +73,7 @@ function openModPoolEditor(origin, prepared) {
       : active === "wristGear" ? "Adds selected wrist gear only when the sleeves leave room. Large glove tape is used only for DL, OL, LB, TE and FB. Existing donor gear can still be copied."
       : active === "towels" ? (origin==='ace' ? "Black towels start at 0%. Players can still get compatible towels from donors." : origin==='unlocked' ? "String Towels roll only for WR, CB and safeties. The default chance is 1%. Existing donor towels follow the normal donor rules." : "Adds one of the selected towel positions. The default chance is 1%. Existing donor towels follow your normal donor settings.")
       : active === "tattoos" ? "Share of each team’s eligible players to have tattoos. Existing tattoos count toward that share. Choose which Ace arm and leg designs can be added alongside the standard arm designs."
-      : active === "cleats" ? "Only selected items compatible with the player's apparel brand may be picked. No compatible items means this category is skipped."
+      : active === "cleats" ? "Selected cleats must match the player’s team brand and position. Review shoes are available for manual selection in Equipment Mapper."
       : "Chance for this category to receive an additional item. Selected items are equally likely when compatible; position and outfit safeguards still apply. 0% disables this category.";
     renderItems(); validate();
   };
@@ -70,7 +81,9 @@ function openModPoolEditor(origin, prepared) {
   const updateChance = () => { delete draft[active].rollGroups; body.querySelector('[data-pool-migrated]').hidden=true; draft[active].chance = chance.value === "" ? NaN : Number(chance.value); renderItems(); validate(); };
   chance.addEventListener("input", updateChance); chance.addEventListener("change", updateChance);
   search.addEventListener("input", renderItems);
-  body.querySelector("[data-pool-all]").addEventListener("click", () => { draft[active].items = categories.find(category => category.id === active).items.map(item => item.value); if(draft[active].rollGroups){const assigned=new Set(draft[active].rollGroups.flatMap(g=>g.items)),extra=draft[active].items.filter(id=>!assigned.has(id));if(extra.length)draft[active].rollGroups.push({chance:draft[active].chance,items:extra});} renderItems(); validate(); });
+  brand.addEventListener('change',renderItems);
+  height.addEventListener('change',renderItems);
+  body.querySelector("[data-pool-all]").addEventListener("click", () => { const current = new Set(draft[active].items); draft[active].items = categories.find(category => category.id === active).items.filter(item=>!item.manualOnly||current.has(item.value)).map(item => item.value); if(draft[active].rollGroups){const assigned=new Set(draft[active].rollGroups.flatMap(g=>g.items)),extra=draft[active].items.filter(id=>!assigned.has(id));if(extra.length)draft[active].rollGroups.push({chance:draft[active].chance,items:extra});} renderItems(); validate(); });
   body.querySelector("[data-pool-clear]").addEventListener("click", () => { draft[active].items = []; delete draft[active].rollGroups; renderItems(); validate(); });
   body.querySelector("[data-pool-defaults]").addEventListener("click", () => { draft[active] = defaults()[active]; render(); });
   dialog.querySelector("[data-config-reset]").addEventListener("click", () => { draft = defaults(); render(); });

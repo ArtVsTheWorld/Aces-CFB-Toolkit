@@ -47,7 +47,7 @@ function compatible(elements,changedSlots,player,originalElements,options={},req
   }
   const mismatches = changedSlots.flatMap(slot => {
     const asset = get(slot);
-    if (!BRAND_SLOTS.has(slot) || !active(asset) || isBrandCompatibleItem(slot,asset,player.branding)) return [];
+    if (!BRAND_SLOTS.has(slot) || !active(asset) || isBrandCompatibleItem(slot,asset,player.branding,options)) return [];
     return [{slot,asset,item:equipmentDisplayName(asset,options),brand:itemBrand(equipmentItem(asset,options))}];
   });
   const introduced=introducedMapperConflicts(elements,originalElements,player.position,options);
@@ -55,7 +55,7 @@ function compatible(elements,changedSlots,player,originalElements,options={},req
   if (!mismatches.length) return null;
   const team = normalBrand(player.branding);
   if (!['nike','jordan','adidas','underarmour','newbalance'].includes(team) || mismatches.some(item =>
-      !item.brand || item.brand === 'generic' || !requestedSlots.includes(item.slot) || !isBrandCompatibleItem(item.slot,item.asset,item.brand))) {
+      !item.brand || item.brand === 'generic' || !requestedSlots.includes(item.slot) || !isBrandCompatibleItem(item.slot,item.asset,item.brand,options))) {
     return {editOrSkip:true,reason:'The requested gear or the team apparel brand could not be verified.'};
   }
   const teamBrand = mapperBrandLabel(team);
