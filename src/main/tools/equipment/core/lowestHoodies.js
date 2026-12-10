@@ -1,6 +1,7 @@
 import { positionGroup } from '../../../../shared/positionGroups.js';
 import { equipmentColorVariant, equipmentItem } from '../catalog.js';
-import { inferAccessoryColor } from './accessoryColors.js';
+import { inferAccessoryColor, updateAccessoryColorAudit } from './accessoryColors.js';
+import { undershirtSleeveMatcher } from './undershirtSleeves.js';
 import { shuffledFrequencyCandidates } from './frequency.js';
 import { canGenerateEquipment } from './generatedCompatibility.js';
 import { fitLowestLoadouts, isSleevelessHoodie, LOWEST_JERSEYS, putLowestUndershirt } from './lowestJerseyFit.js';
@@ -12,6 +13,7 @@ const field = parsed => parsed.loadouts.filter(outfit => outfit.loadoutType === 
 
 export function makeLowestHoodiePlan(changes, read, options, rng) {
   const covered = new Set(), regular = new Map(), hoodies = new Map();
+  const sleeveMatcher = undershirtSleeveMatcher(options);
   const requests = [], spares = new Map();
   for (const change of changes) {
     if (change.previouslyWoreLowest || (!change.lowestFits?.length && !change.lowestAlternate)) continue;
@@ -45,7 +47,8 @@ export function makeLowestHoodiePlan(changes, read, options, rng) {
           if (outer) outer.itemAssetName=jersey;
           else loadoutElements.push({slotType:'OuterShirt',itemAssetName:jersey});
         }
-        proposal={change,fits,raw:JSON.stringify(parsed),group,hoodie:fits.some(fit=>isSleevelessHoodie(fit.shirt)),
+        const sleeveMatch = sleeveMatcher.match(loadouts);
+        proposal={change,fits,sleeveMatch,options,raw:JSON.stringify(parsed),group,hoodie:fits.some(fit=>isSleevelessHoodie(fit.shirt)),
           addition:{category:'Lowest rolled jersey',slots:['OuterShirt'],oldItems,newItem:jersey,displayName:item.displayName}};
       }
     }
@@ -82,7 +85,10 @@ export function makeLowestHoodiePlan(changes, read, options, rng) {
   return {covered,regular,hoodies};
 }
 
-export function applyLowestPromotion({change,fits,addition}) {
+export function applyLowestPromotion({change,fits,addition,sleeveMatch,options}) {
   change.lowestFits=fits;
   change.unlockedChanges.push(addition);
+  if (sleeveMatch.changes.length) updateAccessoryColorAudit(change,sleeveMatch.changes,options);
+  if (sleeveMatch.notes.length) change.lowestSleeveNotes = sleeveMatch.notes;
+  if (sleeveMatch.changes.length) change.lowestSleeveEdits = sleeveMatch.changes;
 }

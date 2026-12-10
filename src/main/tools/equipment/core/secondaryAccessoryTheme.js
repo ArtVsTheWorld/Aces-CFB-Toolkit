@@ -5,6 +5,7 @@ import { EVEN_ACCESSORY_COLOR_WEIGHTS, isArmTape, isWristTape, legLayerColorVari
 import SecondaryAccessoryTheme from '../../../../shared/secondaryAccessoryTheme.cjs';
 import { isRecolorableBalaclava } from './balaclavaColors.js';
 import { accessoryColorSlot, neutralAccessorySlots } from '../teamAccessoryColors.js';
+import { undershirtSleeveMatcher } from './undershirtSleeves.js';
 
 const allowedAccents = {
   white: ['primary', 'secondary'],
@@ -29,6 +30,7 @@ const sleeveFallbacks = [
 
 export function createAccessoryThemeRecolorer(options = {}) {
   const settings = SecondaryAccessoryTheme.normalize(options.secondaryAccessoryTheme);
+  const sleeveMatcher = undershirtSleeveMatcher(options);
   const variants = new Map();
   function variant(piece, color, asset = piece.element.itemAssetName, singleColor = false) {
     const key = [piece.slot, asset, color, singleColor].join('\0');
@@ -116,10 +118,11 @@ export function createAccessoryThemeRecolorer(options = {}) {
       .map(element => ({ loadout: index, element, slot: slotOf(element), original: element.itemAssetName })));
     const pairs = [], coupled = new Set(), chosen = new Set(), pairingChanges = [];
     const sleevePairs = [], sleeveNotes = [], pairedSleeves = new Set();
+    const linkedSleeves = new Set(loadouts.flatMap(({loadoutElements}) => sleeveMatcher.linked(loadoutElements)));
     for (const piece of pieces) if (explicitItems.has(piece.original)) chosen.add(piece.element);
     if (options.pairArmSleeves) {
       for (const [index] of loadouts.entries()) {
-        const sleeves = pieces.filter(piece => piece.loadout === index && worn(piece.original) &&
+        const sleeves = pieces.filter(piece => piece.loadout === index && !linkedSleeves.has(piece.element) && worn(piece.original) &&
           groupOf(piece) === 'sleeves' && equipmentItem(piece.original, options));
         if (sleeves.length !== 2 || sleeves[0].slot === sleeves[1].slot) continue;
         sleevePairs.push(sleeves);
@@ -135,7 +138,8 @@ export function createAccessoryThemeRecolorer(options = {}) {
       pairs.push(pair);
       for (const piece of pair.pieces) coupled.add(piece.element);
     }
-    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlotColors, options, new Set([...coupled, ...chosen, ...pairedSleeves]),mainAppearance);
+    recolorPlayerAccessories(loadouts, mainColor, tapeColor, tapeSlotColors, options,
+      new Set([...coupled, ...chosen, ...pairedSleeves, ...linkedSleeves]),mainAppearance);
 
     for (const pair of pairs) {
       const colors = Object.keys(allowedAccents);
@@ -172,7 +176,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
     const wornGroups = new Map();
     if (accentWeights && settings.enabled && settings.chance > 0) {
       for (const piece of pieces) {
-        if (!worn(piece.original)) continue;
+        if (!worn(piece.original) || linkedSleeves.has(piece.element)) continue;
         const group = coupled.has(piece.element) ? 'undershirt' : groupOf(piece);
         if (!(settings.weights[group] > 0)) continue;
         if (!wornGroups.has(group)) wornGroups.set(group, []);
@@ -208,6 +212,7 @@ export function createAccessoryThemeRecolorer(options = {}) {
       if (groups.size) accentColor = color;
     }
 
+    sleeveNotes.push(...sleeveMatcher.match(loadouts).notes);
     const replacements = new Map();
     const edits = [];
     for (const { loadout, slot, original, element } of pieces) {
@@ -251,23 +256,25 @@ function clothGroupLabel(pieces) {
   return covers.length ? 'Undershirt and ' + covers.join(' and ') : 'Undershirt';
 }
 
-export function accessoryThemePreview(theme, raw) {
-  if (!theme) return null;
-  const plannedGroups = Object.entries(theme.groups);
-  const pairingChanges = theme.pairingChanges ?? [];
-  const sleeveNotes = theme.sleeveNotes ?? [];
-  if (!plannedGroups.length && !theme.unmatchedPairs.length && !pairingChanges.length && !sleeveNotes.length) return { mainColor: theme.mainColor, accentColor: null, groups: [] };
-  const loadouts = (JSON.parse(raw)?.loadouts ?? []).filter(loadout => loadout?.loadoutType === 'PlayerOnField' && Array.isArray(loadout.loadoutElements));
+export function accessoryThemePreview(theme, raw, extraSleeveNotes = []) {
+  if (!theme && !extraSleeveNotes.length) return null;
+  const plannedGroups = Object.entries(theme?.groups ?? {});
+  const pairingChanges = theme?.pairingChanges ?? [];
+  const unmatchedPairs = theme?.unmatchedPairs ?? [];
+  const sleeveNotes = [...(theme?.sleeveNotes ?? []), ...extraSleeveNotes];
+  if (!plannedGroups.length && !unmatchedPairs.length && !pairingChanges.length && !sleeveNotes.length) return { mainColor: theme.mainColor, accentColor: null, groups: [] };
+  const loadouts = (JSON.parse(raw ?? 'null')?.loadouts ?? []).filter(loadout => loadout?.loadoutType === 'PlayerOnField' && Array.isArray(loadout.loadoutElements));
   const remains = pieces => pieces.every(({ loadout, slot, asset }) => loadouts[loadout]?.loadoutElements
     .some(element => slotOf(element) === slot && element.itemAssetName === asset));
   const groups = plannedGroups.filter(([, pieces]) => remains(pieces)).map(([id, pieces]) =>
     id === 'undershirt' ? clothGroupLabel(pieces) : SecondaryAccessoryTheme.groups[id]);
   const notes = [];
-  for (const pair of theme.unmatchedPairs.filter(remains)) notes.push(`${clothGroupLabel(pair)} kept their colors because a verified shared cloth color could not be applied.`);
+  for (const pair of unmatchedPairs.filter(remains)) notes.push(`${clothGroupLabel(pair)} kept their colors because a verified shared cloth color could not be applied.`);
   notes.push(...new Set(sleeveNotes.filter(({pieces}) => remains(pieces)).map(({note}) => note)));
   notes.push(...new Set(pairingChanges.filter(piece => remains([piece])).map(piece => piece.note)));
+  if (!theme && !notes.length) return null;
   return {
-    mainColor: theme.mainColor, accentColor: groups.length ? theme.accentColor : null, groups,
+    mainColor: theme?.mainColor ?? null, accentColor: groups.length ? theme.accentColor : null, groups,
     ...(notes.length ? { note: notes.join(' ') } : {}),
   };
 }

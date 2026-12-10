@@ -1361,7 +1361,7 @@ function bindJerseyResultView(root) { root.querySelectorAll("[data-jersey-view]"
 function equipmentCorrectionTitle(type) { return ({ "Bear’s Pads sleeve fit": "Bear’s Pads Sleeve Fit", "Remove handwarmers": "Remove Handwarmers", "helmet accessory compatibility": "Helmet Accessory Compatibility", pants: "Above-Knee Pants", helmet: "Helmets and Facemasks", "rolled jersey": "Rolled-Jersey Undershirts", socks: "Mid-Sock Replacement", "CFB27 Unlocked socks": "Unlocked Sock Styles", "equipment compatibility": "Equipment Compatibility", "Nike thigh pads": "Nike Thigh Pads", visor: "Visors", "Oakley visor replacement": "Oakley Visor Replacement", "CFB27 Unlocked mouthpiece": "CFB27 Unlocked Mouthpiece", "CFB27 Unlocked mouthpiece colors": "Existing Mouthpiece Colors", "CFB27 Unlocked recolor": "CFB27 Unlocked Recolor", "CFB27 Unlocked tattoo": "CFB27 Unlocked Tattoo" })[type] ?? type; }
 function equipmentAccessoryThemeMarkup(theme) {
   if (!theme) return "";
-  return `<p class="equipment-player-meta"><strong>Accessory theme</strong> · ${escapeHtml(SecondaryAccessoryTheme.describe(theme))}</p>
+  return `${theme.mainColor ? `<p class="equipment-player-meta"><strong>Accessory theme</strong> · ${escapeHtml(SecondaryAccessoryTheme.describe(theme))}</p>` : ''}
     ${theme.note ? `<p class="notice">${escapeHtml(theme.note)}</p>` : ""}`;
 }
 function equipmentPlayerDetails(change, randomizer) {

@@ -250,8 +250,15 @@ async function preview(context){
     const newRaw=sf(loaded.visuals.records[change.visualsRow],'RawData'),oldRaw=before.get(change.visualsRow);
     const finalLoadouts=JSON.parse(newRaw).loadouts.filter(l=>l.loadoutType==='PlayerOnField');
     const theme = accessoryThemes.get(change.target.row);
-    for(const key of QUICKSTART_POOL_CHANGE_KEYS)change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext,theme?.edits);
-    const accessoryTheme = accessoryThemePreview(theme, newRaw);
+    const lateSleeveEdits = change.lowestSleeveEdits ?? [];
+    const recolors = [...(theme?.edits ?? []).map(edit => {
+      const late = lateSleeveEdits.find(candidate => candidate.loadout === edit.loadout &&
+        candidate.slot === edit.slot && candidate.oldItem === edit.newItem);
+      return late ? {...edit,newItem:late.newItem} : edit;
+    }), ...lateSleeveEdits];
+    for(const key of QUICKSTART_POOL_CHANGE_KEYS)change[key]=finalGeneratedChanges(finalLoadouts,change[key]??[],displayContext,recolors);
+    const accessoryTheme = accessoryThemePreview(theme, newRaw,
+      [...(change.accessoryColors?.sleeveNotes ?? []), ...(change.lowestSleeveNotes ?? [])]);
     const {newRawData,noDrip,noDripChanges,...audit}=change;
     const towelRemovals = cutoffTowels.get(change.target.row) ?? [];
     donorAudits.set(change.target.row, {...audit, ...(accessoryTheme ? {accessoryTheme} : {}),

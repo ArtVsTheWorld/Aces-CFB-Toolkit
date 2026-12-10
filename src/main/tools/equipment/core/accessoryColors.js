@@ -5,6 +5,7 @@ import {enforceEquipmentCompatibility} from './compatibility.js';
 import {isArmTape,isWristTape} from './recolor.js';
 import {modPoolDefinitions} from './modPools.js';
 import { isRecolorableBalaclava } from './balaclavaColors.js';
+import { undershirtSleeveMatcher } from './undershirtSleeves.js';
 
 const colors=['white','black','primary','secondary'];
 const slots=new Set(['InnerShirt','InnerPants','LeftArmWear','RightArmWear','LeftWristWear','RightWristWear','LeftElbowWear','RightElbowWear','LeftBicepWear','RightBicepWear','LeftHandWear','RightHandWear','LeftSpat','RightSpat','NeckWear','Neckpad','FaceWear','WaistWear','GuardianCap']);
@@ -39,6 +40,7 @@ export function inferAccessoryColor(elements, context, mapperItem) {
 // or random rolls. Fixed/custom colors, shoes, mouthpieces and facepaint stay put.
 export function createAccessoryColorCoordinator(options={}){
   const context={usingUnlockedMod:options.usingUnlockedMod===true,usingRawAccessoriesMod:options.usingRawAccessoriesMod===true,usingEquipmentTruckMod:options.usingEquipmentTruckMod===true,usingAceEquipmentMod:options.usingAceEquipmentMod===true,restrictDoubleSleeves:!options.quickstartFinishesGear},cache=new Map();
+  const sleeveMatcher = undershirtSleeveMatcher(options);
   const selected=new Map(),defaults=options.modPools?modPoolDefinitions(options):{};
   for(const [origin,categories]of Object.entries(options.modPools??{})){
     if(origin==='_version')continue;
@@ -65,6 +67,13 @@ export function createAccessoryColorCoordinator(options={}){
   }
   return (loadouts,change={})=>{
     const onField=(Array.isArray(loadouts)?loadouts:[]).filter(l=>l?.loadoutType==='PlayerOnField'&&Array.isArray(l.loadoutElements)),pieces=[],towels=[],provenance=new Map();
+    const linked = new Set(onField.flatMap(({loadoutElements}) => sleeveMatcher.linked(loadoutElements)));
+    const finish = (color,changes=[]) => {
+      const sleeves = sleeveMatcher.match(onField);
+      changes.push(...sleeves.changes);
+      updateAccessoryColorAudit(change,changes,context);
+      return {color,changes,...(sleeves.notes.length ? {sleeveNotes:sleeves.notes} : {})};
+    };
     for(const [origin,list]of Object.entries(poolLists))for(const addition of change[list]??[])for(const slot of addition.slots??[])for(const asset of addition.newItem.split(' + '))provenance.set(slot+'\0'+asset,origin);
     for(const [index,l]of onField.entries())for(const element of l.loadoutElements){
       const slot=slotOf(element),asset=element.itemAssetName;
@@ -75,29 +84,28 @@ export function createAccessoryColorCoordinator(options={}){
       const choices=new Map([...family].filter(([,value])=>value===asset||!selection||selection.has(value)));
       pieces.push({index,element,slot,asset,choices,tape:isTape(slot,asset,context)});
     }
-    if(!pieces.length)return {color:null,changes:[]};
+    if(!pieces.length)return finish(null);
     // Prefer a color that can cover the most pieces. Within that, keep the
     // player's dominant accessory color; tape is only the tie-breaker/fallback.
     const unique=[...new Map(pieces.map(p=>[p.slot+'\0'+p.asset,p])).values()],voters=unique.some(p=>!p.tape)?unique.filter(p=>!p.tape):unique;
     const ranked=colors.map((color,index)=>({color,index,coverage:unique.filter(p=>p.choices.has(color)).length,votes:voters.filter(p=>p.choices.get(color)===p.asset).length,tapeVotes:unique.filter(p=>p.tape&&p.choices.get(color)===p.asset).length})).sort((a,b)=>b.coverage-a.coverage||b.votes-a.votes||b.tapeVotes-a.tapeVotes||a.index-b.index);
     let baseline;
     for(const {color}of ranked){
-      const edits=pieces.filter(p=>p.choices.has(color)&&p.choices.get(color)!==p.asset).map(p=>({...p,newAsset:p.choices.get(color)}));
+      const edits=pieces.filter(p=>!linked.has(p.element)&&p.choices.has(color)&&p.choices.get(color)!==p.asset).map(p=>({...p,newAsset:p.choices.get(color)}));
       for(const towel of towels){
         const newAsset=towelColorVariant(towel.asset,towelTheme(color),context);
         if(newAsset&&newAsset!==towel.asset&&(!towel.selection||towel.selection.has(newAsset)))edits.push({...towel,newAsset});
       }
-      if(!edits.length)return {color,changes:[]};
+      if(!edits.length)return finish(color);
       baseline??=onField.map(l=>enforceEquipmentCompatibility(structuredClone(l.loadoutElements),context));
       const proposed=onField.map(l=>structuredClone(l.loadoutElements));
       for(const p of edits)proposed[p.index][onField[p.index].loadoutElements.indexOf(p.element)].itemAssetName=p.newAsset;
       if(!proposed.every((elements,index)=>enforceEquipmentCompatibility(elements,context).every(issue=>baseline[index].some(old=>isDeepStrictEqual(old,issue)))))continue;
       const changes=edits.map(p=>({loadout:p.index,slot:p.slot,oldItem:p.asset,newItem:p.newAsset}));
       for(const p of edits)p.element.itemAssetName=p.newAsset;
-      updateAccessoryColorAudit(change,changes,context);
-      return {color,changes};
+      return finish(color,changes);
     }
-    return {color:null,changes:[]};
+    return finish(null);
   };
 }
 

@@ -106,7 +106,7 @@ function reviewEquipmentTheme(theme) {
   const validColors = ['white','black'];
   const swatches = [theme.mainColor,theme.accentColor].filter(color=>validColors.includes(color))
     .map(color=>`<span aria-hidden="true" class="focused-review-swatch" data-color="${color}"></span>`).join('');
-  return `<p class="focused-review-theme">${swatches}<strong>Accessory theme</strong> · ${escapeHtml(SecondaryAccessoryTheme.describe(theme))}</p>
+  return `${theme.mainColor ? `<p class="focused-review-theme">${swatches}<strong>Accessory theme</strong> · ${escapeHtml(SecondaryAccessoryTheme.describe(theme))}</p>` : ''}
     ${theme.note ? `<p class="focused-review-reason">${escapeHtml(theme.note)}</p>` : ''}`;
 }
 

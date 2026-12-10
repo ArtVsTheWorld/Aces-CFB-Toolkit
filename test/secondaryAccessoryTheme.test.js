@@ -4,14 +4,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { sf } from '../src/main/tools/equipment/openSave.js';
+import { parseRef, sf } from '../src/main/tools/equipment/openSave.js';
 import { loadEquipmentTables, snapshotVisualRawData } from '../src/main/tools/equipment/shared.js';
 import { QuickstartMemory } from '../src/main/services/quickstartMemory.js';
 import { ReportService } from '../src/main/services/reports.js';
 import { takePlan } from '../src/main/tools/jersey/planStore.js';
-import { equipmentColorVariant } from '../src/main/tools/equipment/catalog.js';
+import { equipmentColorVariant, equipmentItem } from '../src/main/tools/equipment/catalog.js';
 import { ACCESSORY_RECOLOR_CONTEXT } from '../src/main/tools/equipment/core/recolor.js';
 import { accessoryThemePreview, createAccessoryThemeRecolorer } from '../src/main/tools/equipment/core/secondaryAccessoryTheme.js';
+import { undershirtSleeveMatcher } from '../src/main/tools/equipment/core/undershirtSleeves.js';
 import { groupPatcherPreviewRows } from '../src/main/tools/equipment/preview.js';
 import { normalizeEquipmentOptions, runEquipmentPatcher } from '../src/main/tools/equipment/runner.js';
 import { quickstartSettings, runEquipmentQuickstart } from '../src/main/tools/equipmentQuickstart/runner.js';
@@ -261,6 +262,89 @@ test('the turtleneck follows the final shirt even when Off, when the accent miss
   assert.equal(preview(theme, loadouts).note, undefined);
 });
 
+const linkedSleeveFamilies = [
+  ['GearArmSleeve_Quarter_sleeveLongUnderarmor_normal', 'SecondaryColor'],
+  ['GearArmSleeve_Ace_Shortest', 'SecondaryColor'],
+  ['GearArmSleeve_Undershirt_sleeveLongUnderarmor_normal', 'Secondary'],
+  ['GearArmSleeve_Baggy', 'SecondaryColor'],
+  ['GearArmSleeve_Full_sleeveLongUnderarmor_normal', 'SecondaryColor'],
+  ['GearArmSleeve_CompressionRolledUpShirt', 'SecondaryColor'],
+];
+
+test('all six sleeve families follow a main or accent shirt color without changing sides or style', () => {
+  const mods = {usingUnlockedMod:true,usingAceEquipmentMod:true};
+  const shirt = 'Gear_Undershirt_Ace_Compression_White';
+  for (const [stem,secondary] of linkedSleeveFamilies) {
+    const otherSleeve = 'GearArmSleeve_Baggy';
+    for (const side of ['LeftArmWear','RightArmWear']) {
+      for (const [target,suffix] of [['white','White'],['black','Black'],['primary','TeamColor'],['secondary',secondary]]) {
+        const start = target === 'black' ? 'White' : 'Black';
+        const before = outfit({InnerShirt:shirt,[side]:stem+'_'+start});
+        const loadouts = [before];
+        const recolor = createAccessoryThemeRecolorer({...mods,pairArmSleeves:true});
+        recolor(loadouts,target,target,{},sequence());
+        assert.equal(get(before,'InnerShirt'),equipmentColorVariant(shirt,target,mods));
+        assert.equal(get(before,side),stem+'_'+suffix);
+        assert.equal(before.loadoutElements.length,2);
+        assert.ok(before.loadoutElements.every(item=>item.keep==='metadata'));
+      }
+      const opposite = side === 'LeftArmWear' ? 'RightArmWear' : 'LeftArmWear';
+      const pair = outfit({InnerShirt:shirt,[side]:stem+'_White',[opposite]:otherSleeve+'_Black'});
+      const recolor = createAccessoryThemeRecolorer({...mods,pairArmSleeves:true,
+        secondaryAccessoryTheme:{enabled:true,chance:100,groups:['undershirt','sleeves']}});
+      const {theme} = recolor([pair],'black','black',{},sequence(0,.99,0,0));
+      assert.deepEqual(Object.keys(theme.groups),['undershirt']);
+      assert.equal(theme.accentColor,'secondary');
+      assert.equal(get(pair,side),stem+'_'+secondary);
+      assert.equal(get(pair,opposite),otherSleeve+'_SecondaryColor');
+      assert.equal(get(pair,'InnerShirt'),equipmentColorVariant(shirt,'secondary',mods));
+    }
+  }
+});
+
+test('linked sleeves stay with a selected or accented shirt while arm tape and unrelated sleeves keep their controls', () => {
+  const tape = 'GearArmSleeve_Quarter_armTape_normal_TeamColor';
+  const shirt = color(assets.shirt,'primary');
+  const withShirt = outfit({InnerShirt:shirt,LeftArmWear:assets.sleeve,RightArmWear:tape});
+  const noShirt = outfit({InnerShirt:'Undershirt_None',RightArmWear:assets.sleeve});
+  const apply = createAccessoryThemeRecolorer({usingUnlockedMod:true,
+    secondaryAccessoryTheme:{enabled:true,chance:100,groups:['sleeves']}});
+  const {theme} = apply([withShirt,noShirt],'white','white',{},sequence(0,.99,0,0),new Set([shirt]));
+  assert.equal(get(withShirt,'InnerShirt'),shirt);
+  assert.equal(get(withShirt,'LeftArmWear'),color(assets.sleeve,'primary'));
+  assert.equal(get(withShirt,'RightArmWear'),equipmentColorVariant(tape,'white',{usingUnlockedMod:true}));
+  assert.equal(get(noShirt,'RightArmWear'),color(assets.sleeve,'secondary'));
+  assert.deepEqual(Object.keys(theme.groups),['sleeves']);
+  assert.deepEqual(theme.groups.sleeves.map(piece=>piece.loadout),[1]);
+
+  const other = 'GearArmSleeve_Half_sleeveLongUnderarmor_normal_White';
+  const mixed = outfit({InnerShirt:assets.shirt,LeftArmWear:assets.sleeve,RightArmWear:other});
+  const mixedTheme = apply([mixed],'white','white',{},sequence(0,.99,0,0)).theme;
+  assert.equal(get(mixed,'LeftArmWear'),assets.sleeve);
+  assert.equal(get(mixed,'RightArmWear'),color(other,'secondary'));
+  assert.deepEqual(Object.keys(mixedTheme.groups),['sleeves']);
+});
+
+test('an unavailable sleeve variant keeps its original color without blocking the shirt accent', () => {
+  const unavailable = 'GearArmSleeve_Ace_Shortest_TeamColor';
+  const negative = outfit({OuterShirt:'Gear_JerseyStyle_RolledLow',InnerShirt:assets.shirt,LeftArmWear:unavailable,RightArmWear:assets.sleeve});
+  const apply = createAccessoryThemeRecolorer({usingUnlockedMod:true,usingAceEquipmentMod:true,
+    installedSources:{unlocked:true,ace:false}, secondaryAccessoryTheme:{enabled:true,chance:100,groups:['undershirt']}});
+  const {theme} = apply([negative],'white','white',{},sequence(0,.99,0,0));
+  assert.equal(get(negative,'LeftArmWear'),unavailable);
+  assert.equal(get(negative,'RightArmWear'),color(assets.sleeve,'secondary'));
+  assert.equal(get(negative,'InnerShirt'),color(assets.shirt,'secondary'));
+  assert.match(preview(theme,[negative]).note,/Left sleeve kept.*no verified Team secondary variant/);
+  negative.loadoutElements = negative.loadoutElements.filter(item=>item.slotType!=='InnerShirt');
+  assert.equal(preview(theme,[negative]).note,undefined);
+
+  const unknownShirt = outfit({InnerShirt:'Gear_Undershirt_Hoodie',LeftArmWear:assets.sleeve});
+  const before = structuredClone(unknownShirt);
+  const unknown = apply([unknownShirt],'black','black',{},sequence(0,0)).theme;
+  assert.deepEqual(unknownShirt,before);
+  assert.match(preview(unknown,[unknownShirt]).note,/undershirt’s final color could not be verified/);
+});
+
 test('unchangeable pairs have a Preview reason and an accent removed later is omitted', () => {
   const loadouts = [outfit({ OuterShirt: 'Gear_JerseyStyle_RolledLow', InnerShirt: assets.shirt, NeckWear: 'GearNeckpad_TurtleSmooth2', InnerPants: assets.legs })];
   const theme = recolor({ enabled: true, chance: 100 }, loadouts, 'black', sequence(0, 0, 0, 0));
@@ -294,6 +378,8 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
     ['PATCHER', runEquipmentPatcher, { ...scope, includedTeams:['Vanderbilt'], usingUnlockedMod: true, unlockedRecolorFix: true,
       unlockedColorTheme: 'weighted', accessoryColorWeights:{white:50,black:50,primary:0,secondary:0} }],
     ['QUICKSTART', runEquipmentQuickstart, { ...scope, unlocked: true }],
+    ['QUICKSTART-AEA', runEquipmentQuickstart, { ...scope, unlocked:true, ace:true,
+      poolOverrides:{ace:{shortestSleeves:{chance:100,items:['GearArmSleeve_Ace_Shortest_White']}}} }],
   ];
   for (const [name, run, options] of tools) {
     const savePath = path.join(directory, 'DYNASTY-' + name);
@@ -315,6 +401,35 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
     assert.ok(themes.every(row => row.accessoryTheme.groups.every(group => !['Leg base layer','Elbow accessories'].includes(group))));
     const reviewed = new Map(plan.assignments.map(change => [change.row, change.newValue]));
     assert.ok(reviewed.size > 0);
+    const mods = {usingUnlockedMod:true,usingAceEquipmentMod:options.ace===true};
+    const matcher = undershirtSleeveMatcher(mods);
+    let linkedSleeves = 0, shortestSleeves = 0;
+    const reviewedRows = new Map(plan.previewRows.map(row =>
+      [parseRef(original.players.records[row.row].CharacterVisuals)?.row, row]));
+    for (const [visualRow, raw] of reviewed) {
+      const loadouts = JSON.parse(raw).loadouts.filter(item=>item.loadoutType==='PlayerOnField');
+      for (const {loadoutElements:elements} of loadouts) {
+        const shirt = elements.find(item=>item.slotType==='InnerShirt');
+        const shirtColor = equipmentItem(shirt?.itemAssetName,mods)?.semantic.colors;
+        if (shirtColor?.length !== 1) continue;
+        for (const sleeve of matcher.linked(elements)) {
+          const colors = equipmentItem(sleeve.itemAssetName,mods)?.semantic.colors;
+          if (colors?.length !== 1) continue;
+          if (colors[0] === shirtColor[0]) {
+            linkedSleeves++;
+            if (sleeve.itemAssetName.startsWith('GearArmSleeve_Ace_Shortest_')) shortestSleeves++;
+          }
+          else {
+            const row = reviewedRows.get(visualRow);
+            const side = sleeve.slotType === 'LeftArmWear' ? 'Left' : 'Right';
+            assert.ok(row?.accessoryTheme?.note?.includes(side+' sleeve kept'),
+              `${name} must explain why ${sleeve.itemAssetName} kept its color alongside ${shirt.itemAssetName}`);
+          }
+        }
+      }
+    }
+    assert.ok(linkedSleeves > 0, name + ' reviews outfits with linked sleeves');
+    if (options.ace) assert.ok(shortestSleeves > 0, 'Review contains AEA Shortest Sleeves in the final shirt color');
     const result = await run({ ...context, mode: 'apply', options: { planId: review.planId } });
     assert.equal(result.status, 'completed');
     assert.equal(hash(result.backupPath), sourceHash);
@@ -327,7 +442,8 @@ test('native Patcher and Quickstart accent previews survive backed-up Apply and 
     }
     const csv = fs.readFileSync(result.reportPath, 'utf8');
     assert.ok(themes.some(row => row.accessoryTheme.groups.some(group => csv.includes(group))), name + ' report must include reviewed groups');
-    t.diagnostic(name + ': ' + themes.length + ' reviewed accents across ' + reviewed.size + ' verified visual writes');
+    t.diagnostic(name + ': ' + themes.length + ' reviewed accents and ' + linkedSleeves + ' linked sleeves (' + shortestSleeves +
+      ' AEA Shortest) across ' + reviewed.size + ' verified visual writes');
     assert.equal(hash(fixture), sourceHash);
   }
 });
