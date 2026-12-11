@@ -9,7 +9,7 @@ import {playerSkinToneReader} from '../playerSkinTone.js';
 import NoDrip from '../../../shared/noDrip.cjs';
 import {removalCatalog,retiredRemovalAliases,normalizeRemovalItems} from './core/removal.js';
 import {progressRange} from '../../services/toolProgress.js';
-import {originalEaProtectionEnabled,originalEaProtectionAudit,originalEaIdentity} from '../../services/originalEaPlayers.js';
+import {originalEaProtectionEnabled,originalEaProtectionAudit,originalEaIdentity,isOriginalEaPlayer} from '../../services/originalEaPlayers.js';
 import { CROSS_DONOR_GROUPS, DEFAULT_CROSS_DONOR_GROUPS, normalizeCrossDonorGroups } from './core/donorGroups.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,6 +41,7 @@ import { DEFAULT_VISOR_FREQUENCIES, DEFAULT_UNDERSHIRT_WEIGHTS, normalizeUndersh
 import { equipmentDisplayName } from "./catalog.js";
 import { modPoolEditorCatalog, normalizeModPools } from "./core/modPools.js";
 import { normalizeFacemaskPools, helmetModelsFor, HELMET_POSITIONS, DEFAULT_HELMET_WEIGHTS, normalizeHelmetDistribution } from "./core/helmets.js";
+import { CLEAT_BALANCE_PASS, planCleatBalance } from './core/balanceCleats.js';
 
 const FRESHMAN_ID = "freshman-equipment", PATCHER_ID = "equipment-patcher";
 const names = Object.freeze({ [FRESHMAN_ID]: "Equipment Randomizer", [PATCHER_ID]: "Equipment Patcher" });
@@ -126,6 +127,11 @@ async function analyze(context, freshman) {
   const toolId = freshman ? FRESHMAN_ID : PATCHER_ID;
   const fingerprint = saveFingerprint(context.savePath);
   const options = normalize(context.options, freshman);
+  if (!freshman && context.options?.balanceCleats === true) {
+    const mode = context.options.cleatBalanceMode ?? 'balance';
+    if (mode !== 'balance' && mode !== 'repair') throw new Error('Choose Balance Variety or Repair Only for cleats.');
+    options.cleatBalanceMode = mode;
+  }
   const loaded = await loadEquipmentTables(context.savePath, context.schemaPath);
   const skinToneOf = options.skinToneGroups.length ? playerSkinToneReader(loaded.visuals) : undefined;
   const protectedTattoos = protectedTattooVisualRows(loaded, options.installedSources);
@@ -144,6 +150,7 @@ async function analyze(context, freshman) {
   const recolorTeamNames = !freshman ? buildRosterTeamNames(loaded.players, loaded.teams, loaded.rosters) : null;
   const rosterTeamOf = recolorTeamNames ? record => recolorTeamNames.get(playerRows.get(record)) : undefined;
   const filterEligible = makeEligible(options, teamNames, included, skinToneOf, rosterTeamOf);
+  const unprotectedScope=makeEligible({...options,protectOriginalEaPlayers:false},teamNames,included,skinToneOf,rosterTeamOf);
   const eligiblePlayer = record => !loaded.userProtection.blockedPlayerRows.has(playerRows.get(record)) && filterEligible(record) && !(freshman && options.protectPreviouslyRandomized && tracking?.keys.has(playerKeys.get(record)));
   const activePlayerRows = buildRosterPlayerRows(loaded.players, loaded.teams, loaded.rosters);
   const oldRaw = snapshotVisualRawData(loaded.visuals.records);
@@ -182,8 +189,22 @@ async function analyze(context, freshman) {
     details = { protectOriginalEaPlayers:options.protectOriginalEaPlayers, trackingScope: tracking ? 'dynasty' : null, leagueId: tracking?.dynastyId ?? null, playerIdentityVersion: 2, protectPreviouslyRandomized: options.protectPreviouslyRandomized, randomizeDonors: options.randomizeDonors, previouslyRandomized: tracking ? [...activePlayerRows].filter(row=>tracking.keys.has(playerKeys.get(loaded.players.records[row]))).length : 0, donorSources:options.donorSources, crossDonorGroups: options.crossDonorGroups, mouthpiecePositions: options.mouthpiecePositions, modPools: options.modPools, seed: options.seed, crossPositionPercent: options.crossPositionPercent, multipleDonorPercent: options.multipleDonorPercent, expandedEquipmentPercent: options.expandedEquipmentPercent, noDripPercentages: options.noDripPercentages, top: options.donorMode === "top" ? options.top : null, donorMode: options.donorMode, donorRows: options.donorRows ?? null, disableCrossPosition: options.disableCrossPosition, forceCrossPosition: options.forceCrossPosition, donorSave: options.donorSave || null, donorFingerprint: donor.donorFingerprint ?? null, donorKind: donor.donorKind ?? "active", donorSourceWarnings: donor.warnings ?? [], usingAceEquipmentMod:options.usingAceEquipmentMod, usingVanillaPool: options.usingVanillaPool, usingUnlockedMod: options.usingUnlockedMod, usingRawAccessoriesMod: options.usingRawAccessoriesMod, usingEquipmentTruckMod: options.usingEquipmentTruckMod, noDripProfile: options.noDripProfile, ...equipmentSkipReporting(result.skipped, modAddedFcsPlayerRows(loaded.players, loaded.teams, loaded.rosters)), fcsChanged: result.fcsChanged, donorPositions: result.donorPositions, sleeveCompatibilityCorrections: result.sleeveCompatibilityCorrections, vanillaPlayersChanged: result.vanillaPlayersChanged ?? 0, unlockedPlayersChanged: result.unlockedPlayersChanged ?? 0, rawPlayersChanged: result.rawPlayersChanged ?? 0, equipmentTruckPlayersChanged: result.equipmentTruckPlayersChanged ?? 0, noDripPlayers: result.noDripPlayers ?? 0, facePaintPools: result.facePaintPools, brandCorrections: result.brandCorrections, totalPreviewRows: previewChanges.length, changes: limitEquipmentPreview(previewChanges) };
   }
   else {
+    let cleats, cleatOnlyDrafts;
+    if (options.cleatBalanceMode) {
+      const rosterBrands = buildRosterPlayerApparel(loaded.players, loaded.teams, loaded.rosters);
+      cleats = planCleatBalance(loaded.players.records, loaded.visuals.records, loaded.visuals.header.tableId, {
+        options, rosterRows: activePlayerRows,
+        teamFor: (player, row) => recolorTeamNames.get(row) ?? teamNames.get(Number(sf(player, 'TeamIndex'))) ?? 'Unknown team',
+        brandFor: (player, row) => rosterBrands.has(row) ? rosterBrands.get(row) : teamApparel.get(Number(sf(player, 'TeamIndex'))),
+        inScope: player => !excluded.has(Number(sf(player, 'TeamIndex'))) && unprotectedScope(player),
+        protectedPlayer: (player, row) => loaded.userProtection.blockedPlayerRows.has(row) ||
+          (options.protectOriginalEaPlayers && isOriginalEaPlayer(player)),
+      });
+      cleatOnlyDrafts = new Map([...cleats.rows].map(row => [row, draft.pending.get(row)]));
+    }
     const fixes = progressRange(25, 82, () => applyGlobalEquipmentFixes(loaded.players.records, loaded.visuals.records, loaded.visuals.header.tableId, { ...options, protectedTattoos, deferLowestMidriff:true, teamNames, accessoryPalettes: equipmentTeamColors(loaded.teams.records), recolorTeamNames, fcsTeamIndexes: fcs, excludedTeamIndexes: excluded, activePlayerRows, eligiblePlayer }));
-    const storage = progressRange(82,94,()=>finalizeVisualDraft(draft));
+    const preservePlaceholders = cleatOnlyDrafts && new Set([...cleatOnlyDrafts].filter(([row, raw]) => draft.pending.get(row) === raw).map(([row]) => row));
+    const storage = progressRange(82,94,()=>finalizeVisualDraft(draft, undefined, preservePlaceholders));
     storageSkipped = loaded.players.records.filter(record => { const ref = parseRef(sf(record,'CharacterVisuals')); return record && !record.isEmpty && ref?.tableId === loaded.visuals.header.tableId && storage.skippedRows.has(ref.row); }).length;
     const bareRows=allowAcceptedLowestMidriffs(storage.assignments,loaded.visuals.records,fixes.lowestEntries,fixes.lowestMidriffOptions);
     omitUnwornLowestCoverage(fixes,bareRows);
@@ -195,6 +216,7 @@ async function analyze(context, freshman) {
       if (newValue !== oldValue) assignments.push({ table: "visuals", row, field: "RawData", oldValue, newValue });
     }
     sortVisualAssignments(assignments,storage.assignments);
+    const cleatBalance = cleats?.audit(new Map(assignments.map(change => [change.row, change.newValue])));
     const hasAceTattoo=change=>change.tattooAsset?.split(", ").some(asset=>aceItem(asset));
     const groups = [
       ["pants", fixes.pantsChanges],
@@ -244,17 +266,35 @@ async function analyze(context, freshman) {
       const prior = reviewed.get(row);
       if (!write) return prior?.accessoryTheme?.note ? [{ ...prior, changes: [] }] : [];
       const player = prior ?? {
-        row, team: teamNames.get(Number(sf(record, "TeamIndex"))) ?? "Unknown team",
+        row, team: recolorTeamNames.get(row) ?? teamNames.get(Number(sf(record, "TeamIndex"))) ?? "Unknown team",
         player: [sf(record, "FirstName"), sf(record, "LastName")].filter(Boolean).join(" "),
         position: displayPosition(sf(record, "Position")), classYear: sf(record, "SchoolYear"),
         redshirtStatus: sf(record, "RedshirtStatus"), overall: sf(record, "OverallRating"),
       };
-      const changes = equipmentPreviewChanges(write.oldValue, write.newValue, options, removals.get(row));
+      let changes = equipmentPreviewChanges(write.oldValue, write.newValue, options, removals.get(row));
       const correctionPasses = [...new Set(prior?.changes.map(change => change.type) ?? [])];
+      const shoeChanges = cleatBalance?.changes.get(row);
+      if (shoeChanges?.length) {
+        correctionPasses.push(CLEAT_BALANCE_PASS);
+        changes = changes.filter(change => !['Left Cleat', 'Right Cleat', '10', '11'].includes(change.type));
+        const label = key => key ? equipmentDisplayValue(key, options) : 'Missing';
+        for (const change of shoeChanges) {
+          const sides = change.before.map(side => side.length ? side.map(label).join(' + ') : 'Missing');
+          const sameLabel = sides.every(value => value === label(change.after));
+          changes.push({
+            type: CLEAT_BALANCE_PASS,
+            displayLabel: shoeChanges.length > 1 ? `Cleats · Outfit ${change.index + 1}` : 'Cleat pair',
+            currentValue: sameLabel ? change.before.map(side => side.map(key => `${label(key)} (${key})`).join(' + ')).join(' / ')
+              : sides[0] === sides[1] ? sides[0] : `Left: ${sides[0]} · Right: ${sides[1]}`,
+            proposedValue: sameLabel ? `${label(change.after)} (${change.after})` : label(change.after),
+            reason: change.reasons.join(' · '),
+          });
+        }
+      }
       return [{ ...player, changes, correctionPasses }];
     }).sort((a, b) => a.team.localeCompare(b.team) || a.player.localeCompare(b.player) || a.row - b.row);
     reportRows = fullPreviewRows.map(player => {
-      const proposed = player.changes.map(change => `${change.type}: ${change.proposedValue}`);
+      const proposed = player.changes.map(change => `${change.type}: ${change.proposedValue}${change.reason ? ' (' + change.reason + ')' : ''}`);
       if (player.accessoryTheme) {
         proposed.push(SecondaryAccessoryTheme.describe(player.accessoryTheme));
         if (player.accessoryTheme.note) proposed.push(player.accessoryTheme.note);
@@ -262,6 +302,7 @@ async function analyze(context, freshman) {
       return [(player.correctionPasses?.length ? player.correctionPasses : player.changes.map(change => change.type)).join("; "), player.team, player.player, player.position, player.classYear, player.redshirtStatus, player.overall, player.changes.map(change => `${change.type}: ${change.currentValue}`).join("; "), proposed.join("; "), ...visualAudit(player.row, loaded.players, oldRaw, newRaw)];
     });
     details = {
+      ...(cleatBalance ? { cleatBalance: cleatBalance.summary } : {}),
       removeEquipmentPlayersChanged: new Set((fixes.removeEquipmentChanges??[]).map(change=>change.row)).size,
       lowerRolledJerseyFix: options.lowerRolledJerseyFix, cutoffPantsFix: options.cutoffPantsFix, replaceStandardWithCutoff: options.replaceStandardWithCutoff, adjustOutfitForCutoff: options.adjustOutfitForCutoff, usingAceEquipmentMod: options.usingAceEquipmentMod === true, usingSpecterMod: options.usingSpecterMod === true,
       lowerJerseyCaps: options.lowerJerseyCaps, cutoffPantsCaps: options.cutoffPantsCaps, uniformPopulation: fixes.uniformPopulation,
@@ -311,7 +352,6 @@ async function analyze(context, freshman) {
       changes: limitEquipmentPreview(fullPreviewRows)
     };
   }
-  const unprotectedScope=makeEligible({...options,protectOriginalEaPlayers:false},teamNames,included,skinToneOf,rosterTeamOf);
   details.storageSkipped = storageSkipped;
   details.skipped = (details.skipped??0)+storageSkipped;
   if(freshman)details.reportedSkipped = (details.reportedSkipped??0)+storageSkipped;

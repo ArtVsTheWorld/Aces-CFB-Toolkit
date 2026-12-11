@@ -15,6 +15,9 @@ const PATCHER_OPTION_GROUPS = Object.freeze([
     {id:'fix-socks',title:'Mid-Sock Replacement',help:'Replace mid socks using the usual sock mix. Offensive linemen keep mid socks. If Unlocked Sock Styles is also selected, that option takes priority.',summary:'Replace mid socks using the usual mix; offensive linemen keep mid socks.'},
     {id:'fix-unlocked-socks',title:'Unlocked Sock Styles',requirement:'Unlocked v0.99+',help:'Change vanilla mid socks to Crew Cut and vanilla high socks to Unlocked High Socks. Takes priority over Mid-Sock Replacement. Requires CFB27 Unlocked v0.99+ by Orckestra.',summary:'Mid socks become Crew Cut; high socks become Unlocked High Socks.'}
   ]},
+  {title:'Footwear',options:[
+    {id:'fix-balance-cleats',title:'Balance Cleats',field:'cleat-balance-field',help:'Repair missing or mismatched pairs and known brand or height issues. Balance Variety also spreads out overused models at the same height.'},
+  ]},
   {title:'Accessories & Appearance',options:[
     {id:'fix-sleeves',title:'Equipment Compatibility',help:'Fix supported equipment combinations that overlap or do not fit together.',summary:'Correct supported overlapping or incompatible gear combinations.'},
     {id:'fix-unlocked-recolor',title:'Recolor Accessories',field:'unlocked-color-field',requirement:'Unlocked v0.99+',help:'Recolor existing accessories using shared colors or a mix for each team. Tape can use its own mix. Towels use black if a selected mod has a matching style. All other colors use white towels. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
@@ -56,7 +59,11 @@ function mountEquipmentRecipientControls(root) {
 
 function patcherWorkspaceMarkup({scope, rules, optional}) {
   const sources = ToolkitInstalledEquipmentSources.formControls['equipment-patcher'];
-  const controls = scope + rules + optional + Object.values(sources).map(id => `<input type="checkbox" id="${id}">`).join('');
+  const cleats = ruleToggle('fix-balance-cleats', 'Balance Cleats', 'Repair shoe pairs and spread out overused cleat families.', false) +
+    `<div id="cleat-balance-field"><label for="cleat-balance-mode">Cleat Pass Mode</label><select id="cleat-balance-mode">
+      <option value="balance">Balance Variety</option><option value="repair">Repair Only</option>
+    </select></div>`;
+  const controls = scope + rules + optional + cleats + Object.values(sources).map(id => `<input type="checkbox" id="${id}">`).join('');
   const fixes = `<section class="ui-section">
     <header class="ui-section-heading"><h2>Selected Fixes</h2><button type="button" class="button secondary" data-choose-patcher-fixes>Choose Fixes</button></header>
     <p class="muted" data-patcher-empty hidden>Choose at least one fix to preview.</p>

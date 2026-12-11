@@ -34,7 +34,7 @@ export function createVisualDraft(table, protectedTattoos = new Set()) {
   return { table: new Proxy(table, { get(target, key) { return key === 'records' ? records : Reflect.get(target, key, target); } }), original: table, pending, protectedTattoos };
 }
 
-export function finalizeVisualDraft(draft, lowestPlan) {
+export function finalizeVisualDraft(draft, lowestPlan, preservePlaceholders) {
   const proposals = [], skippedRows = new Set(), assignments = [];
   const deferred = [];
   let removed = 0, visited = 0;
@@ -43,7 +43,7 @@ export function finalizeVisualDraft(draft, lowestPlan) {
   for (const [row, raw] of draft.pending) {
     const promotion=lowestPlan?.regular.get(row), hoodie=lowestPlan?.hoodies.get(row);
     const parsed = JSON.parse(promotion?.raw??raw);
-    removed += removeNonePlaceholders(parsed, draft.protectedTattoos.has(row));
+    if (!preservePlaceholders?.has(row)) removed += removeNonePlaceholders(parsed, draft.protectedTattoos.has(row));
     const value = JSON.stringify(parsed), record = draft.original.records[row], oldValue = sf(record, 'RawData');
     if (!checkTattoos(row, oldValue, parsed)) {
       skippedRows.add(row);

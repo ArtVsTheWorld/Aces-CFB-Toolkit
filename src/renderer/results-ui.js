@@ -119,7 +119,10 @@ function runStatus(result){
   if(blocked&&issues.blocked.length)return {title:result.resultKind==='equipment-mapper'?'Equipment Conflicts — Apply Blocked':'Apply Blocked',message:'Resolve the conflicts below before applying this preview.',tone:'error'};
   if(preview&&result.resultKind==='equipment-mapper'&&result.details?.conflictReview?.pending)return {title:'Review Equipment Conflicts',message:'Review the proposed fixes or choose which players to skip or apply anyway.',tone:'error'};
   if(preview&&result.resultKind==='equipment-mapper'&&result.details?.conflictReview&&!result.details.conflictReview.pending&&result.details.totalPreviewRows===0&&result.details.conflictReview.summary?.skipped===result.details.conflictReview.groups.reduce((n,g)=>n+g.players.length,0))return {title:'Changes Skipped',message:'You chose to leave these players unchanged.',tone:'neutral'};
-  if(preview && result.details?.totalPreviewRows === 0 && !issues.blocked.length && !issues.compatibility.length) return {title:'No Changes Needed',message:'This setup found no changes to apply.',tone:'neutral'};
+  if(preview && result.details?.totalPreviewRows === 0 && !issues.blocked.length && !issues.compatibility.length) {
+    const cleats = result.details?.cleatBalance;
+    return {title:'No Changes Needed',message:cleats ? cleatStatus(cleats) : 'This setup found no changes to apply.',tone:'neutral'};
+  }
   if(blocked)return {title:'No Changes Ready to Apply',message:'Review the run details or adjust your settings and build a new preview.',tone:'neutral'};
   if(preview&&issues.compatibility.length)return {title:'Equipment Compatibility Warning',message:'Review the known incompatibilities below. You can choose to apply anyway after confirmation.',tone:'error'};
   if(!preview&&result.details?.trackingSaved===false)return {title:'Equipment Saved — Memory Needs Attention',message:'Your equipment changes were saved. Resolve the player-memory issue below before another run.',tone:'warning'};
@@ -131,10 +134,36 @@ function runIssueMarkup(result){
   const {blocked,compatibility,warnings}=runIssues(result),messages=[...blocked,...compatibility,...warnings];if(!messages.length)return '';
   return `<div class="notice ${blocked.length||compatibility.length?'error':'warning'} run-attention-alert" ${result.resultKind==='roster-generator'?'data-roster-apply-warnings':''}><strong>${blocked.length?'Needs attention':compatibility.length?'Known Equipment Incompatibilities':'Review before continuing'}</strong><p>${escapeHtml(messages[0])}</p>${messages.length>1?`<details><summary>${messages.length-1} more notices</summary><ul>${messages.slice(1).map(message=>`<li>${escapeHtml(message)}</li>`).join('')}</ul></details>`:''}</div>`;
 }
+const cleatShare = share => share == null ? '—' : share.toLocaleString(undefined, {maximumFractionDigits:1}) + '%';
+function cleatStatus(cleats) {
+  if (!cleats.scoped) return 'No rostered players matched your scope and filters.';
+  const counts = [
+    [cleats.protected, 'protected'], [cleats.shared, 'shared appearance'],
+    [cleats.noOutfit, 'no readable outfit'], [cleats.legacy, 'existing shoes kept'],
+    [cleats.noRepair, 'no legal repair'], [cleats.limitedVariety, 'limited same-height choices'],
+    [cleats.storageSkipped, 'storage skips'],
+  ].filter(([count]) => count).map(([count,label]) => count.toLocaleString() + ' ' + label);
+  return counts.length ? counts.join(' · ') : 'The cleat pass found no pairs that needed a change.';
+}
+function cleatBalanceDetails(cleats) {
+  if (!cleats) return '';
+  return `<section class="run-detail-section"><h3>Balance Cleats</h3>
+    <p>${cleats.mode === 'repair' ? 'Repair Only' : 'Balance Variety'} · ${cleats.scoped.toLocaleString()} players in scope ·
+      ${cleats.repaired.toLocaleString()} players with repairs · ${cleats.balanced.toLocaleString()} players with variety swaps</p>
+    ${cleats.changed && ![cleats.protected,cleats.shared,cleats.noOutfit,cleats.legacy,cleats.noRepair,cleats.limitedVariety,cleats.storageSkipped].some(Boolean)
+      ? '' : `<p>${escapeHtml(cleatStatus(cleats))}</p>`}
+    ${cleats.teams.length ? `<details><summary>Team Top-Three Cleat Share</summary>
+      <p>Counts all worn on-field pairs on each team, including protected players and players outside your filters.</p>
+      <table><thead><tr><th>Team</th><th>Before</th><th>After</th><th>Worn pairs</th></tr></thead><tbody>
+      ${cleats.teams.map(team => `<tr><th scope="row">${escapeHtml(team.team)}</th><td>${cleatShare(team.before)}</td><td>${cleatShare(team.after)}</td>
+        <td>${team.beforePairs === team.afterPairs ? team.afterPairs : `${team.beforePairs} → ${team.afterPairs}`}</td></tr>`).join('')}
+      </tbody></table></details>` : ''}</section>`;
+}
 function runDetailsMarkup(result){
   const d=result.details??{},issues=runIssues(result),overview=d.equipmentOverview;
   const statistics=(result.summary??[]).map(item=>`<div><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(displayRatingSummary(item))}</dd></div>`).join('');
   return `<section class="run-detail-section"><h3>Run Summary</h3><dl class="run-statistics">${statistics}</dl>${originalEaProtectionSummary(result)}</section>
+    ${cleatBalanceDetails(d.cleatBalance)}
     ${overview?.byType?.length?`<details class="run-detail-section"><summary>Equipment Changes by Type</summary><table><thead><tr><th>Change</th><th>Players</th><th>Updates</th></tr></thead><tbody>${overview.byType.map(item=>`<tr><td>${escapeHtml(equipmentCorrectionTitle(item.type))}</td><td>${item.players.toLocaleString()}</td><td>${item.changes.toLocaleString()}</td></tr>`).join('')}</tbody></table></details>`:''}
     ${overview?.byTeam?.length?`<details class="run-detail-section"><summary>Players Changed by Team</summary><dl class="run-statistics">${overview.byTeam.map(item=>`<div><dt>${escapeHtml(item.team)}</dt><dd>${item.players.toLocaleString()}</dd></div>`).join('')}</dl></details>`:''}
     <div data-result-settings></div><div data-run-diagnostics>${EQUIPMENT_RESULT_KINDS.includes(result.resultKind)?equipmentSkippedNotice(result)+equipmentSafeguardNotice(result):''}</div>

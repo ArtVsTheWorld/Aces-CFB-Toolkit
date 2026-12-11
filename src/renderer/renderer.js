@@ -706,6 +706,8 @@ const selected = id => [...(document.querySelector(id)?.selectedOptions ?? [])].
 function equipmentOptions(toolId) {
   const freshman = toolId === "freshman-equipment";
   return {
+    balanceCleats: !freshman && document.getElementById('fix-balance-cleats')?.checked === true,
+    cleatBalanceMode: !freshman ? document.getElementById('cleat-balance-mode')?.value : undefined,
     protectPreviouslyRandomized: document.getElementById('equipment-protect-previous')?.checked !== false, randomizeDonors: document.getElementById('equipment-randomize-donors')?.checked === true,
     fillFrequencies: Object.fromEntries(['visors','mouthpieces','tattoos','lowerJersey','cutoffPants'].map(key=>[key,document.getElementById('frequency-fill-'+key)?.checked===true])),
     tattooChances: Object.fromEntries(['arm','leg','both','doubleArm','differentArms','leftArm'].map(key=>[key,Number(document.getElementById('tattoo-chance-'+key)?.value??({arm:80,leg:12,both:8,doubleArm:40,differentArms:35,leftArm:50})[key])])),

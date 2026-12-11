@@ -7,6 +7,7 @@ const lowOnly = {low:100};
 const skill = {low:95,mid:5};
 const defensiveLine = {low:85,mid:12,high:3};
 const offensiveLine = {mid:75,high:25};
+export const CLEAT_VARIETY_THRESHOLD = .12;
 const positions = {
   DB:lowOnly, CB:lowOnly, S:lowOnly, FS:lowOnly, SS:lowOnly, SAFETY:lowOnly, WR:lowOnly, 'K/P':lowOnly,
   QB:skill, HB:skill, FB:skill, TE:skill, LB:skill, ILB:skill, OLB:skill,
@@ -142,7 +143,7 @@ export function projectedCleatUsage(players,visuals,visualsTableId,options) {
     const team = getTeam(keyFor(row,record)), originals = byVisual.get(visualRow) ?? [];
     return {
       count:family=>team.families.get(family)??0,
-      common:family=>(team.families.get(family)??0)>=Math.max(1,team.total*.12),
+      common:family=>(team.families.get(family)??0)>=Math.max(1,team.total*CLEAT_VARIETY_THRESHOLD),
       update(loadouts) {
         adjust(team,originals,-1);
         adjust(team,familiesOf(loadouts),1);

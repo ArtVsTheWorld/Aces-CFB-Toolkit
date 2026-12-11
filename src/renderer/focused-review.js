@@ -60,9 +60,9 @@ function reviewEquipmentEdits(row, fix) {
   const edits = [];
   for (const change of row.changes ?? []) {
     if (fix && change.type !== fix) continue;
-    const label = equipmentCorrectionTitle(change.type ?? change.slot ?? 'Equipment');
+    const label = change.displayLabel ?? equipmentCorrectionTitle(change.type ?? change.slot ?? 'Equipment');
     const side = label.match(/^(left|right)\s+(.+)$/i);
-    const note = change.colorNote;
+    const note = change.reason ?? change.colorNote;
     const key = JSON.stringify([side?.[2], change.currentValue, change.proposedValue, change.currentSource, change.proposedSource, note]);
     const pair = side && edits.find(item => item.key === key && item.side && item.side !== side[1]);
     if (pair) {
@@ -114,7 +114,11 @@ function reviewEquipmentTheme(theme) {
 }
 
 function reviewEquipmentBody(row, result, fix) {
-  return `<p class="focused-review-reason">${escapeHtml(reviewEquipmentReason(row, result))}</p>
+  const cleatTeam = (!fix || fix === 'Balance Cleats') && row.changes?.some(change => change.type === 'Balance Cleats')
+    ? result.details?.cleatBalance?.teams.find(team => team.team === row.team) : null;
+  const reason = fix === 'Balance Cleats' ? '' : reviewEquipmentReason(row, result);
+  return `${reason ? `<p class="focused-review-reason">${escapeHtml(reason)}</p>` : ''}
+    ${cleatTeam ? `<p class="focused-review-reason"><strong>Team top-three cleat share</strong> · ${cleatShare(cleatTeam.before)} → ${cleatShare(cleatTeam.after)}</p>` : ''}
     ${reviewEquipmentTheme(row.accessoryTheme)}
     ${reviewComparison(reviewEquipmentEdits(row, fix),result.mode==='apply'?['Previous','Written']:undefined)}
     <details class="focused-review-extra"><summary>Full Outfit &amp; Sources</summary><div>${equipmentPlayerDetails(row, ['equipment-quickstart', 'freshman-equipment'].includes(result.resultKind))}
