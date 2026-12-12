@@ -1,10 +1,11 @@
+import TattooFrequency from '../../../../shared/tattooFrequency.cjs';
 import { EQUIPMENT_ITEMS, RAW_ACCESSORIES_POOLS, UNLOCKED_POOLS, EQUIPMENT_TRUCK_POOLS, canGenerateItem, equipmentDisplayName, equipmentMenuLabel, equipmentItem, RAW_314, itemBrand } from "../catalog.js";
 import fs from "node:fs";
 import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_190_ITEMS,ACE_190_POOLS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 import {cleatCatalog,cleatCatalogItem} from '../cleatCatalog.js';
@@ -62,6 +63,10 @@ export function modPoolDefinitions(options) {
     ]) {
       const items = ACE_180_ITEMS.filter(item=>item.slots.includes(slot)).map(item=>equipmentItem(item.itemName));
       variants.push(category(id,label,items,{defaultChance,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
+    }
+    for (const [id, settings] of Object.entries(ACE_190_POOLS)) {
+      const items = ACE_190_ITEMS.filter(item=>item.poolCategory===id).map(item=>equipmentItem(item.itemName));
+      variants.push(category(id,settings.label,items,{...settings,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
     }
     const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
       .map(item => equipmentItem(item.itemName));
@@ -173,13 +178,17 @@ export function normalizeModPools(value, defaultPercent = 10, options) {
       const choice = supplied?.[category.id];
       if (choice !== undefined && (choice === null || typeof choice !== "object" || Array.isArray(choice))) throw new Error(`Invalid ${category.label} settings.`);
       const chance = choice && Object.hasOwn(choice, "chance") ? choice.chance : category.defaultChance ?? defaultPercent;
-      if (!Number.isInteger(chance) || chance < 0 || chance > 100) throw new Error(`${category.label}: use a whole percentage from 0 through 100.`);
+      const validChance = value => Number.isFinite(value) && value >= 0 && value <= 100 &&
+        Number.isInteger(value * (category.rateStep === 0.1 ? 10 : 1));
+      if (!validChance(chance)) throw new Error(`${category.label}: use ${category.rateStep === 0.1 ? 'a percentage in tenths' : 'a whole percentage'} from 0 through 100.`);
       const items = choice && Object.hasOwn(choice, "items") ? choice.items : category.defaultItems;
       if(Array.isArray(items)){const message=items.map(MapperEditor.retiredItemMessage).find(Boolean);if(message)throw Error(message);}
       if (!Array.isArray(items) || items.some(id => typeof id !== "string" || !category.items.some(item => item.itemName === id))) throw new Error(`${category.label}: choose only items in this mod's supported pool.`);
       const groups=choice?.rollGroups;
-      if(groups!==undefined&&(!Array.isArray(groups)||groups.some(group=>!group||!Number.isInteger(group.chance)||group.chance<0||group.chance>100||!Array.isArray(group.items)||group.items.some(id=>!items.includes(id)))||new Set(groups.flatMap(g=>g.items)).size!==groups.flatMap(g=>g.items).length||items.some(id=>!groups.some(g=>g.items.includes(id)))))throw Error(`${category.label}: invalid saved item chances.`);
-      return [category.id, { chance, items: [...new Set(items)], ...(groups?{rollGroups:groups.map(group=>({chance:group.chance,items:[...group.items]}))}:{}) }];
+      if(groups!==undefined&&(!Array.isArray(groups)||groups.some(group=>!group||!validChance(group.chance)||!Array.isArray(group.items)||group.items.some(id=>!items.includes(id)))||new Set(groups.flatMap(g=>g.items)).size!==groups.flatMap(g=>g.items).length||items.some(id=>!groups.some(g=>g.items.includes(id)))))throw Error(`${category.label}: invalid saved item chances.`);
+      const tattooFrequency = origin === 'ace' && category.id === 'tattoos'
+        ? TattooFrequency.normalize(choice?.tattooFrequency, choice?.chance) : null;
+      return [category.id, { chance, ...(tattooFrequency ? { tattooFrequency } : {}), items: [...new Set(items)], ...(groups?{rollGroups:groups.map(group=>({chance:group.chance,items:[...group.items]}))}:{}) }];
     }))];
   }))};
 }
@@ -195,7 +204,7 @@ export function modPoolEditorCatalog(context) {
       const cleat = category.id==='cleats' ? cleatCatalogItem(item.itemName,context) : null;
       return {
         value:item.itemName,label:equipmentMenuLabel(item.itemName,item.displayName,context,origin),
-        ...(category.id==='cleats' ? {brand:cleat?.brand,height:cleat?.height,manualOnly:!cleat?.automatic} : {}),
+        ...(category.id==='cleats' ? {brand:cleat?.brand,height:cleat?.height,manualOnly:!cleat?.automatic || cleat.origin!==origin, cleatProvider:cleat?.origin} : {}),
         ...(item.replacedByUnlocked?{replacedByUnlocked:true}:{}),
         ...(item.disabledWithUnlocked?{disabledWithUnlocked:true}:{}),
         ...(item.replacedByRaw?{replacedByRaw:true}:{})

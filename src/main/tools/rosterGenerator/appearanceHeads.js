@@ -4,6 +4,15 @@ import fs from 'node:fs';
 const reviewed=JSON.parse(fs.readFileSync(new URL('./data/portrait-reviewed-heads.json',import.meta.url),'utf8'));
 const native=JSON.parse(fs.readFileSync(new URL('./data/unique-heads.json',import.meta.url),'utf8'));
 const stock=JSON.parse(fs.readFileSync(new URL('./data/stock-generic-heads.json',import.meta.url),'utf8'));
+const heavyOnly=JSON.parse(fs.readFileSync(new URL('./data/heavy-only-faces.json',import.meta.url),'utf8'));
+export const HEAVY_ONLY_FACE_CATALOG=Object.freeze({
+  genericShapes:Object.freeze(heavyOnly.genericShapes),
+  uniqueHeads:Object.freeze(heavyOnly.uniqueHeads),
+  genericRecipeOverrides:Object.freeze({
+    stock:Object.freeze(heavyOnly.genericRecipeOverrides.stock),
+    revamp:Object.freeze(heavyOnly.genericRecipeOverrides.revamp),
+  })
+});
 export const PORTRAIT_REVIEWED_HEADS=Object.freeze([...reviewed.heads]);
 export const UNIQUE_ROSTER_HEADS=Object.freeze(Object.fromEntries(Object.entries(native.headsByTone).map(([tone,heads])=>[tone,Object.freeze(heads)])));
 const uniqueIds=Object.values(UNIQUE_ROSTER_HEADS).flat();
@@ -12,7 +21,26 @@ if(Object.keys(UNIQUE_ROSTER_HEADS).some(tone=>!/^[1-8]$/.test(tone))||
    uniqueIds.some(id=>!/^Unique_[A-Za-z0-9_'-]+_\d+$/i.test(id)))throw Error('Invalid native unique head inventory.');
 export const STOCK_GENERIC_HEADS=Object.freeze(Object.fromEntries(Object.entries(stock.headsByTone).map(([tone,heads])=>[tone,Object.freeze(heads)])));
 const stockIds=Object.values(STOCK_GENERIC_HEADS).flat();
-const genericRecipe=/^Generic_(\d{4})_P_T\d{4}_[A-Z]_([1-8])_[1-4]$/;
+const genericRecipe=/^Generic_(\d{4})_P_T\d{4}_[A-Z]_([1-8])_[1-4]$/i;
+const heavyShapes=new Set(HEAVY_ONLY_FACE_CATALOG.genericShapes);
+const heavyUnique=new Set(HEAVY_ONLY_FACE_CATALOG.uniqueHeads);
+const recipeOverrides=HEAVY_ONLY_FACE_CATALOG.genericRecipeOverrides;
+if(!heavyShapes.size||!heavyUnique.size||
+   heavyShapes.size!==HEAVY_ONLY_FACE_CATALOG.genericShapes.length||heavyUnique.size!==HEAVY_ONLY_FACE_CATALOG.uniqueHeads.length||
+   [...heavyShapes].some(shape=>!/^T\d{4}$/.test(shape))||[...heavyUnique].some(head=>!uniqueIds.includes(head)))throw Error('Invalid Heavy-only face shortlist.');
+if(Object.values(recipeOverrides).some(overrides=>Object.entries(overrides).some(([head,shape])=>
+   !genericRecipe.test(head)||head!==head.toLowerCase()||!/^T\d{4}$/.test(shape))))throw Error('Invalid generic head recipe override.');
+
+export function rosterHeadEligible(head,bodyType,headRecipeProfile='stock'){
+  if(typeof head!=='string'||!head)return false;
+  if(bodyType==='Heavy')return true;
+  const preset=head.toLowerCase();
+  // Revamp changes the recipe behind existing preset IDs. The ID and its
+  // associated portrait remain the same even when the underlying shape changes.
+  const shape=(headRecipeProfile==='revamp'?recipeOverrides.revamp[preset]:undefined)??recipeOverrides.stock[preset]
+    ??/^Generic_\d{4}_P_(T\d{4})_/i.exec(head)?.[1].toUpperCase();
+  return !heavyUnique.has(head)&&!heavyShapes.has(shape);
+}
 if(new Set(stockIds).size!==stockIds.length||Object.entries(STOCK_GENERIC_HEADS).some(([tone,heads])=>
   !/^[1-8]$/.test(tone)||heads.some(id=>genericRecipe.exec(id)?.[2]!==tone||stockGenericPortraitId(id)<1||stockGenericPortraitId(id)>5040)))throw Error('Invalid stock generic head inventory.');
 export function stockGenericPortraitId(head){return Number(genericRecipe.exec(head)?.[1]);}
@@ -25,15 +53,18 @@ const pick=(values,rng)=>values[Math.floor(rng()*values.length)];
 function choosePortrait(candidates,history,rng){
   const count=appearance=>history.families.get(portraitHeadFamily(headOf(appearance)))??0;
   const minimum=Math.min(...candidates.map(count));
-  const appearance=pick(candidates.filter(candidate=>count(candidate)===minimum),rng),family=portraitHeadFamily(headOf(appearance));
-  history.families.set(family,(history.families.get(family)??0)+1);
-  return appearance;
+  return pick(candidates.filter(candidate=>count(candidate)===minimum),rng);
 }
-export function selectPortraitReviewedAppearance(pool,history,rng){
-  const candidates=pool.filter(a=>allowed.has(headOf(a)));
+function rememberPortrait(head,history){
+  const family=portraitHeadFamily(head);
+  if(family)history.families.set(family,(history.families.get(family)??0)+1);
+}
+export function selectPortraitReviewedAppearance(pool,history,rng,headRecipeProfile='stock'){
+  const candidates=pool.filter(a=>allowed.has(headOf(a))&&rosterHeadEligible(headOf(a),a.fields.CharacterBodyType,headRecipeProfile));
   if(!candidates.length)throw Error('No portrait-reviewed medium-tone head fits this player’s existing appearance rules.');
   const seen=history??createMixHeadHistory(),fresh=candidates.filter(candidate=>!seen.heads.has(headOf(candidate)));
   const appearance=choosePortrait(fresh.length?fresh:candidates,seen,rng);
+  rememberPortrait(headOf(appearance),seen);
   seen.heads.add(headOf(appearance));
   return appearance;
 }
@@ -48,7 +79,28 @@ function pickUnusedUnique(heads,used,rng){
   return pick(heads.filter(head=>!used.has(head)),rng);
 }
 
-export function selectRosterAppearance(pool,uniqueHeads,tone,useReviewed,seen,rng,stockHeads=[]){
+function replaceRestrictedFace({appearance,tone,stockHead,unique,pool,reviewed,stockHeads,uniqueHeads,seen,rng,genericFallbacks,headRecipeProfile}){
+  const eligible=head=>rosterHeadEligible(head,appearance.fields.CharacterBodyType,headRecipeProfile);
+  const eligibleGeneric=head=>Number(genericRecipe.exec(head)?.[2])===tone&&eligible(head);
+  const observed=choices=>[...new Set(choices.map(headOf))].filter(eligibleGeneric);
+  const observedHeads=observed(pool), reviewedHeads=observed(reviewed);
+  const stock=stockHeads.filter(eligible), uniques=uniqueHeads.filter(eligible);
+  const generics=stockHead?[stock,reviewedHeads,observedHeads]:[reviewedHeads,observedHeads,stock];
+  const sources=unique?[uniques,...generics]:[...generics,uniques];
+  const fresh=sources.map(candidates=>candidates.filter(head=>!seen.heads.has(head)));
+  const choices=fresh.find(candidates=>candidates.length)??sources.find(candidates=>candidates.length);
+  if(choices)return pick(choices,rng);
+  // The chosen body and equipment are already final. In a narrowed pool,
+  // borrow only a verified same-tone head from outside that body pool.
+  const broader=genericFallbacks().filter(eligibleGeneric);
+  const unused=broader.filter(head=>!seen.heads.has(head));
+  if(!broader.length)throw Error('No same-tone face is eligible for the generated body type.');
+  return pick(unused.length?unused:broader,rng);
+}
+
+export function selectRosterAppearance(pool,uniqueHeads,tone,useReviewed,seen,rng,stockHeads=[],{
+  genericFallbacks=()=>[],headRecipeProfile='stock',
+}={}){
   const reviewed=useReviewed?pool.filter(item=>allowed.has(headOf(item))):[];
   const bases=reviewed.length?reviewed:pool;
   const observed=tone===5&&stockHeads.length
@@ -65,7 +117,12 @@ export function selectRosterAppearance(pool,uniqueHeads,tone,useReviewed,seen,rn
   if(!unique&&!stockHead&&!observed.length)stockHead=pick(stockHeads,rng);
   const choices=unique||stockHead||!fresh.length?bases:fresh;
   const appearance=reviewed.length?choosePortrait(choices,seen,rng):pick(choices,rng);
-  const face={id:unique??stockHead??headOf(appearance),source:unique?'unique':'generic',tone};
+  // Keep the generated build and defer committing the face until we know it.
+  const proposed=unique??stockHead??headOf(appearance);
+  const selected=rosterHeadEligible(proposed,appearance.fields.CharacterBodyType,headRecipeProfile)?proposed
+    : replaceRestrictedFace({appearance,tone,stockHead,unique,pool,reviewed,stockHeads,uniqueHeads,seen,rng,genericFallbacks,headRecipeProfile});
+  const face={id:selected,source:/^Unique_/i.test(selected)?'unique':'generic',tone};
+  if(reviewed.length)rememberPortrait(proposed===selected?headOf(appearance):selected,seen);
   seen.heads.add(face.id);
   return {appearance,face};
 }

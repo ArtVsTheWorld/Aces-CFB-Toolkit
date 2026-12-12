@@ -319,6 +319,7 @@ function registerIpc() {
     const sourceRevision = installedSetupRevision;
     const sourceSignature = checksInstalledSetup && JSON.stringify([installed ?? rosterTattooProtection, sourceRevision]);
     const requestedOptions = request.options ?? {};
+    if (confirmedDirect && Object.hasOwn(requestedOptions, 'cleanupSources')) throw Error('Review the selected mod cleanup before applying.');
     if (checksInstalledSetup && !buildsPlan && previewSourceSetups.get(requestedOptions.planId) !== sourceSignature) throw new Error("Installed equipment mods changed or this preview expired. Run Preview again.");
     if (tool.id === 'equipment-mapper' && requestedOptions.reviewPlanId && previewSourceSetups.get(requestedOptions.reviewPlanId) !== sourceSignature) throw new Error('Installed equipment mods changed or this conflict review expired. Run Preview again.');
     const options = buildsPlan ? InstalledEquipmentSources.previewOptions(tool.id, requestedOptions, installed) : requestedOptions;

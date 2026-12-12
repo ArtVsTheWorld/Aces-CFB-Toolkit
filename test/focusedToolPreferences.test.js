@@ -28,7 +28,7 @@ function useSettings(callback) {
 
 test('installed sources keep supported setup choices in the intended order', () => {
   assert.deepEqual(sources.sources.map(item => item.key), ['unlocked', 'ace', 'specter', 'realTattoos']);
-  assert.throws(() => sources.normalize({ ace: true }), /Unlocked 0.99/);
+  assert.throws(() => sources.normalize({ ace: true }), /Unlocked 1\.0/);
   assert.throws(() => sources.normalize({ raw: 'yes' }), /checkboxes/);
   assert.throws(() => sources.confirmSetup({ bears: true }), /currently supported/);
   const installed = sources.confirmSetup({ unlocked: true, ace: true });
@@ -47,7 +47,7 @@ test('first use and retired installations require confirmation while valid and b
   assert.equal(sources.setupStatus(validLegacy).confirmed, false);
   assert.equal(sources.setupStatus(validLegacy).needsAceConfirmation, true);
   const accepted = preferences.setInstalled({ unlocked: true, ace: true });
-  assert.equal(accepted.aceCatalogVersion, '1.82');
+  assert.equal(accepted.aceCatalogVersion, '1.90');
   assert.equal(sources.setupStatus(store.get().installedEquipmentSources).confirmed, true);
   store.update({ installedEquipmentSources: legacy });
   const status = sources.setupStatus(store.get().installedEquipmentSources);

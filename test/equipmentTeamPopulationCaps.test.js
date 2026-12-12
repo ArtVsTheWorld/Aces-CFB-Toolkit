@@ -140,7 +140,7 @@ test("per-team cap scope and audit are exposed in configuration, previews, and C
   const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   assert.match(read("src/renderer/renderer.js"), /Tattoo Frequencies by Team/);
   assert.match(read("src/renderer/renderer.js"), /Equipment Frequencies by Team/);
-  assert.match(read("src/renderer/configuration.js"), /per-team frequency/);
+  assert.match(read("src/renderer/configuration.js"), /tattooFrequencySummary\(root, "patcher-tattoo"\)/);
   assert.match(read("src/renderer/unlocked-uniforms.js"), /Fractional cutoff slots are shared across teams/);
   assert.match(read("src/main/tools/equipment/runner.js"), /PopulationCapsAuditJSON/);
 });

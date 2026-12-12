@@ -5,7 +5,7 @@ import {CATALOG_VERSION,RATING_FIELDS,CAP_BOUNDS,validateFootballProfile} from '
 import {formulaIndex,calculateOverall} from './ratings.js';
 import {homeCityData,observedHomeReference} from './homeCities.js';
 import {FBS_NAME_FREQUENCIES,STANDARD_NAME_ADDITIONS} from './namePoolData.js';
-import {STOCK_GENERIC_HEADS,UNIQUE_ROSTER_HEADS} from './appearanceHeads.js';
+import {HEAVY_ONLY_FACE_CATALOG,STOCK_GENERIC_HEADS,UNIQUE_ROSTER_HEADS} from './appearanceHeads.js';
 import {loadUniquePortraits} from './appearancePortraits.js';
 import {rosterNameToneCatalog,validateRosterNameToneCatalog} from './nameToneCatalog.js';
 
@@ -48,6 +48,7 @@ export function loadObservedCatalog() {
     cached.sha256=createHash('sha256').update(bytes).update(JSON.stringify(homeCityData))
       .update(JSON.stringify(STANDARD_NAME_ADDITIONS)).update(JSON.stringify(UNIQUE_ROSTER_HEADS))
       .update(JSON.stringify(STOCK_GENERIC_HEADS)).update(JSON.stringify(catalog.uniquePortraits))
+      .update(JSON.stringify(HEAVY_ONLY_FACE_CATALOG))
       .update(JSON.stringify(FBS_NAME_FREQUENCIES))
       .update(JSON.stringify([Array.from(nameTones.first),Array.from(nameTones.last)])).digest('hex');
   }

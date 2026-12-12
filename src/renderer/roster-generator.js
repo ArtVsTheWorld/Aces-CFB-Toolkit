@@ -44,7 +44,9 @@ async function rosterGeneratorPage(tool) {
             </div>
             <div id="roster-scheme-config" hidden><label for="roster-offense">Offensive Scheme</label><select id="roster-offense">${options(prepared.offensiveSchemes)}</select><p class="muted" data-roster-offense-description></p><label for="roster-defense">Defensive Scheme</label><select id="roster-defense">${options(prepared.defensiveSchemes)}</select><p class="muted" data-roster-defense-description></p><label for="roster-makeup">Roster Makeup</label><select id="roster-makeup"><option value="preserve">Keep Existing Position Counts</option><option value="scheme">Build to Scheme Needs</option></select><p class="batch-description" data-roster-requirements-description></p><div class="notice" data-roster-scheme-evidence></div></div>
             <div id="roster-strength-config" hidden>${rosterStrengthMarkup()}</div>
-            <div id="roster-appearance-config" hidden>${rosterAppearanceMixMarkup()}<label for="roster-skin-tone">Base Skin-Tone Mix</label><select id="roster-skin-tone">${options(prepared.tonePresets)}</select><p class="muted" data-roster-tone-description></p></div>
+            <div id="roster-appearance-config" hidden>${rosterAppearanceMixMarkup()}<label for="roster-skin-tone">Base Skin-Tone Mix</label><select id="roster-skin-tone">${options(prepared.tonePresets)}</select><p class="muted" data-roster-tone-description></p>
+              <div class="configuration-field" data-roster-shared-only><label for="roster-head-profile">Face Profile ${modelHelpButton('Face Profile','Choose the faces active in your game. This setting applies to every selected team.')}</label><select id="roster-head-profile" data-order="preserve"><option value="stock">Stock Faces</option><option value="revamp">Generic Face Revamp 1.4</option></select></div>
+            </div>
             <section class="configuration-entry" id="roster-shared-settings"><div><strong>Shared Settings</strong><p data-roster-shared-summary></p></div><button type="button" class="button secondary" id="roster-customize">Edit Shared Settings</button></section>
             <section class="configuration-entry" id="roster-team-overrides" hidden><div><strong>Team Settings</strong><p data-roster-override-summary></p></div><button type="button" class="button secondary" id="roster-configure-teams">Edit Team Settings</button></section>
           </fieldset>
@@ -114,7 +116,8 @@ function rosterGeneratorOptions() {
     }
     return [name, rosterValuesToOptions(values)];
   }));
-  return { ...base, teamConfigurations };
+  const headRecipeProfile=configurationRead(content,'roster-head-profile')?.value||'stock';
+  return { ...base, headRecipeProfile, teamConfigurations };
 }
 function rosterTalentCounts(names,root=content) {
   const prepared=state.prepared.get(`roster-generator|${state.activeSave?.path}`),chosen=names??selected('#roster-teams'),teams=prepared?.teams.filter(team=>chosen.includes(team.name)),counts={};
@@ -230,7 +233,8 @@ function syncRosterGeneratorDraft(root) {
       const offense = configurationLabel(content, 'roster-offense'), defense = configurationLabel(content, 'roster-defense');
       const schemes = document.getElementById('roster-offense').value === 'auto' && document.getElementById('roster-defense').value === 'auto'
         ? 'Keep team schemes' : [offense, defense].filter(Boolean).join(' / ');
-      sharedSummary.textContent = [talent, appearance, schemes].filter(Boolean).join(' · ');
+      const faceProfile = configurationRead(content,'roster-head-profile')?.value === 'revamp' ? 'Generic Face Revamp 1.4' : '';
+      sharedSummary.textContent = [talent, appearance, schemes, faceProfile].filter(Boolean).join(' · ');
     }
   }
 }

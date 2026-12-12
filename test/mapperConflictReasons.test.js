@@ -60,7 +60,7 @@ test('327 identical warnings collapse to one short reason and count while other 
  warnings.push({row:5,reason:'<unsafe text>'});assert.match(c.runIssueMarkup(result),/&lt;unsafe text&gt;/);
 });
 test('Apply confirmation includes brief reasons and keeps its explicit Apply Anyway action',async()=>{
- const c=renderer();let message;c.appConfirm=(title,text,button)=>{message=text;assert.equal(button,'Apply Anyway');return Promise.resolve(false);};c.document={querySelector:()=>null};vm.runInContext(fs.readFileSync('src/renderer/equipment-mapper.js','utf8'),c);
+ const c=renderer();let message;c.confirmSaveWrite=(title,text,button)=>{message=text;assert.equal(button,'Apply Anyway');return Promise.resolve(false);};c.document={querySelector:()=>null};vm.runInContext(fs.readFileSync('src/renderer/equipment-mapper.js','utf8'),c);
  const warnings=Array.from({length:5},(_,row)=>({row,reason:'Conflict '+row}));assert.equal(await c.confirmMapperCompatibility({details:{compatibilityWarnings:warnings}}),false);assert.match(message,/Conflict 0.*Conflict 1.*Conflict 2/);assert.doesNotMatch(message,/Conflict 3|Conflict 4/);assert.match(message,/Plus 2 other conflicts listed in the preview/);
 });
 

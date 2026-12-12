@@ -3,7 +3,8 @@ import {randomBytes} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {isDeepStrictEqual} from 'node:util';
 import {equipmentPreviewChanges} from './preview.js';
-import {buildRosterTeamNames, applyEquipmentPlan, loadEquipmentTables, EQUIPMENT_SETTINGS_FIELDS} from './shared.js';
+import {cleanModOutfit, cleanupSources, cleanupNames} from './selectiveCleanup.js';
+import {buildRosterPlayerApparel, buildRosterTeamNames, applyEquipmentPlan, loadEquipmentTables, EQUIPMENT_SETTINGS_FIELDS} from './shared.js';
 import {parseRef, sf} from './openSave.js';
 import {createVisualDraft, finalizeVisualDraft} from './visualDraft.js';
 import {mulberry32} from './core/patcher.js';
@@ -66,12 +67,14 @@ export async function runEquipmentReset(context) {
   if (context.mode === 'apply') return applyEquipmentPlan({...context,toolId});
   if (context.mode !== 'preview') throw Error('Choose Preview or Apply.');
   const {savePath, schemaPath, options = {}, reports} = context;
-  const source = readVanillaRoster();
+  const cleanup = cleanupSources(options);
+  const source = cleanup ? null : readVanillaRoster();
   const fingerprint = saveFingerprint(savePath);
   const loaded = await loadEquipmentTables(savePath,schemaPath,true,true,EQUIPMENT_SETTINGS_FIELDS);
   const protectedTattoos = protectedTattooVisualRows(loaded,options.installedSources);
   const draft = createVisualDraft(loaded.visuals,protectedTattoos);
   const teams = buildRosterTeamNames(loaded.players,loaded.teams,loaded.rosters);
+  const brands = cleanup?.has('unlocked') ? buildRosterPlayerApparel(loaded.players,loaded.teams,loaded.rosters) : null;
   const rowOf = player => {
     const ref = parseRef(sf(player,'CharacterVisuals'));
     return ref?.tableId === loaded.visuals.header.tableId ? ref.row : null;
@@ -106,6 +109,23 @@ export async function runEquipmentReset(context) {
       skip('Equipment record is shared');
       continue;
     }
+    if (cleanup) {
+      const original = sf(record,'RawData'), tattoosProtected = protectedTattoos.has(visual);
+      let before;
+      try { before = JSON.parse(original); } catch { skip('Unreadable equipment record'); continue; }
+      if (!Array.isArray(before?.loadouts) || before.loadouts.some(layer=>!layer ||
+          (layer.loadoutElements != null && (!Array.isArray(layer.loadoutElements) || layer.loadoutElements.some(el=>!el))))) {
+        skip('Unrecognized equipment record'); continue;
+      }
+      const {after, method, reason} = cleanModOutfit(before,cleanup,{
+        position:sf(player,'Position'), branding:brands?.get(row), tattoosProtected
+      });
+      if (reason) { skip(reason); continue; }
+      if (!after) { unchanged++; continue; }
+      draft.table.records[visual].RawData = JSON.stringify(after);
+      proposals.set(visual,{...info,original,visual,tattoosProtected,method});
+      continue;
+    }
     const ea = originalEaIdentity(player);
     const originalDonor = ea.status === 'original' ? source.byAsset.get(identityKey(player)) : null;
     const exact = originalDonor?.name.trim().toLowerCase() === name(player).trim().toLowerCase();
@@ -129,7 +149,7 @@ export async function runEquipmentReset(context) {
       proposals.set(visual,{...info,original,visual,exact,eaFallback:(ea.status==='original'||ea.status==='conflict')&&!exact,tattoosProtected,donor:donor.name,donorPosition:displayPosition(donor.position)});
     } catch { skip('Equipment data could not be read safely'); }
   }
-  const {assignments,skippedRows} = finalizeVisualDraft(draft);
+  const {assignments,skippedRows} = finalizeVisualDraft(draft, undefined, cleanup ? proposals : undefined);
   assertEquipmentUserProtection(loaded,assignments);
   for (const visual of skippedRows) {
     const {row,team,player,position} = proposals.get(visual);
@@ -137,23 +157,28 @@ export async function runEquipmentReset(context) {
   }
   const rows = assignments.map(assignment=>{
     const {original,visual,exact,eaFallback,...info} = proposals.get(assignment.row);
+    if (cleanup) return {...info, changes:equipmentPreviewChanges(original,assignment.newValue,{usingAceEquipmentMod:true})};
     if (exact) restored++; else if (eaFallback) fallback++; else randomized++;
     return {...info, method:exact ? 'Restore original outfit' : eaFallback ? 'Copy vanilla outfit for unmatched EA player' : 'Copy vanilla outfit',
       changes:equipmentPreviewChanges(original,assignment.newValue)};
   });
   if (saveFingerprint(savePath) !== fingerprint) throw Error('The save changed during Preview. Run Preview again.');
-  const report = {prefix:'equipment-reset-report',toolId,toolName,
+  const report = {prefix:cleanup?'equipment-cleanup-report':'equipment-reset-report',toolId,toolName,
     headings:['Player Row','Team','Player','Position','Method','Vanilla Donor','Donor Position','Tattoos Protected','Reason','Before','After','Seed'],
     rows:[...rows.map((info,index)=>{
       const assignment = assignments[index];
-      return [info.row,info.team,info.player,info.position,info.method,info.donor,info.donorPosition,info.tattoosProtected,'',assignment.oldValue,assignment.newValue,seed];
+      return [info.row,info.team,info.player,info.position,info.method,info.donor ?? '',info.donorPosition ?? '',info.tattoosProtected,'',assignment.oldValue,assignment.newValue,seed];
     }),...skipped.map(info=>[info.row,info.team,info.player,info.position,'Skipped','','','',info.reason,'','',seed])]};
-  const summary = [{label:'Original EA outfits restored',value:restored},{label:'Vanilla outfits copied',value:randomized},
+  const summary = cleanup ? [{label:'Players cleaned up',value:rows.length},
+    {label:'No selected gear',value:unchanged},{label:'Players skipped',value:skipped.length}]
+    : [{label:'Original EA outfits restored',value:restored},{label:'Vanilla outfits copied',value:randomized},
     {label:'EA players given a vanilla fallback',value:fallback},{label:'Already unchanged',value:unchanged},{label:'Players skipped',value:skipped.length},
     {label:'Tattoo-protected equipment records',value:protectedTattoos.size}];
   const result = {resultKind:toolId,mode:'preview',status:'preview',savePath,backupPath:null,summary,historySummary:summary,
-    reportPath:reports.create(report),details:{canApply:rows.length > 0,totalPreviewRows:rows.length,changes:rows.slice(0,100),
-      warnings:skipped.length ? ['Some players could not be reset safely. See the report for the names and reasons.'] : []}};
+    reportPath:reports.create(report),details:{...(cleanup ? {cleanupMods:cleanupNames(cleanup),cleanupSkipped:skipped.length} : {}),canApply:rows.length > 0,totalPreviewRows:rows.length,changes:rows.slice(0,100),
+      warnings:skipped.length ? [cleanup
+        ? `${skipped.length.toLocaleString()} players skipped. See the report for names and reasons.`
+        : 'Some players could not be reset safely. See the report for the names and reasons.'] : []}};
   if (saveFingerprint(savePath) !== fingerprint) throw Error('The save changed while writing the review. Run Preview again.');
   return {...result,planId:storePlan({toolId,toolName,savePath,saveFingerprint:fingerprint,needsVisuals:true,assignments,report,result,
     previewRows:rows})};

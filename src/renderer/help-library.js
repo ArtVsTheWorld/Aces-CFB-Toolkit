@@ -14,7 +14,7 @@ const ToolkitHelp = (() => {
       ['Equipment Patcher', [
         'Use Choose Fixes to pick passes, then Adjust beside any pass to change its settings. Preview Fixes shows their combined result.',
         'Helmet Repair Only preserves allowed combinations. Balance All also moves existing gear toward your position targets. Visor and mouthpiece passes can add gear or update equipped items. Uniform passes cover pants, jerseys, undershirts, socks, and fit.',
-        'Recolor Accessories controls main colors, accents, and tape. Match Player Accessory Color makes tape follow the player’s accessory color. Add Tattoos preserves existing sleeves and tattoos. Each team is capped separately, and Clear Tattoos is a separate pass.',
+        'Recolor Accessories controls main colors, accents, and tape. Match Player Accessory Color makes tape follow the player’s accessory color. Add Tattoos preserves existing sleeves and tattoos. By Position rolls once per eligible player. Fill to Frequency targets each position across the selected teams. One Rate keeps the per-team limit. Clear Tattoos is a separate pass.',
         'Fill to Frequency works toward a target using eligible openings. Chance mode rolls separately for each eligible player.'
       ]],
       ['Equipment Mapper', [
@@ -24,7 +24,7 @@ const ToolkitHelp = (() => {
       ]],
       ['Equipment Reset', [
         'Return a save to base-game gear before removing equipment mods. Verified original EA players get their original outfits when matched. Other players receive position-appropriate stock gear.',
-        'Preview Reset shows the large write scope before Apply. Reset also removes mod tattoos within scope, subject to enabled real-tattoo protection.'
+        'Full Reset runs after confirmation. Remove Selected Mods previews only the chosen sources, even if already uninstalled. Stock IDs shared with mods stay in place. Check the report for skipped players. Real CFB Player Tattoos protection applies to both modes.'
       ]]
     ]],
     ['Players', [

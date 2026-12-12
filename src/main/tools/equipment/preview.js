@@ -16,7 +16,12 @@ export function equipmentPreviewChanges(beforeRaw, afterRaw, options, removals =
   const describe = raw => {
     const entries = new Map(), counts = new Map();
     for (const loadout of JSON.parse(raw)?.loadouts ?? []) {
-      const identity = `${loadout.loadoutCategory ?? ""}|${loadout.loadoutType ?? ""}`, number = (counts.get(identity) ?? 0) + 1;
+      // Tattoo repair normalizes these aliases without changing the outfit.
+      // Compare like layers so unchanged gear isn't shown as removed and added.
+      let { loadoutCategory: category = "", loadoutType: type = "" } = loadout;
+      if (type === "PlayerOnField" && ["GearOnly", "PlayerOnField"].includes(category)) category = "";
+      if (category === "Base" && type === "loadoutElements") type = "";
+      const identity = `${category ?? ""}|${type ?? ""}`, number = (counts.get(identity) ?? 0) + 1;
       counts.set(identity, number);
       const slots = new Map();
       for (const element of loadout.loadoutElements ?? []) {

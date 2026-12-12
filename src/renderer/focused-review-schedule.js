@@ -21,7 +21,7 @@ function focusedSchedulePage(schedule, view, page) {
   }).sort((a,b) => Number(b.affected)-Number(a.affected) || a.week-b.week || a.awayTeam.localeCompare(b.awayTeam));
   const total = rows.length, size = 50, pages = Math.max(1,Math.ceil(total/size));
   const index = Math.min(Math.max(0,page),pages-1), start = index*size, end = Math.min(total,start+size);
-  return {changes:rows.slice(start,end),totalMatches:total,totalPreviewRows:schedule.games.length,
+  return {changes:rows.slice(start,end),matchingGames:rows,totalMatches:total,totalPreviewRows:schedule.games.length,
     previewPage:{index,pages,start:total ? start+1 : 0,end,total}};
 }
 
@@ -38,7 +38,7 @@ function focusedScheduleBody(row, schedule, applied) {
   const leftUnchanged = schedule.omitted.has(row.row);
   const current = row.existingForceWin ?? 'No force win';
   const proposal = leftUnchanged ? current : row.affected ? row.forcedWinner : row.status;
-  const details = [row.reason, ...(row.strongestFactors ?? []).map(item => item.label ?? item.name)].filter(Boolean).join(' · ');
+  const details = leftUnchanged ? 'You chose to leave this matchup unchanged.' : [row.reason, ...(row.strongestFactors ?? []).map(item => item.label ?? item.name)].filter(Boolean).join(' · ');
   return `<p class="focused-review-reason">${escapeHtml(details || row.status)}</p>
     ${reviewComparison([{label:'Force win',before:current,after:proposal},
       ...(row.resetWeekZero ? [{label:'Game result',before:'Engine pre-simmed',after:leftUnchanged ? 'Leave unchanged' : 'Reset for simulation'}] : [])],applied?['Previous','Written']:undefined)}

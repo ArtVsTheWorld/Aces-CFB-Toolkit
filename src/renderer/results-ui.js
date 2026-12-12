@@ -121,7 +121,14 @@ function runStatus(result){
   if(preview&&result.resultKind==='equipment-mapper'&&result.details?.conflictReview&&!result.details.conflictReview.pending&&result.details.totalPreviewRows===0&&result.details.conflictReview.summary?.skipped===result.details.conflictReview.groups.reduce((n,g)=>n+g.players.length,0))return {title:'Changes Skipped',message:'You chose to leave these players unchanged.',tone:'neutral'};
   if(preview && result.details?.totalPreviewRows === 0 && !issues.blocked.length && !issues.compatibility.length) {
     const cleats = result.details?.cleatBalance;
-    return {title:'No Changes Needed',message:cleats ? cleatStatus(cleats) : 'This setup found no changes to apply.',tone:'neutral'};
+    if (result.details.cleanupMods) return {title:'No Changes Needed',message:'No verified items from the selected mods can be removed. Check the report for skipped players or choose another source.',tone:'neutral'};
+    const guidance = {
+      'equipment-mapper': 'No outfit changes match these rules. Check the source item and player filters in Edit Setup.',
+      'equipment-patcher': 'No players need the selected fixes. Check the fixes and recipient filters in Edit Setup.',
+      'real-players': 'No eligible imports matched this setup. Check the selected teams and import options.',
+      'automatic-force-win': 'No eligible games matched this setup. Check the schedule scope and teams to skip.'
+    };
+    return {title:'No Changes Needed',message:cleats ? cleatStatus(cleats) : guidance[result.resultKind] ?? 'No changes matched this setup. Adjust the selection or settings to try again.',tone:'neutral'};
   }
   if(blocked)return {title:'No Changes Ready to Apply',message:'Review the run details or adjust your settings and build a new preview.',tone:'neutral'};
   if(preview&&issues.compatibility.length)return {title:'Equipment Compatibility Warning',message:'Review the known incompatibilities below. You can choose to apply anyway after confirmation.',tone:'error'};
@@ -159,11 +166,23 @@ function cleatBalanceDetails(cleats) {
         <td>${team.beforePairs === team.afterPairs ? team.afterPairs : `${team.beforePairs} → ${team.afterPairs}`}</td></tr>`).join('')}
       </tbody></table></details>` : ''}</section>`;
 }
+function tattooFrequencyDetails(audit) {
+  if (!audit?.rows?.length) return '';
+  const method = audit.mode === 'one'
+    ? audit.fill ? 'Per-team targets' : 'Chance with a per-team limit'
+    : audit.fill ? 'Position targets across selected teams' : 'One roll per eligible player';
+  const counted = audit.rows.map(({ group, rate, eligible, existing, added }) =>
+    `<tr><th scope="row">${escapeHtml(TattooFrequency.label(group))}</th><td>${rate}%</td><td>${eligible.toLocaleString()}</td><td>${existing.toLocaleString()}</td><td>${added.toLocaleString()}</td></tr>`).join('');
+  return `<details class="run-detail-section"><summary>Tattoo Frequency by Position</summary>
+    <p class="muted">${method}</p><table><thead><tr><th>Position</th><th>Rate</th><th>Eligible</th><th>Existing</th><th>Additions</th></tr></thead>
+    <tbody>${counted}</tbody></table></details>`;
+}
 function runDetailsMarkup(result){
   const d=result.details??{},issues=runIssues(result),overview=d.equipmentOverview;
   const statistics=(result.summary??[]).map(item=>`<div><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(displayRatingSummary(item))}</dd></div>`).join('');
   return `<section class="run-detail-section"><h3>Run Summary</h3><dl class="run-statistics">${statistics}</dl>${originalEaProtectionSummary(result)}</section>
     ${cleatBalanceDetails(d.cleatBalance)}
+    ${tattooFrequencyDetails(d.tattooFrequency)}
     ${overview?.byType?.length?`<details class="run-detail-section"><summary>Equipment Changes by Type</summary><table><thead><tr><th>Change</th><th>Players</th><th>Updates</th></tr></thead><tbody>${overview.byType.map(item=>`<tr><td>${escapeHtml(equipmentCorrectionTitle(item.type))}</td><td>${item.players.toLocaleString()}</td><td>${item.changes.toLocaleString()}</td></tr>`).join('')}</tbody></table></details>`:''}
     ${overview?.byTeam?.length?`<details class="run-detail-section"><summary>Players Changed by Team</summary><dl class="run-statistics">${overview.byTeam.map(item=>`<div><dt>${escapeHtml(item.team)}</dt><dd>${item.players.toLocaleString()}</dd></div>`).join('')}</dl></details>`:''}
     <div data-result-settings></div><div data-run-diagnostics>${EQUIPMENT_RESULT_KINDS.includes(result.resultKind)?equipmentSkippedNotice(result)+equipmentSafeguardNotice(result):''}</div>

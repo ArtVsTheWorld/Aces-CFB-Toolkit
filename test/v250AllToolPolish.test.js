@@ -53,10 +53,10 @@ test('pool restrictions do not prevent intentional Mapper edits for linemen',()=
   assert.equal(result.blocked.length,0);assert.equal(result.changes.length,1);assert.equal(result.compatibilityWarnings.length,0);
 });
 
-test('tattoo defaults are 30% Fill for Patcher and Quickstart while explicit saved choices survive',()=>{
-  const defaults=normalizeEquipmentOptions({},false);assert.equal(defaults.unlockedTattooCap,30);assert.equal(defaults.fillFrequencies.tattoos,true);assert.equal(defaults.unlockedTattooFix,false);
-  const custom=normalizeEquipmentOptions({unlockedTattooCap:17,fillFrequencies:{tattoos:false}},false);assert.equal(custom.unlockedTattooCap,17);assert.equal(custom.fillFrequencies.tattoos,false);
-  const q=quickstartSettings({unlocked:true});assert.equal(q.patcher.unlockedTattooCap,30);assert.equal(q.patcher.fillFrequencies.tattoos,true);assert.equal(q.patcher.unlockedTattooFix,true);
+test('tattoo defaults are By Position for Patcher and Quickstart while explicit saved choices survive',()=>{
+  const defaults=normalizeEquipmentOptions({},false);assert.equal(defaults.unlockedTattooCap,30);assert.equal(defaults.tattooFrequency.mode,'position');assert.equal(defaults.fillFrequencies.tattoos,false);assert.equal(defaults.unlockedTattooFix,false);
+  const custom=normalizeEquipmentOptions({unlockedTattooCap:17,fillFrequencies:{tattoos:false}},false);assert.equal(custom.tattooFrequency.mode,'one');assert.equal(custom.unlockedTattooCap,17);assert.equal(custom.fillFrequencies.tattoos,false);
+  const q=quickstartSettings({unlocked:true});assert.equal(q.patcher.unlockedTattooCap,30);assert.equal(q.patcher.tattooFrequency.mode,'position');assert.equal(q.patcher.fillFrequencies.tattoos,false);assert.equal(q.patcher.unlockedTattooFix,true);
   assert.equal(quickstartSettings({unlocked:false}).patcher.unlockedTattooFix,false);
 });
 

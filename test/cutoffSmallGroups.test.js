@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildUniformStylePlan, DEFAULT_CUTOFF_PANTS_CAPS } from '../src/main/tools/equipment/core/unlockedUniforms.js';
 import { normalizeEquipmentOptions } from '../src/main/tools/equipment/runner.js';
 import { quickstartSettings } from '../src/main/tools/equipmentQuickstart/runner.js';
-import { applyQuickstartSpecialistCutoff } from '../src/main/tools/equipmentQuickstart/specialistCutoff.js';
+import { applyQuickstartSpecialistFixes } from '../src/main/tools/equipmentQuickstart/specialistFixes.js';
 import { mulberry32 } from '../src/main/tools/longSnap/core.js';
 import { CUTOFF_PANTS } from '../src/main/tools/equipment/core/uniformCompatibility.js';
 
@@ -54,14 +54,14 @@ test('Patcher and Unlocked Quickstart use the requested frequencies and Fill def
 test('Quickstart specialist exception changes only cutoff outfit slots, respects scope and runs only with Unlocked',()=>{
  const players=Array.from({length:12},(_,row)=>({Position:row<6?'K':'P',TeamIndex:1,FirstName:'Test',LastName:String(row),CharacterVisuals:(10).toString(2).padStart(15,'0')+row.toString(2).padStart(17,'0')})),visuals=players.map(()=>({RawData:raw(),isEmpty:false})),settings=quickstartSettings({unlocked:true,protectOriginalEaPlayers:false}),rosterRows=new Set(players.map((_,row)=>row)),processedRows=new Set([...rosterRows].filter(row=>row!==11)),fixes={cutoffPantsChanges:[],uniformPopulation:[],visualsChanged:0};
  visuals[0].RawData=raw('GearPants_AboveKnee','GearLegsBase_LeftSleeve_White');const before=structuredClone(visuals);
- applyQuickstartSpecialistCutoff({players,visuals,visualsTableId:10,settings,rosterRows,processedRows,teamNames:new Map([[1,'Team']]),fcsTeamIndexes:new Set()},fixes);
+ applyQuickstartSpecialistFixes({players,visuals,visualsTableId:10,settings,rosterRows,processedRows,teamNames:new Map([[1,'Team']]),fcsTeamIndexes:new Set()},fixes);
  assert.equal(fixes.uniformPopulation[0].cutoffTarget,2);assert.equal(fixes.uniformPopulation[0].cutoffAfter,2);assert.equal(JSON.parse(visuals[0].RawData).loadouts[0].loadoutElements.find(e=>e.slotType==='InnerPants').itemAssetName,'GearLegsBase_LeftSleeve_White');assert.deepEqual(visuals[11],before[11]);
  for(const change of fixes.cutoffPantsChanges)assert.equal(change.slot,'OuterPants');
  for(const [row,visual] of visuals.entries()){
   const withoutPants=raw=>JSON.parse(raw).loadouts[0].loadoutElements.filter(e=>e.slotType!=='OuterPants');
   assert.deepEqual(withoutPants(visual.RawData),withoutPants(before[row].RawData));
  }
- const unchanged=structuredClone(visuals);applyQuickstartSpecialistCutoff({players,visuals,visualsTableId:10,settings:quickstartSettings({}),rosterRows,processedRows},fixes);assert.deepEqual(visuals,unchanged);
+ const unchanged=structuredClone(visuals);applyQuickstartSpecialistFixes({players,visuals,visualsTableId:10,settings:quickstartSettings({}),rosterRows,processedRows},fixes);assert.deepEqual(visuals,unchanged);
 });
 
 test('Quickstart specialists bypass cutoff outfit fit only with Ace selected',()=>{
@@ -75,7 +75,7 @@ test('Quickstart specialists bypass cutoff outfit fit only with Ace selected',()
   const visuals=[{RawData:JSON.stringify(initial),isEmpty:false}],settings=quickstartSettings({unlocked:true,ace,protectOriginalEaPlayers:false});
   settings.patcher.cutoffPantsCaps['K/P']=100;
   const fixes={cutoffPantsChanges:[],uniformPopulation:[],visualsChanged:0},rows=new Set([0]);
-  applyQuickstartSpecialistCutoff({players:[player],visuals,visualsTableId:10,settings,rosterRows:rows,processedRows:rows,teamNames:new Map([[1,'Test']]),fcsTeamIndexes:new Set()},fixes);
+  applyQuickstartSpecialistFixes({players:[player],visuals,visualsTableId:10,settings,rosterRows:rows,processedRows:rows,teamNames:new Map([[1,'Test']]),fcsTeamIndexes:new Set()},fixes);
   const after=JSON.parse(visuals[0].RawData).loadouts[0].loadoutElements;
   const get=slot=>after.find(e=>e.slotType===slot)?.itemAssetName;
   assert.equal(get('OuterPants'),CUTOFF_PANTS);

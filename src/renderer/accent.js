@@ -60,7 +60,10 @@ function applyAccentColor(settings) {
   if (palette) root.dataset.customAccent = "true"; else delete root.dataset.customAccent;
   for (const name of ACCENT_VARIABLES) if (palette) root.style.setProperty(name, palette[name]); else root.style.removeProperty(name);
   const manual = document.getElementById('accent-manual');
-  if (manual) manual.disabled = Boolean(team);
+  if (manual) {
+    manual.disabled = Boolean(team);
+    manual.parentElement.style.setProperty('--team-swatch', team ?? 'transparent');
+  }
   const status = document.getElementById('team-accent-status');
   if (status) status.textContent = team ? activeArtworkTeam().name + ' · ' + team : '';
 }

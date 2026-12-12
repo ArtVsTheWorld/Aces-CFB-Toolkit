@@ -112,8 +112,9 @@ test("completed plans remain searchable but cannot be applied twice", () => {
 
 test("v0.9.1 UI labels and full-result search controls are wired", () => {
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
-  assert.match(renderer, /redshirtScopeMarkup\("equipment-redshirt-group"/);
+  assert.match(renderer, /equipmentPlayerFiltersMarkup\(prepared, "equipment"/);
   const configuration=fs.readFileSync(new URL('../src/renderer/configuration.js',import.meta.url),'utf8');
+  assert.match(configuration,/redshirtScopeMarkup\(prefix \+ '-redshirt-group'\)/);
   assert.match(configuration,/\['all','All Players'\],\['true','True'\],\['redshirt','Redshirt'\]/);
   assert.doesNotMatch(renderer, /equipment-redshirts/); assert.match(renderer, /db-restrict-style/); assert.match(renderer, /Playing Style \(All Positions\)/);
   assert.match(renderer, /#force-result-filter,#long-snap-result-filter/); assert.equal(FORCE_WIN_CONFIG.fcs.disparityMultiplier, 2.5);

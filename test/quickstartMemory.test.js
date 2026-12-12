@@ -73,7 +73,7 @@ test('Quickstart mod switches enable the correct default pools and Unlocked corr
   assert.equal(randomizer.modPools.unlocked.lowestJerseys.chance,32);
   assert.equal(patcher.lowerRolledJerseyFix,false);
   assert.equal(patcher.unlockedColorTheme,'team');assert.equal(patcher.tapeColorMode,'accessory');
-  assert.equal(patcher.allowRandomMouthpieceColors,false);assert.equal(patcher.unlockedTattooCap,30);assert.equal(patcher.fillFrequencies.tattoos,true);
+  assert.equal(patcher.allowRandomMouthpieceColors,false);assert.equal(patcher.unlockedTattooCap,30);assert.equal(patcher.tattooFrequency.mode,'position');assert.equal(patcher.fillFrequencies.tattoos,false);
   assert.deepEqual(randomizer.donorOnlyPositions,['K','P']);
   const unprotected=quickstartSettings({protectOriginalEaPlayers:false});assert.equal(unprotected.randomizer.protectOriginalEaPlayers,false);assert.equal(unprotected.patcher.protectOriginalEaPlayers,false);
   assert.equal(quickstartSettings({raw:true,gameday:true}).patcher.unlockedMouthpieceFix,false);

@@ -1,6 +1,6 @@
 import test from'node:test';import assert from'node:assert/strict';
 import{TONE_WEIGHTS,toneWeights,normalizeGenerationSettings,positionTalentTargets}from'../src/main/tools/rosterGenerator/settings.js';import{loadObservedCatalog}from'../src/main/tools/rosterGenerator/catalog.js';import{rosterPreset,modelForPreset}from'../src/main/tools/rosterGenerator/presets.js';import{generateRosterPreview,validateRosterPreview}from'../src/main/tools/rosterGenerator/core.js';import{WRITE_FIELDS,RATING_FIELDS,PORTRAIT_FIELDS}from'../src/main/tools/rosterGenerator/contract.js';import{VALID_POSITIONS}from'../src/main/tools/equipment/shared.js';
-import{stockGenericPortraitId}from'../src/main/tools/rosterGenerator/appearanceHeads.js';
+import{rosterHeadEligible,stockGenericPortraitId}from'../src/main/tools/rosterGenerator/appearanceHeads.js';
 test('approved base tone weights total 100 and leave tone 5 for the optional mixes',()=>{
  const expected={standard:[8,10,8,9,0,20,32,13],'big-sky':[20,24,18,12,0,12,10,4],hbcu:[0,1,1,4,0,14,60,20]};
  for(const[preset,values]of Object.entries(expected)){assert.deepEqual(Object.values(TONE_WEIGHTS[preset]),values);for(const position of VALID_POSITIONS){const w=toneWeights(preset,position,[]);assert.equal(Object.values(w).reduce((a,b)=>a+b,0),100);assert.equal(w[5],0);assert.ok(w[8]>0);assert.ok(Object.values(w).every(v=>v>=0));}const copy=toneWeights(preset,'QB',[]);copy[1]=99;assert.deepEqual(Object.values(toneWeights(preset,'QB',[])),values);}
@@ -27,6 +27,8 @@ test('normal generation keeps its seeded faces and identity while using verified
   const {face,appearance,appearanceMix}=player.provenance,base=model.catalog.appearances.find(item=>item.id===appearance);
   const raw=JSON.parse(player.rawData);
   variants.add(appearanceMix);
+  assert.equal(face.id,player.fields.GenericHeadAssetName);
+  assert.ok(rosterHeadEligible(face.id,player.fields.CharacterBodyType));
   assert.equal(player.fields.IsNIL,false);
   assert.equal(player.fields.PLYR_GENERICHEAD,'NoHead');
   const mapped=face.source==='generic'&&face.id!==base.fields.GenericHeadAssetName

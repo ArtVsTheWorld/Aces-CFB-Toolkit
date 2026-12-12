@@ -89,7 +89,7 @@ html[data-theme="dark"] .scope-impact { background: #14271e; color: #e8f2ec; }
 .experimental-ui .settings-page-header { margin-block-end:16px; }
 
 .settings-layout { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:16px; }
-.experimental-ui .settings-layout > .card {
+.experimental-ui .settings-layout > .settings-column > .card {
   min-width:0;
   margin:0;
   padding:clamp(14px,2.4vw,22px);
@@ -144,3 +144,11 @@ html[data-theme="dark"] .scope-impact { background: #14271e; color: #e8f2ec; }
 .settings-layout :is(.button,select,input):focus-visible { outline:2px solid var(--focused-info); outline-offset:2px; }
 @media (max-width:760px) { .settings-layout { grid-template-columns:1fr; } }
 @media (max-width:380px) { .settings-display-fields { grid-template-columns:1fr; } }
+
+.settings-column { display:grid; min-width:0; gap:16px; }
+.settings-column .card { min-width:0; }
+.settings-layout #accent-manual:disabled { display:none; }
+.settings-team-accent:has(+ #accent-manual:disabled)::after {
+  content:""; margin-inline-start:auto; width:24px; height:24px; flex:none;
+  border:1px solid var(--line); border-radius:5px; background:var(--team-swatch);
+}

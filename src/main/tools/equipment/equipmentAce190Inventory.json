@@ -1,0 +1,179 @@
+{
+  "source": {
+    "file": "Ace Equipment Additions 1.90.mod",
+    "sha256": "b54d1722cdf316c18ca1bfa217ecf34880c1e3f81e51dd56a7762bbf4126a22c"
+  },
+  "items": [
+    {
+      "itemName": "GearArmSleeve_Ace_Relaxed_White",
+      "displayName": "Oversized Arm Sleeve White",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 65150445,
+      "requiresAceQa": true,
+      "poolCategory": "oversizedSleeves",
+      "colorFamily": "oversizedSleeves",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Relaxed_Black",
+      "displayName": "Oversized Arm Sleeve Black",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 29720913,
+      "requiresAceQa": true,
+      "poolCategory": "oversizedSleeves",
+      "colorFamily": "oversizedSleeves",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Relaxed_TeamColor",
+      "displayName": "Oversized Arm Sleeve Primary Color",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 28034176,
+      "requiresAceQa": true,
+      "poolCategory": "oversizedSleeves",
+      "colorFamily": "oversizedSleeves",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_Relaxed_SecondaryColor",
+      "displayName": "Oversized Arm Sleeve Secondary Color",
+      "origin": "ace",
+      "category": "Arm Wear",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 46929642,
+      "requiresAceQa": true,
+      "poolCategory": "oversizedSleeves",
+      "colorFamily": "oversizedSleeves",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearVisor_Ace_ChallengerXL",
+      "displayName": "Challenger XL Rec Specs",
+      "origin": "ace",
+      "category": "Visor",
+      "slots": [
+        "Visor"
+      ],
+      "menuSlots": [
+        2
+      ],
+      "itemId": 30637388,
+      "requiresAceQa": true,
+      "poolCategory": "challengerSpecs"
+    },
+    {
+      "itemName": "FaceMarks_Ace_RestrepoCross",
+      "displayName": "Eye Paint Restrepo Cross",
+      "origin": "ace",
+      "category": "Eye Black / Face Tape",
+      "slots": [
+        "FacePaint"
+      ],
+      "menuSlots": [
+        51
+      ],
+      "itemId": 12266575,
+      "requiresAceQa": true,
+      "poolCategory": "restrepoCross"
+    },
+    {
+      "itemName": "Ace_Compact_Pads",
+      "displayName": "Compact Pads",
+      "origin": "ace",
+      "category": "Shoulder Pads",
+      "slots": [
+        "Shoulderpads"
+      ],
+      "menuSlots": [
+        25
+      ],
+      "itemId": 34184275,
+      "requiresAceQa": true,
+      "poolCategory": "compactPads"
+    },
+    {
+      "itemName": "FaceGear_Ace_SkullCap_Black",
+      "displayName": "Battle Skull Cap Black",
+      "origin": "ace",
+      "category": "Battle Skull Caps",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045890,
+      "requiresAceQa": true,
+      "poolCategory": "battleSkullCaps",
+      "colorFamily": "battleSkullCaps",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_SkullCap_White",
+      "displayName": "Battle Skull Cap White",
+      "origin": "ace",
+      "category": "Battle Skull Caps",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045892,
+      "requiresAceQa": true,
+      "poolCategory": "battleSkullCaps",
+      "colorFamily": "battleSkullCaps",
+      "themeColors": [
+        "white"
+      ]
+    }
+  ]
+}

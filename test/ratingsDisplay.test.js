@@ -92,8 +92,8 @@ test('the app settings offer all scales with clear export and display-only expla
     const ctx = context(mode), markup = ctx.ratingsDisplaySettings();
     for (const value of ratings.modes) assert.ok(markup.includes(`value="${value}"`));
     assert.ok(markup.includes(`value="${mode}" selected`));
-    assert.match(markup, /CSV exports keep their real values/);
-    assert.match(markup, /Changes how ratings look, not how tools work/);
+    assert.match(markup, /CSV exports keep exact ratings/);
+    assert.match(markup, /Previews and saved reviews use this display/);
   }
 });
 test('roster cards, tables, and depth ratings follow the active setting without mutating generated data', () => {

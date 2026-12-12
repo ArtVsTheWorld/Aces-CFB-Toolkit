@@ -16,10 +16,16 @@ test('all six user-confirmed new Nike cleats are Vanilla while all unavailable g
 test('shared Nike 5/9 and replacement cleat IDs have distinct labels and only one eligible generating provider',()=>{
  assert.match(equipmentDisplayName(nike5,{usingUnlockedMod:false}),/Vapor Jet 5/);assert.match(equipmentDisplayName(nike5,{usingUnlockedMod:true}),/Vapor Jet 9/);
  const shoe='GearFootwear_shoe_Low_NikeVaporUntouchable2';assert.equal(equipmentDisplayName(shoe,{usingUnlockedMod:false}),'Nike Vapor Untouchable 2 Low');assert.equal(equipmentDisplayName(shoe,{usingUnlockedMod:true}),'Jordan 4 Alpha Menace');
- for(const [category,id]of [['gloves',nike5],['cleats',shoe]])for(let seed=0;seed<25;seed++){
+ const zebra='GearFootwear_shoe_low_NikeVaporEdge_zebra';
+ const editor=modPoolEditorCatalog({usingUnlockedMod:true});
+ const row=(origin,id)=>editor[origin].find(c=>c.id==='cleats').items.find(i=>i.value===id);
+ assert.equal(row('unlocked',shoe).manualOnly,true,'Jordan 4 Alpha Menace is for manual review only');
+ assert.equal(row('vanilla',zebra).manualOnly,true);
+ assert.equal(row('unlocked',zebra).manualOnly,false);
+ for(const [category,id]of [['gloves',nike5],['cleats',zebra],['cleats',shoe]])for(let seed=0;seed<25;seed++){
   const pools=empty();pools.vanilla[category]={chance:100,items:[id]};pools.unlocked[category]={chance:100,items:[id]};
-  for(const enabled of [true,false]){const loadouts=outfit(),state=createGeneratedEquipmentState(loadouts),audit=applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike'},mulberry32(seed),1,state,{usingVanillaPool:true,usingUnlockedMod:enabled,modPools:pools});assert.equal(audit.vanilla.length,enabled?0:1);if(enabled)assert.equal(audit.unlocked.length,1);}
-  pools.unlocked[category].chance=0;const loadouts=outfit(),audit=applyModdedRandomizerEquipment(loadouts,{position:'WR',branding:'nike'},mulberry32(seed),1,undefined,{usingVanillaPool:true,usingUnlockedMod:true,modPools:pools});assert.ok(!Object.values(audit).flat().length,'Vanilla cannot bypass a disabled Unlocked replacement roll');
+  for(const enabled of [true,false]){const loadouts=outfit(),state=createGeneratedEquipmentState(loadouts),audit=applyModdedRandomizerEquipment(loadouts,{position:enabled && category==='cleats'?'LT':'WR',branding:enabled && id===shoe?'jordan':'nike'},mulberry32(seed),1,state,{usingVanillaPool:true,usingUnlockedMod:enabled,modPools:pools});assert.equal(audit.vanilla.length,enabled?0:1);if(enabled)assert.equal(audit.unlocked.length,id===shoe?0:1,id);}
+  pools.unlocked[category].chance=0;const loadouts=outfit(),audit=applyModdedRandomizerEquipment(loadouts,{position:category==='cleats'?'LT':'WR',branding:'nike'},mulberry32(seed),1,undefined,{usingVanillaPool:true,usingUnlockedMod:true,modPools:pools});assert.ok(!Object.values(audit).flat().length,'Vanilla cannot bypass a disabled Unlocked replacement roll');
  }
  const raw=item=>JSON.stringify({loadouts:[{loadoutType:'PlayerOnField',loadoutElements:[{slotType:'LeftHandWear',itemAssetName:item}]}]});const change=equipmentPreviewChanges(raw('GearHand_None'),raw(nike5),{usingUnlockedMod:false});assert.match(change[0].proposedValue,/Vapor Jet 5/);
 });

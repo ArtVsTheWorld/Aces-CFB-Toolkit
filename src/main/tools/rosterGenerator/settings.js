@@ -39,7 +39,9 @@ export function normalizeGenerationSettings(options={}) {
   if(talentMix!=='custom'&&!TALENT.spendingPresets.some(p=>p.id===talentMix))throw new Error('Choose a supported talent mix.');
   const rosterMakeup=options.rosterMakeup??'preserve';
   if(!['preserve','scheme'].includes(rosterMakeup))throw new Error('Choose a supported roster makeup.');
-  return {...normalizeDepth(options),...normalizeAppearanceMix(options),positionStrength,talentShares,talentMix,rosterAge:choice('rosterAge',ROSTER_AGES,'standard'),rosterPotential:choice('rosterPotential',ROSTER_POTENTIALS,'standard'),offensiveScheme:choice('offensiveScheme',OFFENSIVE_SCHEMES,'random'),defensiveScheme:choice('defensiveScheme',DEFENSIVE_SCHEMES,'random'),skinTonePreset:choice('skinTonePreset',TONE_PRESETS,'standard'),reorderDepthChart:options.reorderDepthChart!==false,rosterMakeup,requirementsSource:'scheme',schemeContext:options.schemeContext??null};
+  const headRecipeProfile=options.headRecipeProfile??'stock';
+  if(!['stock','revamp'].includes(headRecipeProfile))throw new Error('Choose Stock Faces or Generic Face Revamp.');
+  return {...normalizeDepth(options),...normalizeAppearanceMix(options),headRecipeProfile,positionStrength,talentShares,talentMix,rosterAge:choice('rosterAge',ROSTER_AGES,'standard'),rosterPotential:choice('rosterPotential',ROSTER_POTENTIALS,'standard'),offensiveScheme:choice('offensiveScheme',OFFENSIVE_SCHEMES,'random'),defensiveScheme:choice('defensiveScheme',DEFENSIVE_SCHEMES,'random'),skinTonePreset:choice('skinTonePreset',TONE_PRESETS,'standard'),reorderDepthChart:options.reorderDepthChart!==false,rosterMakeup,requirementsSource:'scheme',schemeContext:options.schemeContext??null};
 }
 
 // Shares fund position strength at different costs. The final projection keeps

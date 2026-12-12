@@ -289,8 +289,8 @@ test("tattoo option is user-visible, off by default, and included in review/help
   const renderer = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8");
   const help = fs.readFileSync(new URL("../src/renderer/help-library.js", import.meta.url), "utf8");
   assert.match(renderer, /optionalPass\("fix-unlocked-tattoos", "Add Tattoos"/);
-  assert.match(renderer, /id="unlocked-tattoo-cap"[^>]+value="30"/);
+  assert.match(renderer, /tattooFrequencyMarkup\("patcher-tattoo"\)/);
   assert.match(help, /Add Tattoos preserves existing sleeves and tattoos/);
-  assert.match(help, /Each team is capped separately/);
+  assert.match(help, /Fill to Frequency targets each position across the selected teams/);
   assert.match(renderer, /Requires CFB27 Unlocked/);
 });

@@ -3,7 +3,7 @@
   else root.ToolkitInstalledEquipmentSources = factory(root.EquipmentCollisions);
 })(globalThis, EquipmentCollisions => {
   const sources = Object.freeze([
-    { key: 'unlocked', name: 'Unlocked', version: 'v0.99+', help: 'CFB27 Unlocked v0.99 or later by Orckestra.' },
+    { key: 'unlocked', name: 'Unlocked', version: 'v0.99+', help: 'CFB27 Unlocked v0.99 or later by Orckestra. Ace’s Equipment Additions v1.90 requires Unlocked v1.0 or later.' },
     { key: 'ace', name: 'Ace’s Equipment Additions', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceHelp },
     { key: 'specter', name: 'Specter’s Helmets & Visors', version: 'v' + EquipmentCollisions.specterVersion + '+', help: EquipmentCollisions.specterHelp },
     { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v23+', help: 'Protects the player identities verified from v23. It does not add an equipment pool.' },

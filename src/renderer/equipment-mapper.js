@@ -13,12 +13,10 @@ function showAceModDependency(ace){
   let hint=row.querySelector('[data-ace-dependency-hint]');
   if(!hint){
     hint=document.createElement('small');hint.id=ace.id+'-dependency';hint.dataset.aceDependencyHint='';
-    hint.textContent='Select CFB27 Unlocked above to enable this option.';
     (row.querySelector('.ui-option-copy')??row.querySelector('span')??row).append(hint);
   }
-  hint.hidden=!ace.disabled;
-  if(ace.disabled)ace.setAttribute('aria-describedby',hint.id);
-  else ace.removeAttribute('aria-describedby');
+  hint.textContent=ace.disabled?'Select CFB27 Unlocked v1.0+ above to enable this option.':'Requires Unlocked v1.0+.';
+  ace.setAttribute('aria-describedby',hint.id);
 }
 function bindAceModDependency(ace,unlocked){
   const refresh=()=>{
@@ -319,7 +317,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
 function confirmMapperCompatibility(preview){
   const count=preview.details.compatibilityWarnings?.length??0;
   const reasons=mapperCompatibilitySummary(preview),brief=reasons.slice(0,3).join(' ')+(reasons.length>3?` Plus ${reasons.length-3} other conflict${reasons.length===4?'':'s'} listed in the preview.`:'');
-  const answer=appConfirm('Apply Equipment with Known Incompatibilities?',`${count.toLocaleString()} player${count===1?' has':'s have'} equipment combinations that may clip, overlap or appear incorrectly in-game. ${brief} Apply the reviewed equipment anyway?`,'Apply Anyway','A backup will be created. The equipment shown in this preview will be applied.');
+  const answer=confirmSaveWrite('Apply Equipment with Known Incompatibilities?',`These combinations may clip, overlap or appear incorrectly in-game. ${brief} Apply the reviewed equipment anyway?`,'Apply Anyway',`${count.toLocaleString()} ${count === 1 ? 'player' : 'players'} with known conflicts`);
   document.querySelector('dialog.confirmation-editor[open]')?.classList.add('mapper-compatibility-confirmation');
   return answer;
 }

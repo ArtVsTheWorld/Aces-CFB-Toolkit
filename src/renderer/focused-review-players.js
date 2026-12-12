@@ -33,7 +33,8 @@ function playerComparison(row, result) {
       ${[row.jerseyNote, row.equipmentNote].filter(Boolean).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}${gear}`;
   }
   if (kind === 'player-dna') {
-    return `${reviewComparison((row.changes ?? []).map(change => edit(change.label,change.before,change.after)))}
+    const changes = row.changes ?? [];
+    return `${changes.length ? reviewComparison(changes.map(change => edit(change.label,change.before,change.after))) : '<p>No changes for this player.</p>'}
       ${(row.notices ?? []).map(note => `<p class="focused-review-reason">${escapeHtml(note)}</p>`).join('')}`;
   }
   if (kind === 'roster-generator') {

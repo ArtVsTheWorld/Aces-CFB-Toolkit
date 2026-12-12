@@ -132,6 +132,26 @@ function skinToneScopeMarkup(prefix) {
     {value:'dark', label:'Dark (7–8)'}
   ], 'Choose one or more groups. Leave empty to include all skin tones.');
 }
+function playerScopeSummary(root, prefix, { equipmentRun = false, freshmenOnly = false } = {}) {
+  const parts = [];
+  for (const field of ['teams', 'positions', 'classes', 'players']) {
+    if (field === 'players' && equipmentRun) {
+      parts.push('Equipment run players');
+      continue;
+    }
+    const control = configurationRead(root, prefix + '-' + field);
+    const labels = Array.from(control?.selectedOptions ?? [], option => option.textContent.trim());
+    if (!labels.length || labels.length === control.options.length) continue;
+    const unit = field === 'classes' ? 'class years' : field;
+    parts.push(labels.length <= 2 ? labels.join(', ') : labels.length.toLocaleString() + ' ' + unit);
+  }
+  const redshirt = configurationRead(root, prefix + (prefix === 'nil' ? '-redshirts' : '-redshirt'));
+  if (freshmenOnly) parts.push('True freshmen only');
+  else if (redshirt?.value && redshirt.value !== 'all') parts.push(redshirt.selectedOptions[0].textContent.trim());
+  const tones = skinToneScopeSummary(root, prefix);
+  if (tones) parts.push(tones);
+  return parts.join(' · ') || 'All eligible players';
+}
 function skinToneScopeSummary(root, prefix) {
   const values = [...(configurationRead(root, prefix + '-skin-tone-groups')?.selectedOptions ?? [])];
   return values.map(option => option.textContent).join(', ');
@@ -456,10 +476,10 @@ function bindConfigurationWindows() {
     feature("#equipment-no-drip-chances", { title: "No Drip Chances", description: "One chance per player to remove selected accessories. Set each position independently.", dependencies: ["equipment-no-drip"], enabled: () => get("#equipment-no-drip").checked, summary: root => noDripPositionSummary(root) });
     feature("#unlocked-mouthpiece-color-field", { title: "Mouthpiece Settings", description: "Set how common mouthpieces should be and which styles to add. Use one setting for everyone or customize positions. Existing mouthpieces count. Choose Custom Style Mix if you want QBs, kickers or punters included.", dependencies: ["fix-unlocked-mouthpieces"], enabled: () => get("#fix-unlocked-mouthpieces").checked, summary: root => `${configurationLabel(root, "unlocked-mouthpiece-colors")} · ${configurationRead(root, "mouthpiece-branded-frequency").value}% branded · ${mouthpieceLimitSummary(root)} · ${configurationRead(root, "randomize-existing-mouthpieces").checked ? "Reroll existing" : "Keep existing"}` });
     feature("#unlocked-color-field", { title: "Accessory, Tape & Cleat Colors", description: "Choose accessory colors and tape colors. With Unlocked, you can also set cleat colors by team; these overrides replace spats.", dependencies: ["fix-unlocked-recolor"], enabled: () => get("#fix-unlocked-recolor").checked, summary: root => `${configurationLabel(root, "unlocked-color-theme")} · ${configurationLabel(root, "tape-color-mode")}` });
-    feature("#unlocked-tattoo-field", { title: "Tattoo Settings", description: "Choose a per-team frequency and the designs that may be added. Existing tattoos are kept. Japanese and Polynesian styles start unchecked.", dependencies: ["fix-unlocked-tattoos"], enabled: () => get("#fix-unlocked-tattoos").checked, summary: root => `${configurationRead(root, "unlocked-tattoo-cap").value}% per-team frequency · ${[...configurationRead(root, "unlocked-tattoo-pool").selectedOptions].filter(option=>isActivePatcherTattooChoice(option.value)).length} designs selected` });
+    feature("#unlocked-tattoo-field", { title: "Tattoo Settings", description: "Choose tattoo rates, placement, and available designs.", dependencies: ["fix-unlocked-tattoos"], enabled: () => get("#fix-unlocked-tattoos").checked, summary: root => `${tattooFrequencySummary(root, "patcher-tattoo")} · ${[...configurationRead(root, "unlocked-tattoo-pool").selectedOptions].filter(option=>isActivePatcherTattooChoice(option.value)).length} designs selected` });
     if (get('[data-patcher-flow]')) feature('#bears-pads-style-field', { title: 'Sleeve Fit Settings', description: 'Choose how affected sleeves are replaced. Shooter sleeves keep the existing color where available.', dependencies: ['fix-bears-pads'], enabled: () => get('#fix-bears-pads').checked, summary: root => configurationLabel(root, 'bears-pads-style') });
   }
-  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster.", summary: root => [...["nil-teams", "nil-players", "nil-positions", "nil-classes"].map(id => `${configurationRead(root, id).selectedOptions.length || "All"} ${id.slice(4)}`), redshirtScopeSummary(root, "nil-redshirts"), skinToneScopeSummary(root,'nil')].filter(Boolean).join(" · ") });
+  if (state.page === "nil-toggle") feature('.standard-config-workspace .ops-section:nth-of-type(2) .ops-section-body', { title: "Player Scope", description: "Choose who can change. A player must match every filter you use. Leave all filters empty to include the whole active roster.", summary: root => playerScopeSummary(root, 'nil') });
   if (state.page === "dealbreaker-fixer") feature('.ops-section:nth-of-type(2) .ops-section-body', { title: "Starting Dealbreaker Mix", description: "Choose which dealbreakers should be common or rare. A bigger percentage makes one more likely, but each player’s situation still matters. None sets the minimum share of players who have no dealbreaker.", summary: root => [...root.querySelectorAll(".db-percent")].filter(input => Number(input.value)).map(input => `${dealbreakerLabels[input.dataset.value]} ${input.value}%`).join(" · ") });
   // Large selectors use the same searchable window. Small year/body lists stay
   // as compact checkbox choices, and selectors already inside an editor expand.

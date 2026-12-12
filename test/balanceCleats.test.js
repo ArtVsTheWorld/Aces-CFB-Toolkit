@@ -42,6 +42,23 @@ function run(players, visuals, cleatBalanceMode) {
   return plan.audit(new Map([...plan.rows].map(row => [row, visuals[row].RawData])));
 }
 
+test('the cleat audit follows an on-field outfit when Add Tattoos inserts a Base layer', () => {
+  const low = nikeLow[0].itemName;
+  const players = build([roster(low, null)]);
+  const visuals = players.map(visual);
+  const plan = planCleatBalance(players, visuals, 10, {
+    options:{ ...mod, cleatBalanceMode:'repair', seed:316 },
+    rosterRows:new Set([0]), teamFor:player => player.team, brandFor:player => player.branding,
+    inScope:() => true, protectedPlayer:() => false
+  });
+  const parsed = JSON.parse(visuals[0].RawData);
+  parsed.loadouts.unshift({loadoutCategory:'Base', loadoutElements:[]});
+  const audit = () => plan.audit(new Map([[0,JSON.stringify(parsed)]]));
+  assert.equal(audit().changes.get(0)[0].after, low);
+  parsed.loadouts[1].loadoutElements.find(item=>item.slotType==='RightShoe').itemAssetName = 'different';
+  assert.equal(audit().changes.size, 0);
+});
+
 test('repair only retains a legal side where possible and preserves legacy, scope and other equipment', () => {
   const low = nikeLow[0].itemName;
   const records = build([

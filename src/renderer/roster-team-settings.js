@@ -1,5 +1,6 @@
 // One draft window, with per-team tabs; no nested configuration dialogs.
 const rosterSettingIds=[...rosterExtraSettingIds,'roster-caliber','roster-age','roster-potential','roster-talent-shares','roster-talent-mix','roster-talent-counts','roster-offense','roster-defense','roster-skin-tone','roster-reorder-depth','roster-makeup'];
+const rosterSharedSettingIds=[...rosterSettingIds,'roster-head-profile'];
 function rosterValuesToOptions(values){return {...rosterExtraOptions(values),preset:values['roster-caliber'],rosterAge:values['roster-age'],rosterPotential:values['roster-potential'],talentShares:values['roster-talent-shares']?JSON.parse(values['roster-talent-shares']):null,talentMix:values['roster-talent-mix']??(values['roster-talent-shares']?'custom':'balanced'),offensiveScheme:values['roster-offense'],defensiveScheme:values['roster-defense'],skinTonePreset:values['roster-skin-tone'],reorderDepthChart:values['roster-reorder-depth']!==false,rosterMakeup:values['roster-makeup']??'preserve'};}
 function rosterAffectedSummary(){if(!document.getElementById('roster-caliber'))return 'Reading roster settings…';const options=rosterGeneratorOptions(),prepared=state.prepared.get(`roster-generator|${state.activeSave?.path}`),names=options.teams;return `${names.slice(0,3).join(', ')}${names.length>3?' +'+(names.length-3)+' more':''} · Every rostered player, including original EA roster players · `+names.slice(0,3).map(name=>{const config=options.teamConfigurations[name]??options;return `${name}: ${prepared?.presets.find(p=>p.id===config.preset)?.name??config.preset} · ${config.rosterAge} age · ${config.rosterPotential} potential${options.teamConfigurations[name]?' (Custom)':''}`;}).join(' | ');}
 
@@ -20,8 +21,8 @@ function writeRosterSettings(id, value) {
   control.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-function rosterConfigurationValues(root) {
-  return Object.fromEntries(rosterSettingIds.flatMap(id => {
+function rosterConfigurationValues(root, ids=rosterSettingIds) {
+  return Object.fromEntries(ids.flatMap(id => {
     const field = configurationRead(root, id);
     return field ? [[id, configurationValue(field)]] : [];
   }));
@@ -36,6 +37,7 @@ function addRosterEditorFields(dialog, host, includeStrengthAndAge) {
     return { title, nodes: ids.map(id => {
       const clone = document.getElementById(id).cloneNode(true);
       clone.hidden = false;
+      if (!dialog.classList.contains('roster-shared-editor')) clone.querySelectorAll('[data-roster-shared-only]').forEach(field => field.remove());
       for (const field of [clone, ...clone.querySelectorAll('[id]')]) {
         const original = field.id;
         field.dataset.configOriginal = original;
@@ -82,7 +84,7 @@ function updateRosterEditorError(dialog, message) {
 function openRosterSharedConfiguration() {
   const dialog = createConfigurationDialog({
     title: 'Shared Settings',
-    description: 'These choices apply to each selected team using Shared Settings.',
+    description: 'The face profile applies to every selected team. Team settings can override the other shared choices.',
     eyebrow: 'Roster Generator',
     className: 'roster-focused-editor roster-shared-editor',
     toolLayout: true,
@@ -93,8 +95,8 @@ function openRosterSharedConfiguration() {
   draft.className = 'configuration-draft';
   dialog.querySelector('.configuration-body').append(draft);
   addRosterEditorFields(dialog, draft, false);
-  const originals = rosterConfigurationValues(content);
-  const controls = rosterSettingIds.map(id => configurationRead(draft, id)).filter(Boolean).map(field => document.getElementById(field.dataset.configOriginal));
+  const originals = rosterConfigurationValues(content, rosterSharedSettingIds);
+  const controls = rosterSharedSettingIds.map(id => configurationRead(draft, id)).filter(Boolean).map(field => document.getElementById(field.dataset.configOriginal));
   const defaults = { ...rosterDepthDefaults(), 'roster-talent-shares': '', 'roster-talent-counts': '', 'roster-talent-mix': 'balanced' };
   const applyValues = values => controls.forEach(field => setConfigurationValue(configurationRead(draft, field.id), values[field.id]));
   const update = () => {

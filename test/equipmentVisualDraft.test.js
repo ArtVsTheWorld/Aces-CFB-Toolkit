@@ -27,7 +27,7 @@ test('Lowest hoodie slots count accepted covered outfits and fall back to the no
     const table=nativeMock(51),draft=createVisualDraft(table);
     for(let row=0;row<49;row++)draft.table.records[row].RawData=raw({marker:'covered',...(storageSkip&&row===0?{payload:'x'.repeat(1100)}:{})});
     draft.table.records[49].RawData=raw({marker:'regular draft'});
-    const change={unlockedChanges:[]}, hoodie={raw:raw({marker:'hooded draft'}),change,fits:[],addition:{newItem:'Lowest'}};
+    const change={unlockedChanges:[]}, hoodie={raw:raw({marker:'hooded draft'}),change,fits:[],sleeveMatch:{changes:[],notes:[]},addition:{newItem:'Lowest'}};
     const result=finalizeVisualDraft(draft,{regular:new Map(),covered:new Set(Array.from({length:49},(_,row)=>row)),hoodies:new Map([[49,hoodie]])});
     assert.equal(result.skippedRows.has(0),storageSkip);
     assert.equal(JSON.parse(table.records[49].RawData).marker,storageSkip?'regular draft':'hooded draft');

@@ -4,14 +4,16 @@ import {runRosterGenerator,prepareRosterGenerator} from '../src/main/tools/roste
 import Talent from '../src/shared/rosterTalent.cjs';
 import {displayPosition} from '../src/shared/localization.js';
 import {positionGroup} from '../src/shared/positionGroups.js';
+import {rosterHeadEligible} from '../src/main/tools/rosterGenerator/appearanceHeads.js';
 const schemaPath=path.resolve('resources/engine-data/C27_486_6.gz'),dynasty=path.resolve('../EXAMPLE SAVES VANILLA GAME/DYNASTY-LSUTESTSAVEPRESZN'),roster='C:/Users/Art/Documents/EA SPORTS College Football 27/saves/ROSTER-Official';
 for(const [kind,fixture]of [['dynasty',dynasty],['roster',roster]])test('native schemes: '+kind+' composition, exact Apply/reopen and non-target preservation',{timeout:240000,skip:!fs.existsSync(fixture)},async t=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'cfb-native-roster-'));t.after(()=>{if(path.dirname(directory)!==path.resolve(os.tmpdir())||!path.basename(directory).startsWith('cfb-native-roster-'))throw Error('Unsafe cleanup');fs.rmSync(directory,{recursive:true,force:true});});
  const savePath=path.join(directory,kind==='roster'?'ROSTER-TEST':'DYNASTY-TEST');fs.copyFileSync(fixture,savePath);const hash=saveFingerprint(fixture);let report=0;const context={savePath,schemaPath,defaultMapPath:path.resolve('resources/commentary-data/PlayerCommentaryidMap.txt'),reports:{create:r=>writeCsv(path.join(directory,`report-${report++}.csv`),r.headings,r.rows)}};
  const prepared=await prepareRosterGenerator(context);assert.equal(prepared.nativeSchemes.length,19);assert.equal(prepared.offensiveSchemes.some(s=>s.id==='auto'),kind==='dynasty');
  const options={teams:['LSU'],preset:'building-blocks',offensiveScheme:'OFF_OPTION',defensiveScheme:'DEF_BASE3_4',rosterMakeup:'scheme',requirementsSource:'saved',talentMix:'offense',talentShares:Talent.presetShares({QB:12,WR:40,OL:3,DT:15,'K/P':2},'offense')};
- if(kind==='dynasty'){options.teams.push('Navy');options.teamConfigurations={Navy:{preset:'competitive',offensiveScheme:'auto',defensiveScheme:'auto',rosterMakeup:'preserve',requirementsSource:'saved'}};}
+ if(kind==='dynasty'){options.headRecipeProfile='revamp';options.teams.push('Navy');options.teamConfigurations={Navy:{preset:'competitive',offensiveScheme:'auto',defensiveScheme:'auto',rosterMakeup:'preserve',requirementsSource:'saved'}};}
  const preview=await runRosterGenerator({...context,mode:'preview',options});assert.equal(preview.details.canApply,true,JSON.stringify(preview.details.blocking));assert.equal(saveFingerprint(savePath),hash);const rows=searchPlanRows(preview.planId,'',1000).changes;assert.equal(rows.length,85*options.teams.length);
+ assert.ok(preview.details.teams.every(team=>team.settings.headRecipeProfile===(options.headRecipeProfile??'stock')));
  if(kind==='roster'){
    const team=prepared.teams.find(entry=>entry.name==='LSU'),positions={};
    for(const row of rows){const position=positionGroup(row.before.Position);positions[position]=(positions[position]??0)+1;}
@@ -27,6 +29,11 @@ for(const [kind,fixture]of [['dynasty',dynasty],['roster',roster]])test('native 
  assert.equal(lsu.settings.requirementsSource,'scheme');assert.equal(lsu.talentBudget.mix,'offense');assert.deepEqual(lsu.talentBudget.shares,Talent.presetShares(lsu.talentBudget.playerCounts,'offense'));assert.notDeepEqual(lsu.talentBudget.shares,options.talentShares);
  if(kind==='dynasty'){const navy=preview.details.teams.find(team=>team.team==='Navy');assert.equal(navy.composition.changed,0);assert.ok(navy.settings.schemeContext.offense.id.startsWith('OFF_'));}
  const applied=await runRosterGenerator({...context,mode:'apply',options:{planId:preview.planId,confirmRegeneration:true}});assert.equal(applied.status,'completed');assert.equal(saveFingerprint(applied.backupPath),hash);assert.equal(saveFingerprint(fixture),hash);
- const opened=kind==='roster'?loadRosterGenerationSource(savePath,schemaPath):await loadEquipmentTables(savePath,schemaPath,true,false);for(const row of rows)for(const field of ['Position','PlayerType','OverallRating','FirstName','LastName'])assert.equal(opened.players.records[row.row][field],row.fields[field]);
+ const opened=kind==='roster'?loadRosterGenerationSource(savePath,schemaPath):await loadEquipmentTables(savePath,schemaPath,true,false);
+ for(const row of rows){
+  const record=opened.players.records[row.row];
+  for(const field of ['Position','PlayerType','OverallRating','FirstName','LastName','GenericHeadAssetName','CharacterBodyType'])assert.equal(record[field],row.fields[field]);
+  assert.ok(rosterHeadEligible(record.GenericHeadAssetName,record.CharacterBodyType,options.headRecipeProfile));
+ }
  const csv=fs.readFileSync(applied.reportPath,'utf8');for(const name of ['OriginalPosition','GeneratedPosition','PositionChanged','NativeSchemeAuditJSON','RosterCompositionAuditJSON','RecruitingNeedsAuditJSON','SchemeFitAuditJSON','generationNotes'])assert.ok(csv.includes(name));
 });

@@ -1,6 +1,6 @@
 const QUICKSTART_MOD_CHOICES = Object.freeze([
   ['unlocked','quickstart-unlocked','Unlocked','Adds Unlocked accessories and fit corrections, including team accessory colors and matching tape.'],
-  ['ace','quickstart-ace','Ace’s Equipment Additions','Adds compatible gear from Ace’s Equipment Additions. Requires Unlocked in this setup.'],
+  ['ace','quickstart-ace','Ace’s Equipment Additions','Adds compatible gear from Ace’s Equipment Additions. Requires Unlocked v1.0+.'],
   ['specter','quickstart-specter-pool','Specter’s Helmets & Visors','Adds compatible Specter helmets and expands the styles for new visors.'],
 ]);
 
@@ -32,6 +32,7 @@ function quickstartFormOptions() {
     ...quickstartRecipientOptions(),
     ...(donorSave ? { donorSave, donorFingerprint: donor?.donorFingerprint } : {}),
     visorFrequencies: visorFrequencyOptions(),
+    tattooFrequency: tattooFrequencyOptions(document, 'quickstart-tattoo'),
     secondaryAccessoryTheme: secondaryAccessoryThemeOptions(document, 'quickstart'),
     ...quickstartPoolOptions(document),
     ...Object.fromEntries(['unlocked','raw','gameday'].map(key => [key, document.getElementById('quickstart-'+key).checked])),
@@ -175,6 +176,7 @@ function syncQuickstartDonorDraft(root) {
 function syncQuickstartPoolDraft(root) {
   syncQuickstartDonorDraft(root);
   syncSecondaryAccessoryTheme(root);
+  syncTattooFrequency(root);
   const specter = configurationRead(root, 'quickstart-specter-pool');
   const specterInstalled = installedEquipmentSources().specter;
   specter.disabled = !specterInstalled && !specter.checked;
@@ -200,7 +202,7 @@ function quickstartPoolCategoryMarkup(prepared, source) {
       const id = `quickstart-pool-${source}-${category.id}`;
       return `<section class="quickstart-pool-category" data-quickstart-pool="${source}" data-category="${category.id}">
         <h3>${escapeHtml(label)}</h3>
-        <label class="quickstart-rate">Chance <input class="input" id="${id}-chance" type="number" min="0" max="100" step="1" value="${category.defaultChance ?? 10}" aria-label="${escapeHtml(label)} chance in percent"><span>%</span></label>
+        <label class="quickstart-rate">Chance <input class="input" id="${id}-chance" type="number" min="0" max="100" step="${category.rateStep ?? 1}" value="${category.defaultChance ?? 10}" aria-label="${escapeHtml(label)} chance in percent"><span>%</span></label>
         <details class="tactile-disclosure quickstart-item-list${category.items.length <= 12 ? ' quickstart-short-list' : ''}" name="quickstart-${source}-items">
           <summary aria-label="Choose items for ${escapeHtml(label)}">Choose Items <span class="muted" data-quickstart-item-count></span></summary>
           ${checkboxPicker(id + '-items', category.label, category.items, '', category.defaultItems)}
@@ -248,7 +250,8 @@ function quickstartCustomizeMarkup(prepared) {
   const installed = installedEquipmentSources();
   const pools = [['vanilla', null, 'Base Game Equipment'], ...QUICKSTART_MOD_CHOICES].map(([source, id, label, help]) => {
     const categories = quickstartPoolCategoryMarkup(prepared, source) + (source === 'unlocked'
-      ? `<details class="tactile-disclosure"><summary>Accessory Colors</summary><div>${secondaryAccessoryThemeMarkup('quickstart', true)}</div></details>` : '');
+      ? `<details class="tactile-disclosure"><summary>Accessory Colors</summary><div>${secondaryAccessoryThemeMarkup('quickstart', true)}</div></details>
+        <details class="tactile-disclosure"><summary>Tattoo Frequency</summary><div>${tattooFrequencyMarkup('quickstart-tattoo')}</div></details>` : '');
     const title = id ? `<label><input type="checkbox" id="${id}" ${source !== 'specter' && installed[source] ? 'checked' : ''} ${!installed[source] ? 'disabled' : ''}><strong>${label}</strong></label>
       ${equipmentInstallationStatusMarkup(installed[source])}${modelHelpButton(label, help)}` :
       '<strong>Base Game Equipment</strong><span class="muted">Always on</span>';

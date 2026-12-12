@@ -272,13 +272,36 @@
 }
 .donor-source-copy.tactile-disclosure { padding:0; }
 .donor-source-copy.tactile-disclosure>:not(summary) { margin-inline:13px; }
+/* Share compact position rates across Quickstart, Patcher and Randomizer. */
+[data-tattoo-frequency].configuration-stack { gap:12px; }
+[data-tattoo-frequency] > .compact-grid {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  align-items:end;
+  gap:10px;
+}
+[data-tattoo-frequency] > .compact-grid > label { margin:0; max-width:none; }
+[data-tattoo-frequency] .compact-grid select { margin-bottom:0; }
+[data-tattoo-frequency] .compact-grid .compact-toggle { min-height:var(--focused-control,44px); }
+[data-tattoo-frequency] [data-tattoo-rates]:not([hidden]) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(11rem,22%)),1fr));
+  gap:8px 16px;
+  margin:0;
+}
+[data-tattoo-frequency] [data-tattoo-rates] > div {
+  display:flex; align-items:center; justify-content:space-between; gap:6px; min-width:0;
+}
+[data-tattoo-frequency] [data-tattoo-rates] label { margin:0; line-height:1.3; }
+[data-tattoo-frequency] [data-tattoo-rates] > div { padding-left:8px; border-left:2px solid var(--line); }
+[data-tattoo-frequency] [data-tattoo-rates] .input-suffix { flex:none; width:auto; gap:5px; margin:0; }
+[data-tattoo-frequency] [data-tattoo-rates] .input-suffix input { width:4.75rem; margin:0; }
 @media(max-width:1000px){.ui-settings-grid{grid-template-columns:1fr}}
 @media(max-width:680px){
  .ui-flow-steps{margin-bottom:16px}.ui-flow-steps button{padding:10px;gap:8px}.ui-flow-steps strong{font-size:12px}
  .ui-presets-bar{gap:8px}.tool-ui .ui-presets-bar .config-presets summary span{display:none}
- .ui-flow-actions{padding:12px;gap:8px;flex-wrap:wrap}.ui-flow-status{flex-basis:calc(100% - 85px)}
+ .ui-flow-actions{padding:12px;gap:8px;flex-wrap:wrap}.ui-flow-status{flex-basis:12rem}
  .ui-flow-actions > :is(.ui-flow-primary,.button:not(.secondary)){margin-inline-start:auto}
- .tool-ui .ui-setting-body>.configuration-entry{flex-wrap:wrap}.tool-ui .ui-setting-body>.configuration-entry>div{flex:1 1 100%}
+ .tool-ui .ui-setting-body>.configuration-entry{flex-wrap:wrap}.tool-ui .ui-setting-body>.configuration-entry>div{flex:1 1 14rem;min-width:0}
  .configuration-dialog>.configuration-footer { align-items:stretch; }
  .configuration-dialog>.configuration-footer>div:first-child { flex-basis:auto; }
  .configuration-dialog>.configuration-footer .configuration-footer-actions { justify-content:flex-end; }
@@ -514,6 +537,21 @@
 .focused-directory[data-loading-save] :is(.focused-directory-heading,.focused-directory-tabs,.focused-directory-grid) {
   display: none;
 }
+.reset-modes, .cleanup-choices { display:grid; gap:10px; margin-bottom:16px; }
+.reset-modes { grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+#focused-workspace .reset-setup :is(.reset-modes,.cleanup-choices) label {
+  display:flex; align-items:center; gap:12px; margin:0; min-height:48px; padding:10px 14px;
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--ui-radius);
+  cursor:pointer; font-weight:650;
+}
+.reset-modes label { text-transform:uppercase; }
+#focused-workspace .reset-setup label:has(input:checked) {
+  border-color:var(--action); background:color-mix(in srgb,var(--action) 12%,var(--surface));
+}
+.reset-setup label:focus-within { outline:2px solid var(--focused-info); outline-offset:2px; }
+.reset-setup input { margin:0; accent-color:var(--action); }
+#cleanup-options p { line-height:1.5; color:var(--muted); }
+#cleanup-options .warning { color:var(--ink); }
 .experimental-ui .equipment-reset-warning {
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 13%, var(--surface));
@@ -675,7 +713,7 @@
   box-shadow: 0 24px 76px rgba(0,0,0,.38);
 }
 /* Review panes share the full working area while setup and editors stay focused. */
-.focused-workspace:has(.has-focused-review:not([hidden]), [data-ui-tool-review]:not([hidden])):not(:has(.focused-inline-editor[open])) {
+.focused-workspace:has(.has-focused-review:not([hidden]), [data-ui-tool-review]:not([hidden]), [class*="preview-workspace"]:not([hidden]) > #run-output > [data-tool-progress]):not(:has(.focused-inline-editor[open])) {
   width: min(1480px,calc(100vw - 2 * var(--focused-edge)));
   height: calc(100dvh - 2 * var(--focused-edge));
   --focused-header: clamp(50px, 11dvh, 64px);
@@ -944,8 +982,14 @@
   .focused-help-actions { grid-template-columns:1fr; }
   .focused-help-actions .button { width:auto; justify-self:start; }
 }
-@media(max-height:540px) {
+/* Keep content and controls readable on short windows. */
+@media(max-height:760px) {
   :root { --focused-header: 56px; }
+  .focused-workspace-header { padding-block:6px; flex-shrink:0; }
+  #focused-workspace .toolkit-task-heading { margin-bottom:16px; }
+  #focused-workspace #content { padding-block:16px; }
+}
+@media(max-height:540px) {
   .focused-workspace-header, .focused-tutorial :is(.configuration-header,.configuration-footer),
   .configuration-dialog>.configuration-footer { padding-block: var(--ui-space-2); }
   #focused-workspace #content > .tool-ui:has(.ui-setup-flow),

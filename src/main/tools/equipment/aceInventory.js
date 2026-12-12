@@ -6,6 +6,15 @@ const release162 = JSON.parse(fs.readFileSync(new URL('./equipmentAce162Inventor
 const release171 = JSON.parse(fs.readFileSync(new URL('./equipmentAce171Inventory.json', import.meta.url), 'utf8'));
 const release180 = JSON.parse(fs.readFileSync(new URL('./equipmentAce180Inventory.json', import.meta.url), 'utf8'));
 const release182 = JSON.parse(fs.readFileSync(new URL('./equipmentAce182Inventory.json', import.meta.url), 'utf8'));
+const release190 = JSON.parse(fs.readFileSync(new URL('./equipmentAce190Inventory.json', import.meta.url), 'utf8'));
+export const ACE_190_ITEMS = Object.freeze(release190.items.map(Object.freeze));
+export const ACE_190_POOLS = Object.freeze({
+  oversizedSleeves: {label:'Oversized Arm Sleeve',defaultChance:2},
+  challengerSpecs: {label:'Challenger XL Rec Specs',defaultChance:0.1,rateStep:0.1},
+  restrepoCross: {label:'Eye Paint Restrepo Cross',defaultChance:1},
+  compactPads: {label:'Compact Pads',defaultChance:1},
+  battleSkullCaps: {label:'Battle Skull Caps',defaultChance:2}
+});
 export const ACE_180_ITEMS = Object.freeze(release180.items.map(Object.freeze));
 export const ACE_RELAXED_SHORT_SLEEVE_TEES = Object.freeze(ACE_180_ITEMS.filter(item =>
   item.colorFamily === 'aceRelaxedShortSleeveTee'
@@ -37,7 +46,7 @@ export const ACE_QA_ITEMS=Object.freeze(qaInventory.items.map(Object.freeze));
 export const ACE_QA_LEGACY_NECKLACES=Object.freeze(qaInventory.legacyNecklaces);
 export const ACE_QA_NECKLACE='GearNeckpad_Ace_NP_';
 export const usesAceCatalog=options=>(options?.installedSources?.ace ?? options?.usingAceEquipmentMod) === true;
-const byName=new Map([...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS].map(item=>[item.itemName.toLowerCase(),item]));
+const byName=new Map([...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,...ACE_190_ITEMS].map(item=>[item.itemName.toLowerCase(),item]));
 export const aceItem=asset=>typeof asset==='string'?byName.get(asset.toLowerCase()):undefined;
 export const isAceLegTattoo=asset=>aceItem(asset)?.tattoo==='leg';
 export const ACE_LEG_TATTOO_SLOTS=Object.freeze(inventory.legSavePlacement.slots);
@@ -49,7 +58,7 @@ export const isLegacyAceThinCalfBand = asset => /^CalfGear_Ace_ThinBand_White$/i
 export const ACE_PRIMARY_HOODIE=Object.freeze(inventory.unlockedHoodie);
 export const ACE_RETIRED_ITEMS=Object.freeze(inventory.retiredItems);
 const colorFamilies=new Map(),colorItems=new Map();
-for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,ACE_PRIMARY_HOODIE]){
+for(const item of [...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,...ACE_190_ITEMS,ACE_PRIMARY_HOODIE]){
   if(!item.colorFamily)continue;
   if(!colorFamilies.has(item.colorFamily))colorFamilies.set(item.colorFamily,{});
   const family=colorFamilies.get(item.colorFamily);

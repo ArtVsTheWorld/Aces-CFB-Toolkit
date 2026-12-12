@@ -21,7 +21,7 @@ function prepareOperationalPage(tool) {
     if (!current()) return;
     const readable = readableError(error);
     const changed = /save changed|save.*refresh/i.test(readable.message);
-    const incompatible = /manual Dynasty|supported (?:Dynasty|save)|select a (?:Dynasty|Road To Glory)/i.test(readable.message);
+    const incompatible = /manual Dynasty|supported (?:Dynasty|save)|select a (?:Dynasty|Road To Glory)|supports saves currently in regular-season/i.test(readable.message);
     const action = changed ? ['Refresh Save', refreshActiveSaveSettings] : incompatible ? ['Choose Another Save', chooseActiveSave] : ['Retry Preparation', retry];
     content.innerHTML = toolHeader(tool) + `<section class="card"><p class="notice warning" role="alert">${escapeHtml(readable.message)}</p><button type="button" class="button" id="retry-tool-preparation">${action[0]}</button></section>`;
     document.getElementById('retry-tool-preparation').onclick = action[1];
@@ -43,23 +43,8 @@ function bindNilTargetChoices() {
   control.addEventListener('change', syncNilTargetChoices); syncNilTargetChoices();
 }
 function nilLoadingWorkspace(tool) {
-  const target = state.toolSettings.get(tool.id)?.['nil-target'] === 'true';
-  const options = [
-    ['false', 'Allow In-Game Editing', 'Clear the NIL flag.'],
-    ['true', 'Restrict In-Game Editing', 'Set the NIL flag.']
-  ];
-  const choices = options.map(([value, label, description]) =>
-    `<label class="ui-option-row tool-tactile-choice"><input type="radio" data-ephemeral-setting disabled ${target === (value === 'true') ? 'checked' : ''}><span class="ui-option-copy"><strong>${label}</strong><span class="muted">${description}</span></span></label>`
-  ).join('');
-  return `${toolHeader(tool)}<div class="standard-config-workspace tool-ui ui-other-workspace" data-nil-loading aria-busy="true">
-    <section class="ui-setup-flow">
-      <div class="ui-flow-pages">
-        ${ToolkitUI.section('In-Game Editing', '<div class="tool-choice-list tool-field-grid">' + choices + '</div>')}
-        ${ToolkitUI.section('Players & Teams', '<div class="configuration-entry"><div><strong>Player Filters</strong>' + toolLoading('Reading active player rosters…') + '</div><button type="button" class="button secondary" disabled>Choose Players</button></div>')}
-      </div>
-      <footer class="ui-flow-actions"><button type="button" class="button" disabled>Apply NIL Changes</button></footer>
-    </section>
-  </div>`;
+  return toolHeader(tool) + '<section class="card" data-nil-loading aria-busy="true">' +
+    toolLoading('Reading active player rosters…') + '</section>';
 }
 async function nilTogglePage(tool) {
   if (!state.activeSave?.exists) { content.innerHTML = `${toolHeader(tool)}${inputCard()}`; bindCommon(); return; }

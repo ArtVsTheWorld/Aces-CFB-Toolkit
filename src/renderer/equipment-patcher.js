@@ -64,9 +64,8 @@ function patcherWorkspaceMarkup({scope, rules, optional}) {
       <option value="balance">Balance Variety</option><option value="repair">Repair Only</option>
     </select></div>`;
   const controls = scope + rules + optional + cleats + Object.values(sources).map(id => `<input type="checkbox" id="${id}">`).join('');
-  const fixes = `<section class="ui-section">
+  const fixes = `<section class="ui-section" data-fix-section>
     <header class="ui-section-heading"><h2>Selected Fixes</h2><button type="button" class="button secondary" data-choose-patcher-fixes>Choose Fixes</button></header>
-    <p class="muted" data-patcher-empty hidden>Choose at least one fix to preview.</p>
     <div data-patcher-settings></div></section>`;
   const body = ToolkitUI.section('Players to Update', '<div data-patcher-scope></div>') + fixes;
   return focusedEquipmentMarkup({ name: 'patcher', body, controls, previewLabel: 'Preview Fixes' });
@@ -206,9 +205,18 @@ function refreshPatcherFlow() {
     card.hidden = !control.checked;
     return control.checked;
   }).length;
-  root.querySelector('[data-patcher-empty]').hidden = count > 0;
-  const status = count ? `${count} ${count === 1 ? 'fix' : 'fixes'} selected` : '';
+  const section = root.querySelector('[data-fix-section]');
+  const choose = root.querySelector('[data-choose-patcher-fixes]');
+  const preview = root.querySelector('#equipment-preview');
+  const destination = count ? section.querySelector('header') : root.querySelector('.ui-flow-actions');
+  const restoreFocus = document.activeElement === choose && choose.parentElement !== destination;
+  if (choose.parentElement !== destination) destination.append(choose);
+  choose.classList.toggle('secondary', count > 0);
+  section.hidden = !count;
+  preview.hidden = !count;
+  if (restoreFocus) (count ? preview : choose).focus({preventScroll:true});
+  const status = count ? `${count} ${count === 1 ? 'fix' : 'fixes'} selected` : 'Choose the fixes to preview.';
   const node = root.querySelector('#equipment-step-progress');
   if (node.textContent !== status) node.textContent = status;
-  if (!root.querySelector('.tool-progress')) root.querySelector('#equipment-preview').disabled = count === 0;
+  if (!root.querySelector('.tool-progress')) preview.disabled = count === 0;
 }

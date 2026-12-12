@@ -201,8 +201,12 @@ export function planCleatBalance(players, visuals, tableId, {
           storage.add(entry.row);
           continue;
         }
-        const written = planned.filter(change => after.find(outfit => outfit.index === change.index)?.keys
-          .every(side => side.length === 1 && side[0] === change.after));
+        // Adding a tattoo Base layer can move every raw loadout index. Match
+        // the same on-field outfit by ordinal, and still verify both shoe IDs.
+        const written = planned.filter(change => {
+          const ordinal = entry.equipped.findIndex(outfit => outfit.index === change.index);
+          return after[ordinal]?.keys.every(side => side.length === 1 && side[0] === change.after);
+        });
         if (!written.length) continue;
         changes.set(entry.row, written);
         if (written.some(change => change.reasons.some(reason => reason !== 'Team variety'))) repaired.add(entry.row);

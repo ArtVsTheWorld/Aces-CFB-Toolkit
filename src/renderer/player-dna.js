@@ -120,14 +120,7 @@ async function playerDnaPage(tool) {
     condenseConfiguration(content.querySelector('.extra-player-scope'), {
       title: 'Player Filters', action: 'Choose Players',
       description: 'A player must match every filter you choose. Leave a filter empty to include all of its choices.',
-      summary: () => [
-        selectSummary('dna-teams', 'All Teams'),
-        selectSummary('dna-positions', 'All Positions'),
-        selectSummary('dna-classes', 'All Class Years'),
-        selectSummary('dna-redshirt'),
-        skinToneScopeSummary(document, 'dna'),
-        scope ? 'Equipment Run Players' : selectSummary('dna-players', 'All Players')
-      ].filter(Boolean).join(' · ')
+      summary: () => playerScopeSummary(document, 'dna', { equipmentRun: Boolean(scope) })
     });
     bindCommon();
     restoreToolSettings();

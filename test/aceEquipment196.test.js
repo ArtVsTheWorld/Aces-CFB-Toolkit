@@ -30,13 +30,13 @@ const leg = ACE_ITEMS.find(item => item.tattoo === 'leg').itemName;
 const deepCopy = value => JSON.parse(JSON.stringify(value));
 
 test('Ace is opt-in and requires Unlocked in all four tools and imported presets', () => {
-  assert.throws(() => mapperCatalog({confirmed:true,ace:true}), /Unlocked 0\.99/);
-  assert.throws(() => quickstartOptions({ace:true}), /Unlocked 0\.99/);
-  assert.throws(() => normalizeEquipmentOptions({usingAceEquipmentMod:true},true), /Unlocked 0\.99/);
-  assert.throws(() => normalizeEquipmentOptions({usingAceEquipmentMod:true},false), /Unlocked 0\.99/);
+  assert.throws(() => mapperCatalog({confirmed:true,ace:true}), /Unlocked 1\.0/);
+  assert.throws(() => quickstartOptions({ace:true}), /Unlocked 1\.0/);
+  assert.throws(() => normalizeEquipmentOptions({usingAceEquipmentMod:true},true), /Unlocked 1\.0/);
+  assert.throws(() => normalizeEquipmentOptions({usingAceEquipmentMod:true},false), /Unlocked 1\.0/);
   for (const values of [
     {'mapper-mods':'{"confirmed":true,"ace":true}'}, {'quickstart-ace':true}, {'equipment-ace':true}, {'patcher-uses-ace':true}
-  ]) assert.throws(() => validatePresetConfiguration({version:1,values}), /Unlocked 0\.99/);
+  ]) assert.throws(() => validatePresetConfiguration({version:1,values}), /Unlocked 1\.0/);
   for (const values of [
     {'mapper-mods':JSON.stringify(mods)}, {'quickstart-ace':true,'quickstart-unlocked':true},
     {'equipment-ace':true,'equipment-unlocked':true}, {'patcher-uses-ace':true,'patcher-uses-unlocked':true},
@@ -44,7 +44,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.82.*Unlocked 0\.99\+.*Real CFB Player Tattoos.*MMC/);
+  assert.match(EquipmentCollisions.aceHelp,/v1\.90.*Unlocked 1\.0\+.*Real CFB Player Tattoos.*mod manager/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -53,7 +53,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.82');
+  assert.equal(EquipmentCollisions.aceVersion,'1.90');
   assert.equal(ACE_ITEMS.length,98);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
   assert.ok(!stock.items.some(item => item.origin === 'ace'));

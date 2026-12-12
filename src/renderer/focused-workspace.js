@@ -22,7 +22,7 @@ const ToolkitWorkspace = (() => {
     'freshman-equipment': ['Build Player Outfits', 'Choose who receives outfits and which players provide donor gear.'],
     'equipment-patcher': ['Clean Up Player Equipment', 'Choose the fixes you want to run.'],
     'equipment-mapper': ['Change Specific Equipment', 'Choose an item and the players it should affect.'],
-    'equipment-reset': ['Restore Base Game Equipment', 'Restore EA outfits and give other players vanilla gear.'],
+    'equipment-reset': ['Reset Equipment', 'Clean up selected mods or restore every outfit to base-game gear.'],
     'real-players': ['Import Real Players', 'Review missing players before adding them to your Year 0 dynasty.'],
     'roster-generator': ['Create Fictional Rosters', 'Choose teams and set their roster strength and player mix.'],
     'player-dna': ['Update Player Body Types & Animations', 'Choose which player appearances and movements to update.'],
@@ -38,7 +38,7 @@ const ToolkitWorkspace = (() => {
     'freshman-equipment': 'Build new outfits using donor players and equipment pools.',
     'equipment-patcher': 'Fix equipment clashes and clean up gear.',
     'equipment-mapper': 'Replace, remove, or assign a specific item.',
-    'equipment-reset': 'Restore EA outfits and clear modded gear.',
+    'equipment-reset': 'Remove selected mods or restore base-game outfits.',
     'real-players': 'Import missing players from a Crew roster update.',
     'player-dna': 'Update body types and animations.',
     'jersey-renumber': 'Assign jersey numbers using roster rules and team traditions.',
@@ -217,7 +217,10 @@ const ToolkitWorkspace = (() => {
         toolForm.scrollTop = top;
         toolForm.scrollLeft = left;
         if (opener?.isConnected && visible(opener)) opener.focus({ preventScroll: true });
-        else title.focus({ preventScroll: true });
+        else {
+          const heading = toolForm.querySelector('.has-focused-review:not([hidden]) .dedicated-preview-header h2');
+          (heading && visible(heading) ? heading : title).focus({ preventScroll: true });
+        }
       };
       dialog.classList.add('focused-inline-editor');
       dialog.setAttribute('role', 'presentation');

@@ -32,7 +32,7 @@ test('every newly confirmed choice can actually be generated and survives final 
 });
 
 test('new choices do not silently change defaults or saved item selections in Randomizer or Quickstart',()=>{
- const defaultCounts={armSleeves:20,wristGear:18,elbowGear:14,cleats:90,gloves:63,mouthpieces:0,neckwear:8,spats:4,facepaint:10,towels:8,waistPlaycalls:3};
+ const defaultCounts={armSleeves:20,wristGear:18,elbowGear:14,cleats:111,gloves:63,mouthpieces:0,neckwear:8,spats:4,facepaint:10,towels:8,waistPlaycalls:3};
  for(const pools of [normalizeModPools(),quickstartSettings({unlocked:true}).randomizer.modPools]){
   for(const c of defs.vanilla){assert.equal(pools.vanilla[c.id].items.length,defaultCounts[c.id]??0,c.id);if(['towels','waistPlaycalls'].includes(c.id))assert.equal(pools.vanilla[c.id].chance,1,c.id);if(!(c.id in defaultCounts))assert.equal(pools.vanilla[c.id].chance,0,c.id);}
   assert.ok(!pools.vanilla.wristGear.items.includes('GearWrist_wristbrace_CompressShort_Black'));

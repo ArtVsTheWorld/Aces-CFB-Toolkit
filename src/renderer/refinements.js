@@ -1,12 +1,31 @@
 /* Shared v20.0 refinements. Existing serializers and preview plans remain the
  * source of truth; these summaries never estimate eligibility or write saves. */
-function appConfirm(title, message, proceed = 'Continue', footer = 'Nothing changes unless you continue and approve Apply.') {
+function confirmSaveWrite(title, message, proceed, scope) {
+  const save = state.activeSave;
+  return appConfirm(title, message, proceed, 'A backup will be created before any changes are written.', {
+    Save: save.name || reviewSaveName(save.path), Scope: scope
+  });
+}
+function appConfirm(title, message, proceed = 'Continue', footer = 'Nothing changes unless you continue and approve Apply.', facts = null) {
   return new Promise(resolve => {
     const dialog = createConfigurationDialog({ title, description: message, eyebrow: 'Please Confirm', saveLabel: proceed, immediate: true, className: 'confirmation-editor' });
     if (!dialog) { resolve(false); return; }
     const description = dialog.querySelector('.configuration-description');
     description.classList.add('confirmation-message');
-    dialog.querySelector('.configuration-body').append(description);
+    const body = dialog.querySelector('.configuration-body');
+    if (facts) {
+      const summary = document.createElement('dl');
+      summary.className = 'write-summary';
+      for (const [label, value] of Object.entries(facts)) {
+        const key = document.createElement('dt');
+        const detail = document.createElement('dd');
+        key.textContent = label;
+        detail.textContent = value;
+        summary.append(key, detail);
+      }
+      body.append(summary);
+    }
+    body.append(description);
     let settled = false;
     const finish = value => { if (settled) return; settled = true; close(); resolve(value); };
     const close = dialog.closeEditor; dialog.closeEditor = () => finish(false);
@@ -47,7 +66,9 @@ function affectedScopeSummary() {
   if (page === 'roster-generator') return rosterAffectedSummary();
   if (page === 'team-boost') return [selectSummary('team-search', 'No Teams Selected'), selectSummary('boost-positions', 'All Positions'), selectSummary('boost-classes', 'All Class Years'), selectSummary('boost-redshirt', 'All Redshirt Statuses'), selectSummary('boost-players', 'All Players'), skinToneScopeSummary(document,'boost'), document.getElementById('player-scope')?.selectedOptions[0]?.textContent].filter(Boolean).join(' · ');
   if (page === 'nil-toggle') return ['nil-teams', 'nil-players', 'nil-positions', 'nil-classes'].every(id => { const select = document.getElementById(id); return !select?.selectedOptions.length || select.selectedOptions.length === select.options.length; }) && !redshirtScopeStatuses(document.getElementById('nil-redshirts')?.value).length && !skinToneScopeSummary(document,'nil') ? 'ENTIRE DYNASTY · All rostered players · Check the target NIL value carefully' : [...['nil-teams', 'nil-players', 'nil-positions', 'nil-classes', 'nil-redshirts'].map(id => selectSummary(id)), skinToneScopeSummary(document,'nil')].filter(Boolean).join(' · ');
-  if (page === 'commentary-id') return [selectSummary('commentary-teams', 'All Teams'), selectSummary('commentary-positions', 'All Positions'), selectSummary('commentary-classes', 'All Class Years'), selectSummary('commentary-players', 'All Players'), document.getElementById('freshmen-only')?.checked ? 'True Freshmen Only' : '', selectSummary('commentary-redshirt', 'All Redshirt Statuses'), skinToneScopeSummary(document,'commentary'), 'Original EA Roster Players Always Protected'].filter(Boolean).join(' · ');
+  if (page === 'commentary-id') return playerScopeSummary(document, 'commentary', {
+    freshmenOnly: document.getElementById('freshmen-only')?.checked
+  }) + ' · Original EA players protected';
   if (page === 'jersey-renumber') return `All eligible rosters except: ${selectSummary('jersey-skipped', 'None')} · ${document.getElementById('jersey-protect-ea')?.checked ? 'Original EA Players Protected' : state.jerseyMode === 'no-duplicates' ? 'Original EA Players Included · Player Locks Available' : 'Original EA Players Included'}`;
   if (page === 'automatic-force-win') return `${document.getElementById('force-user-only')?.checked ? 'User Schedule Only' : 'All Eligible Matchups'} · Protected Teams: ${selectSummary('force-skipped', 'None')}`;
   if (page === 'dealbreaker-fixer') return `Rostered players with None${document.getElementById('db-restrict-style')?.checked && document.getElementById('db-fix-style')?.checked ? ' or invalid Playing Style' : ''} · Preserved Dealbreakers: ${selectSummary('db-protected-values', 'None')} · Protected Players: ${selectSummary('db-protected-players', 'None')}`;

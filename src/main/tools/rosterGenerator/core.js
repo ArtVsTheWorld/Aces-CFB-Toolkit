@@ -1,4 +1,4 @@
-import {createMixHeadHistory,selectRosterAppearance,stockGenericPortraitId} from './appearanceHeads.js';
+import {createMixHeadHistory,rosterHeadEligible,selectRosterAppearance,stockGenericPortraitId} from './appearanceHeads.js';
 import {builtInPortraitFields,matchedPortraitFields} from './appearancePortraits.js';
 import {mixForPlayer} from './appearanceMixes.js';
 import {toolProgressCount} from '../../services/toolProgress.js';
@@ -52,11 +52,18 @@ function selectAppearance(model,position,branding,rng,athleticProfile='balanced'
   const matching=sized.filter(item=>toneOf(item)===bodyTone),branded=matching.filter(item=>item.branding===branding);
   const pool=appearancePoolForPhysicalPackage(model,branded.length?branded:matching,footballProfile,athleticProfile);
   const stockHeads=mix==='standard'||tone===5?model.catalog.stockGenericHeads?.[tone]:undefined;
-  const selected=selectRosterAppearance(pool,model.catalog.uniqueHeads?.[tone]??[],tone,mix!=='standard',headHistory,rng,stockHeads);
-  return {...selected,sameBrand:branded.length,tone,outlierSize};
+  const genericFallbacks=()=>[...new Set([
+    ...(model.catalog.stockGenericHeads?.[tone]??[]),
+    ...model.catalog.appearances.filter(item=>toneOf(item)===tone).map(item=>item.fields.GenericHeadAssetName)
+  ])];
+  const selected=selectRosterAppearance(pool,model.catalog.uniqueHeads?.[tone]??[],tone,mix!=='standard',headHistory,rng,stockHeads,{
+    genericFallbacks,headRecipeProfile:settings.headRecipeProfile,
+  });
+  return {...selected,sameBrand:branded.length,tone,outlierSize,headRecipeProfile:settings.headRecipeProfile};
 }
 
-function rosterAppearanceFields(catalog,{appearance,face}){
+function rosterAppearanceFields(catalog,{appearance,face,headRecipeProfile}){
+  if(!rosterHeadEligible(face.id,appearance.fields.CharacterBodyType,headRecipeProfile))throw Error('The generated face requires a Heavy body type.');
   return {
     ...Object.fromEntries(APPEARANCE_FIELDS.map(field=>[field,appearance.fields[field]])),
     GenericHeadAssetName:face.id,
@@ -181,7 +188,7 @@ export function generateRosterPreview({team,targets,model,seed=1,preset=BUILDING
     recordNameUsage(localNameHistory,firstName,surname);recordNameUsage(runNameHistory,firstName,surname);
     const potential=model.potentialByPosition?choose(potentialCandidates(model,target.position,profile.archetype,item.development),stream(seed,`potential:${target.row}`)):profile;
     const matched=matchGeneratedNameCommentary(firstName,lastName,surname,appearanceMix,matchCommentary),sameTypeStyles=model.catalog.styles.filter(candidate=>candidate.source===0&&candidate.position===target.position&&candidate.archetype===profile.archetype),samePositionStyles=model.catalog.styles.filter(candidate=>candidate.position===target.position),style=choose(sameTypeStyles.length?sameTypeStyles:samePositionStyles,stream(seed,`style:${target.row}`));
-    const fields={...observedPlayerState(profile,homePlan.byRow.get(target.row)?.home),PresentationId:presentations.get(target.row),FirstName:firstName,LastName:lastName,IsNIL:false,PLYR_ASSETNAME:presentationAssetName(firstName,lastName,presentations.get(target.row)),PLYR_COMMENT:matched.id,PlayerType:profile.archetype,SchoolYear:profile.classYear,RedshirtStatus:profile.redshirt,TraitDevelopment:potential.development,OverallRating:profile.overall,ExperiencePoints:profile.progression[0],SkillPoints:profile.progression[1],Personality:profile.personality,RecruitingDealbreaker:originalDealbreaker(target),...Object.fromEntries(RATING_FIELDS.map((field,i)=>[field,profile.ratings[i]])),...Object.fromEntries(CAP_FIELDS.map((field,i)=>[field,potential.caps[i]])),...Object.fromEntries(PHYSICAL_FIELDS.map((field,i)=>[field,profile.physical[i]])),...Object.fromEntries(MENTAL_FIELDS.map((field,i)=>[field,profile.mental[i][0]])),...Object.fromEntries(MENTAL_RANK_FIELDS.map((field,i)=>[field,profile.mental[i][1]])),...Object.fromEntries(STYLE_FIELDS.map((field,i)=>[field,style.values[i]])),...rosterAppearanceFields(model.catalog,{appearance,face})};
+    const fields={...observedPlayerState(profile,homePlan.byRow.get(target.row)?.home),PresentationId:presentations.get(target.row),FirstName:firstName,LastName:lastName,IsNIL:false,PLYR_ASSETNAME:presentationAssetName(firstName,lastName,presentations.get(target.row)),PLYR_COMMENT:matched.id,PlayerType:profile.archetype,SchoolYear:profile.classYear,RedshirtStatus:profile.redshirt,TraitDevelopment:potential.development,OverallRating:profile.overall,ExperiencePoints:profile.progression[0],SkillPoints:profile.progression[1],Personality:profile.personality,RecruitingDealbreaker:originalDealbreaker(target),...Object.fromEntries(RATING_FIELDS.map((field,i)=>[field,profile.ratings[i]])),...Object.fromEntries(CAP_FIELDS.map((field,i)=>[field,potential.caps[i]])),...Object.fromEntries(PHYSICAL_FIELDS.map((field,i)=>[field,profile.physical[i]])),...Object.fromEntries(MENTAL_FIELDS.map((field,i)=>[field,profile.mental[i][0]])),...Object.fromEntries(MENTAL_RANK_FIELDS.map((field,i)=>[field,profile.mental[i][1]])),...Object.fromEntries(STYLE_FIELDS.map((field,i)=>[field,style.values[i]])),...rosterAppearanceFields(model.catalog,selectedAppearance)};
     fields.Position=target.position;
     for(const field of NIL_FIELDS)fields[field]=0;
     fields.ProspectStarRating=generatedRecruitStars(fields,seed,target.row);

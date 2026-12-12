@@ -4,7 +4,7 @@ import { enforceEquipmentCompatibility } from './compatibility.js';
 import { hasNoUndershirt } from './uniformCompatibility.js';
 
 // Match the verified style stems, never display names or a generic sleeve slot.
-const familyPattern = /^GearArmSleeve_(Quarter_sleeveLongUnderarmor_normal|Ace_Shortest|Undershirt_sleeveLongUnderarmor_normal|Baggy|Full_sleeveLongUnderarmor_normal|CompressionRolledUpShirt)_(?:Black|White|TeamColor|SecondaryColor|Secondary)$/i;
+const familyPattern = /^GearArmSleeve_(Quarter_sleeveLongUnderarmor_normal|Ace_Shortest|Ace_Relaxed|Undershirt_sleeveLongUnderarmor_normal|Baggy|Full_sleeveLongUnderarmor_normal|CompressionRolledUpShirt)_(?:Black|White|TeamColor|SecondaryColor|Secondary)$/i;
 const slotOf = element => element.slotType ?? element.slot;
 const colorNames = { white:'white', black:'black', primary:'Team primary', secondary:'Team secondary' };
 const shirtsIn = elements => elements.filter(element => slotOf(element) === 'InnerShirt' && !hasNoUndershirt(element.itemAssetName));

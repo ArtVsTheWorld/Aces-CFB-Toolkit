@@ -1,4 +1,7 @@
 import fs from "node:fs";
+import TattooFrequency from '../../../../shared/tattooFrequency.cjs';
+import { positionGroup } from '../../../../shared/positionGroups.js';
+import { shuffledFrequencyCandidates } from './frequency.js';
 import {ACE_TATTOOS,aceItem,ACE_LEG_TATTOO_SLOTS,isAceLegTattoo} from '../aceInventory.js';
 const offlineInventory = JSON.parse(fs.readFileSync(new URL("../equipmentOfflineInventory.json", import.meta.url), "utf8"));
 
@@ -291,6 +294,89 @@ export function buildUnlockedTattooPopulationPlan(entries, capPercentage, rng, s
   } };
 }
 
+export function tattooPositionGroup(position) {
+  const code = String(position ?? '').trim().toUpperCase();
+  if (code === 'K' || code === 'P') return code;
+  if (code === 'PK' || code === 'KICKER') return 'K';
+  if (code === 'PUNTER') return 'P';
+  const group = positionGroup(code);
+  return ['CB', 'FS', 'SS', 'S', 'SAFETY', 'DB'].includes(group) ? 'DB'
+    : ['ILB', 'OLB'].includes(group) ? 'LB'
+    : Object.hasOwn(TattooFrequency.defaults, group) ? group : undefined;
+}
+
+export function tattooPositionEligible(position, frequency) {
+  return frequency?.mode === 'position' ? Boolean(tattooPositionGroup(position))
+    : UNLOCKED_TATTOO_ELIGIBLE_POSITIONS.has(String(position ?? '').toUpperCase());
+}
+
+function tattooPositionEntries(entries, frequency) {
+  return entries.flatMap(entry => {
+    const position = entry.player?.position ?? entry.position;
+    const group = tattooPositionGroup(position);
+    if (!group || !tattooPositionEligible(position, frequency)) return [];
+    let parsed;
+    try { parsed = JSON.parse(entry.rawData); } catch { return []; }
+    if (!hasPlayerOnFieldEquipment(parsed)) return [];
+    return [{ ...entry, group, parsed, existing: hasUnlockedBodyTattoo(parsed) }];
+  });
+}
+
+export function planPositionTattoos(entries, frequency, rng, selection, settings, usingAce) {
+  const candidates = tattooPositionEntries(entries, frequency);
+  const plans = new Map();
+  for (const [group, rate] of Object.entries(frequency.rates)) {
+    if (!rate) continue;
+    const groupEntries = candidates.filter(entry => entry.group === group);
+    const open = groupEntries.filter(entry => !entry.existing);
+    let limit = frequency.fill ? Math.max(0, Math.floor(groupEntries.length * rate / 100) - (groupEntries.length - open.length)) : Infinity;
+    if (!limit) continue;
+    const ordered = frequency.fill ? shuffledFrequencyCandidates(open, rng) : open;
+    for (const { visualsRow, parsed } of ordered) {
+      if (!limit) break;
+      if (!frequency.fill && rng() * 100 >= rate) continue;
+      const plan = rollUnlockedTattoo(rng, parsed, selection, settings, usingAce);
+      if (plan) {
+        plans.set(visualsRow, plan);
+        limit -= 1;
+      }
+    }
+  }
+  return { plans, audit: makeTattooPositionAudit(candidates, frequency, plans) };
+}
+
+function makeTattooPositionAudit(entries, frequency, plans) {
+  const rows = Object.entries(frequency.rates)
+    .filter(([group]) => frequency.mode === 'position' || !['K', 'P'].includes(group))
+    .map(([group, rate]) => ({
+      group, rate: frequency.mode === 'one' ? frequency.rate : rate,
+      eligible: 0, existing: 0, added: 0
+    }));
+  const byGroup = new Map(rows.map(row => [row.group, row]));
+  const planned = new Map();
+  for (const entry of entries) {
+    const row = byGroup.get(entry.group);
+    row.eligible++;
+    if (entry.existing) row.existing++;
+    else if (plans.has(entry.visualsRow)) planned.set(entry.visualsRow, row);
+  }
+  return { mode: frequency.mode, fill: frequency.fill, rows, planned };
+}
+
+export function auditFlatTattoos(entries, frequency, plans) {
+  return makeTattooPositionAudit(tattooPositionEntries(entries, frequency), frequency, plans);
+}
+
+export function finalizeTattooPositionAudit(audit, assignments) {
+  if (!audit) return null;
+  const rows = new Map(audit.rows.map(row => [row.group, { ...row }]));
+  for (const { row, newValue } of assignments) {
+    const group = audit.planned.get(row)?.group;
+    if (group && hasUnlockedBodyTattoo(JSON.parse(newValue))) rows.get(group).added++;
+  }
+  return { mode: audit.mode, fill: audit.fill, rows: [...rows.values()] };
+}
+
 function buildTeamTattooPlan(entries, capPercentage, rng, selection, settings, fill,usingAce) {
   const selected = normalizeTattooSelection(selection,usingAce);
   const eligible = [];
@@ -369,14 +455,22 @@ export function applyUnlockedTattooPlan(parsed, plan, {preserveLegLayers=false}=
 }
 
 export function addRandomizerAceTattoos(changes, visualsRecords, category, rng) {
-  if (!category?.chance || !category.items.length) return;
+  if (!category) return null;
+  const frequency = TattooFrequency.normalize(category.tattooFrequency, category.chance);
   const entries = changes
-    .filter(change => UNLOCKED_TATTOO_ELIGIBLE_POSITIONS.has(change.target.position.toUpperCase()))
-    .map(change => ({visualsRow:change.visualsRow, rawData:change.newRawData, teamIndex:change.target.teamIndex, team:change.target.team}));
-  const selection = [...UNLOCKED_TATTOO_POOL.filter(item => item.defaultSelected && item.type === "arm").map(item => item.value), ...category.items];
-  const {plans} = buildUnlockedTattooPopulationPlan(entries, category.chance, rng, selection, {}, true, true);
+    .filter(change => tattooPositionEligible(change.target.position, frequency))
+    .map(change => ({ visualsRow: change.visualsRow, rawData: visualsRecords[change.visualsRow].RawData,
+      position: change.target.position, teamIndex: change.target.teamIndex, team: change.target.team }));
+  const selection = category.items.length
+    ? [...UNLOCKED_TATTOO_POOL.filter(item => item.defaultSelected && item.type === "arm").map(item => item.value), ...category.items]
+    : [];
+  const result = frequency.mode === 'position'
+    ? planPositionTattoos(entries, frequency, rng, selection, {}, true)
+    : buildUnlockedTattooPopulationPlan(entries, frequency.rate, rng, selection, {}, frequency.fill, true);
+  const { plans } = result;
   for (const [row, plan] of plans) {
     const visual = visualsRecords[row], parsed = JSON.parse(visual.RawData);
     if (applyUnlockedTattooPlan(parsed, plan, {preserveLegLayers:true})) visual.RawData = JSON.stringify(parsed);
   }
+  return result.audit ?? auditFlatTattoos(entries, frequency, plans);
 }

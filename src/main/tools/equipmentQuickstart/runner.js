@@ -23,20 +23,21 @@ import {equipmentPreviewChanges,summarizeVisualChanges,limitEquipmentPreview} fr
 import {sf} from '../equipment/openSave.js';
 import {displayPosition} from '../../../shared/localization.js';
 import {equipmentDisplayValue,equipmentModContext} from '../equipment/catalog.js';
-import {applyQuickstartSpecialistCutoff} from './specialistCutoff.js';
+import {applyQuickstartSpecialistFixes} from './specialistFixes.js';
 import SecondaryAccessoryTheme from '../../../shared/secondaryAccessoryTheme.cjs';
 import {accessoryThemePreview} from '../equipment/core/secondaryAccessoryTheme.js';
 import {applyQuickstartSleeveStyling} from './sleeveStyling.js';
 import {quickstartVisorFits,simplifyQuickstartAccessories} from './accessoryStyling.js';
 import {applyQuickstartQbGloves,capQuickstartQbGloves} from './qbGloves.js';
 import {limitQuickstartHangingMouthpieces} from './mouthpieces.js';
+import {finalizeTattooPositionAudit} from '../equipment/core/tattoos.js';
 import {createVisualDraft,finalizeVisualDraft,finalizeRandomizedVisualDraft,allowAcceptedLowestMidriffs,sortVisualAssignments,retainRandomizerResults,retainPatcherResults} from '../equipment/visualDraft.js';
 import {protectedTattooVisualRows} from '../equipment/realTattooProtection.js';
 import {equipmentSettingsDonors} from '../equipment/preparationData.js';
 import {loadEquipmentSettingsTables,prepareEquipment} from '../equipment/shared.js';
 import {DEFAULT_VISOR_FREQUENCIES} from '../equipment/core/passSettings.js';
 import {modPoolDefinitions,modPoolEditorCatalog} from '../equipment/core/modPools.js';
-import { ACE_171_POOLS } from '../equipment/aceInventory.js';
+import { ACE_171_POOLS, ACE_190_POOLS } from '../equipment/aceInventory.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
 import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equipment/core/mouthpieceSettings.js';
 
@@ -59,7 +60,7 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   unlocked: ['neckwear','facepaint'],
   raw: ['neckwear','necklaces','facepaint'],
   ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads','shortestSleeves','noseTape162','xenithBackplate',
-    'lowLogoSocks','teamLogoHeadbands',...Object.keys(ACE_171_POOLS),'highRollPads','relaxedShortSleeve','whiteFaceMarks']
+    'lowLogoSocks','teamLogoHeadbands',...Object.keys(ACE_171_POOLS),'highRollPads','relaxedShortSleeve','whiteFaceMarks',...Object.keys(ACE_190_POOLS)]
 });
 const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
 const AEA_CUTOFF_CAPS = Object.freeze({
@@ -90,7 +91,7 @@ function quickstartPoolOverrides(overrides, mods) {
 export function quickstartSettings(input){
   const mods=quickstartOptions(input);
   const randomizer={...normalizeEquipmentOptions({installedSources:input?.installedSources,top:30,classes:[],redshirtGroup:'all',protectOriginalEaPlayers:mods.protectOriginalEaPlayers,noDripProfile:true,usingUnlockedMod:mods.unlocked,usingAceEquipmentMod:mods.ace,usingRawAccessoriesMod:mods.raw,usingEquipmentTruckMod:mods.gameday,usingSpecterMod:mods.specter,modPools:quickstartPoolOverrides(input?.poolOverrides,mods)},true),quickstartFinishesGear:true,donorOnlyPositions:['K','P'],allowDonorOnlyNoDrip:true,donorOnlyGlovesPositions:['QB']};
-  const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,unlockedTattooCap:30,fillFrequencies:{tattoos:true,cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,secondaryAccessoryTheme:SecondaryAccessoryTheme.normalize(input?.secondaryAccessoryTheme,true),unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
+  const patcher={...normalizeEquipmentOptions({installedSources:input?.installedSources,protectOriginalEaPlayers:mods.protectOriginalEaPlayers,helmetFix:true,...(mods.ace?{usingUnlockedMod:true,usingAceEquipmentMod:true}:{}),usingRawAccessoriesMod:mods.raw,visorFix:true,visorFrequencies:input?.visorFrequencies,usingEquipmentTruckMod:mods.gameday,pantsFix:true,rolledJerseyFix:true,sleeveCompatibilityFix:true,unlockedTattooFix:mods.unlocked,tattooFrequency:input?.tattooFrequency,fillFrequencies:{cutoffPants:mods.unlocked},unlockedMouthpieceFix:mods.unlocked,mouthpiecePositions:DEFAULT_MOUTHPIECE_POSITIONS,mouthpieceLimits:QUICKSTART_MOUTHPIECE_LIMITS,unlockedRecolorFix:mods.unlocked,secondaryAccessoryTheme:SecondaryAccessoryTheme.normalize(input?.secondaryAccessoryTheme,true),unlockedColorTheme:'team',tapeColorMode:'accessory',cutoffPantsFix:mods.unlocked,unlockedSocksFix:mods.unlocked},false),cutoffOutfitJersey:"Gear_JerseyStyle_RolledLow",quickstartVisorStyles:true,usingSpecterMod:mods.specter,quickstartSpecterPool:mods.specterPool};
   if (mods.ace) {
     patcher.cutoffPantsCaps = {...AEA_CUTOFF_CAPS};
     patcher.cutoffMidLengthPercent = 90;
@@ -169,7 +170,7 @@ export function finishQuickstartEquipment({players,visuals,visualsTableId,settin
     }
   }
   const fixes=runCorrections(()=>applyGlobalEquipmentFixes(players,visuals,visualsTableId,{...settings.patcher,deferAccessoryRecolor:true,explicitRecolorItemsByVisual,quickstartTapeDefaults:true,canAddVisor:quickstartVisorFits,teamNames,recolorTeamNames,accessoryPalettes,fcsTeamIndexes,activePlayerRows:rosterRows,uniformPopulationEligible:nonSpecialist,eligiblePlayer:record=>processedRows.has(recordRows.get(record))&&nonSpecialist(record)}));
-  applyQuickstartSpecialistCutoff({players,visuals,visualsTableId,settings,rosterRows,processedRows,teamNames,fcsTeamIndexes},fixes);
+  applyQuickstartSpecialistFixes({players,visuals,visualsTableId,settings,rosterRows,processedRows,teamNames,fcsTeamIndexes},fixes);
   simplifyQuickstartAccessories({changes,visuals,originalVisuals,seed});
   applyQuickstartSleeveStyling({changes,players,visuals,visualsTableId,dynastyId,donorRows,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,unlocked:settings.mods.unlocked,raw:settings.mods.raw,ace:settings.mods.ace,patcherLowestEntries:fixes.lowestEntries});
   applyQuickstartQbGloves({changes,players,visuals,visualsTableId,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers});
@@ -286,7 +287,7 @@ async function preview(context){
   if(donor && saveFingerprint(donorPath)!==donor.donorFingerprint)throw Error('The donor file changed while building Quickstart. Reload it and run Preview again.');
   const warnings=skippedCount?[`${skippedCount.toLocaleString()} players skipped.`]:[];
   const previewRows=rows.map(({oldRaw,newRaw,...row})=>row);
-  const details={seed,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,mods:settings.mods,top:settings.randomizer.top,totalPreviewRows:rows.length,changes:limitEquipmentPreview(previewRows),newPlayers:s.pending.size,remembered:s.remembered,protectedPlayers:s.protectedPlayers,donorPlayersProtected:s.donorPlayersProtected,skipped:skippedCount,storageSkipped:randomized.storageSkipped,warnings,protection:originalEaProtectionAudit([...s.recipients].map(row=>loaded.players.records[row]),settings.mods.protectOriginalEaPlayers),qbGlovePopulation,populationSafeguards:fixes.populationSafeguards,unlockedTattooPopulation:fixes.unlockedTattooPopulation,canApply:processed.size>0};
+  const details={tattooFrequency:finalizeTattooPositionAudit(fixes.tattooAudit,storage.assignments),seed,protectOriginalEaPlayers:settings.mods.protectOriginalEaPlayers,mods:settings.mods,top:settings.randomizer.top,totalPreviewRows:rows.length,changes:limitEquipmentPreview(previewRows),newPlayers:s.pending.size,remembered:s.remembered,protectedPlayers:s.protectedPlayers,donorPlayersProtected:s.donorPlayersProtected,skipped:skippedCount,storageSkipped:randomized.storageSkipped,warnings,protection:originalEaProtectionAudit([...s.recipients].map(row=>loaded.players.records[row]),settings.mods.protectOriginalEaPlayers),qbGlovePopulation,populationSafeguards:fixes.populationSafeguards,unlockedTattooPopulation:fixes.unlockedTattooPopulation,canApply:processed.size>0};
   details.donorSource=donor ? {name:path.basename(donorPath),kind:donor.donorKind,eligible:externalDonors.length} : null;
   details.donorSkipReasons=equipmentSkipReporting(randomized.skipped,new Set()).skippedReasons;
   const changedPlayers=rows.filter(row=>row.oldRaw!==row.newRaw).length;

@@ -98,7 +98,12 @@
 [data-ui-tool-review] .tool-review-search input{margin-top:6px;min-height:38px}
 [data-ui-tool-review] .equipment-result-switch{margin-bottom:12px;border:0;padding:0;background:transparent}
 [data-ui-tool-review] .commentary-review-table{max-height:none}
-@media(max-width:760px){.tool-field-grid{grid-template-columns:1fr}.ui-other-workspace .ui-mode-options{grid-template-columns:1fr}.ui-other-workspace .tool-quickstart-memory .metric-grid{gap:8px}.ui-other-workspace .tool-quickstart-memory .metric{padding:12px}.ui-other-workspace .tool-quickstart-memory .metric small{font-size:10px}.ui-other-workspace .mapper-rule-row{grid-template-columns:28px minmax(0,1fr)}.ui-other-workspace .mapper-rule-actions{grid-column:2;justify-content:flex-end;flex-wrap:wrap}}
+@media(max-width:760px){.tool-field-grid{grid-template-columns:1fr}.ui-other-workspace .ui-mode-options{grid-template-columns:1fr}.ui-other-workspace .tool-quickstart-memory .metric-grid{gap:8px}.ui-other-workspace .tool-quickstart-memory .metric{padding:12px}.ui-other-workspace .tool-quickstart-memory .metric small{font-size:10px}
+.ui-other-workspace :is(.ui-mode-options,.tool-choice-list.tool-field-grid) {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));
+  gap:10px;
+}
+.ui-other-workspace .mapper-rule-row{grid-template-columns:28px minmax(0,1fr)}.ui-other-workspace .mapper-rule-actions{grid-column:2;justify-content:flex-end;flex-wrap:wrap}}
 @media(max-width:760px){[data-ui-tool-review] .tool-review-metrics{gap:8px}[data-ui-tool-review] .metric{padding:12px}[data-ui-tool-review] .metric strong{font-size:19px}[data-ui-tool-review] .metric small{font-size:10px}[data-ui-tool-review] .ui-flow-actions{flex-wrap:wrap}[data-ui-tool-review] .ui-flow-status{order:-1;flex-basis:100%}[data-ui-tool-review] #commentary-preview{margin-left:auto}}
 @media(max-width:680px){.experimental-ui main:has(.ui-setup-flow)>.tool-header h1{font-size:24px}.experimental-ui main:has(.ui-setup-flow)>.tool-header .eyebrow{display:none}}
 

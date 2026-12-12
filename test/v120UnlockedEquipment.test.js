@@ -26,7 +26,7 @@ test("workbook catalog supplies display names and complete color-family recolori
 });
 
 test("unlocked pools enforce team brand and position-specific elbow eligibility", () => {
-  assert.ok(brandedEquipmentItems("Cleats", "Nike").every(item => /^GearFootwear_/i.test(item.itemName) && item.tags.includes("Nike")));
+  assert.ok(brandedEquipmentItems("Cleats", "Nike").every(item => /^GearFootwear_/i.test(item.itemName) && item.tags.includes("nike") && item.brand==="nike"));
   assert.ok(brandedEquipmentItems("Gloves", "JordanBrand").every(item => item.tags.includes("JordanBrand")));
   assert.deepEqual(unlockedElbowPoolForPosition("QB"), []);
   assert.equal(unlockedElbowPoolForPosition("WR").some(item => /elbowpad|Brace|Stabilizer/i.test(item.itemName)), false);

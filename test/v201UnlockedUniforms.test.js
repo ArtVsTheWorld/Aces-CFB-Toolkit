@@ -253,7 +253,9 @@ test("v0.97 labels and existing verified cleats remain readable and brand-scoped
   assert.equal(equipmentDisplayName("Gear_JerseyStyle_RolledLowest_Untucked"), "Jersey Rolled Lowest Untucked");
   const pool = {items:[...modPoolDefinitions().unlocked.find(category=>category.id==="cleats").items,...modPoolDefinitions().vanilla.find(category=>category.id==="cleats").items]};
   for (const id of ["GearFootwear_shoe_low_NikeVaporEdge_zebra", "GearFootwear_shoe_low_NikeVaporEdgePro3602", "GearFootwear_shoe_low_NikeVaporUntouchablePro_v3"]) assert.ok(pool.items.some(item => item.itemName === id));
-  assert.ok(!pool.items.some(item => item.itemName === "GearFootwear_shoe_low_Jordan5_99Club2"));
+  const review = "GearFootwear_shoe_low_Jordan5_99Club2";
+  assert.ok(pool.items.some(item => item.itemName === review));
+  for(const origin of ['vanilla','unlocked']) assert.ok(!modPoolDefinitions()[origin].find(c=>c.id==='cleats').defaultItems.includes(review));
 });
 test("new modal settings are compact, conditional, saved through canonical controls, and visible in Review", () => {
   const ui = fs.readFileSync(new URL("../src/renderer/renderer.js", import.meta.url), "utf8"), editor = fs.readFileSync(new URL("../src/renderer/unlocked-uniforms.js", import.meta.url), "utf8");

@@ -8,19 +8,18 @@ function installEquipmentFrequencySettings(){
     if(host&&!get('equipment-protect-previous'))host.insertAdjacentHTML('beforeend',`<label class="toggle-card compact-toggle"><input type="checkbox" id="equipment-protect-previous" checked><span>Protect Previously Randomized Players<small>Skip players remembered by Randomizer or Quickstart for this dynasty, including renamed saves and autosaves. Successful Apply runs update memory; Preview does not. Runs before this feature was added cannot be detected.</small></span></label><label class="toggle-card compact-toggle"><input type="checkbox" id="equipment-randomize-donors"><span>Randomize Donors Too<small>Allow selected/top donors to receive new equipment. Their original outfits remain the donor source for this run. Other player protections still apply.</small></span></label>`);
     return;
   }
-  for(const [key,id]of [['visors','visor-settings-field'],['mouthpieces','unlocked-mouthpiece-color-field'],['tattoos','unlocked-tattoo-field'],['lowerJersey','lower-uniform-settings'],['cutoffPants','cutoff-uniform-settings']]){
+  for(const [key,id]of [['visors','visor-settings-field'],['mouthpieces','unlocked-mouthpiece-color-field'],['lowerJersey','lower-uniform-settings'],['cutoffPants','cutoff-uniform-settings']]){
     const help='Turn on to try to reach your chosen percentage. Turn off to give each eligible player a chance, up to the limit. Players who already wear the item count first. For example, 30% means up to 3 of 10 players.';
-    const host=get(id);if(host&&!get('frequency-fill-'+key))host.insertAdjacentHTML('beforeend',`<label class="toggle-card compact-toggle frequency-fill-setting"><input type="checkbox" id="frequency-fill-${key}"${['cutoffPants','tattoos'].includes(key)?' checked':''}><span>Fill to Frequency ${modelHelpButton('Fill to Frequency',key==='cutoffPants'?help:help+' Protected players and gear that does not fit can leave you below the target.')}</span></label>`);
+    const host=get(id);if(host&&!get('frequency-fill-'+key))host.insertAdjacentHTML('beforeend',`<label class="toggle-card compact-toggle frequency-fill-setting"><input type="checkbox" id="frequency-fill-${key}"${key==='cutoffPants'?' checked':''}><span>Fill to Frequency ${modelHelpButton('Fill to Frequency',key==='cutoffPants'?help:help+' Protected players and gear that does not fit can leave you below the target.')}</span></label>`);
   }
   const tattoo=get('unlocked-tattoo-field');
   if(tattoo&&!get('tattoo-placement')){
     tattoo.insertAdjacentHTML('beforeend',`<section id="tattoo-placement" class="configuration-stack"><h3>Tattoo Placement ${modelHelpButton('Tattoo Placement','For players receiving tattoos, choose how often they get arms, legs, or both. These three numbers must add up to 100%. The selected designs must support the chosen body part.')}</h3><div class="probability-grid three">${[['arm','Arm Only',80],['leg','Leg Only',12],['both','Arms & Legs',8]].map(([key,label,value])=>percentageControl('tattoo-chance-'+key,label,value)).join('')}</div><h3>Arm Pairing</h3><div class="probability-grid three">${[['doubleArm','Both Arms',40,'Chance of tattooing both arms when an arm tattoo is selected.'],['differentArms','Different Designs',35,'When both arms are tattooed, chance to use different designs.'],['leftArm','Left Arm Preference',50,'When one arm is tattooed, chance to choose the left rather than right arm.']].map(([key,label,value,help])=>percentageControl('tattoo-chance-'+key,label,value,help)).join('')}</div></section>`);
   }
-  const cap=get('unlocked-tattoo-cap');if(cap){const label=document.querySelector('label[for="unlocked-tattoo-cap"]');if(label)label.innerHTML='Tattoo Frequency '+modelHelpButton('Tattoo Frequency','The share of eligible players who may have tattoos on each team. At 30%, aim for about 3 in 10. Existing tattoos count. Turn on Fill to Frequency to try to reach that share.');}
 }
 function equipmentFrequencyReviewRows(){
   const rows=[];
-  for(const [key,toggle,label]of [['visors','fix-visors','Visors'],['mouthpieces','fix-unlocked-mouthpieces','Mouthpieces'],['tattoos','fix-unlocked-tattoos','Tattoos'],['lowerJersey','fix-unlocked-lower-jersey','Lower Rolled Jersey'],['cutoffPants','fix-unlocked-cutoff-pants','Cutoff Pants']])if(document.getElementById(toggle)?.checked)rows.push([label+' Application',document.getElementById('frequency-fill-'+key)?.checked?'Fill to Frequency':'Chance roll + per-team limit']);
+  for(const [key,toggle,label]of [['visors','fix-visors','Visors'],['mouthpieces','fix-unlocked-mouthpieces','Mouthpieces'],['lowerJersey','fix-unlocked-lower-jersey','Lower Rolled Jersey'],['cutoffPants','fix-unlocked-cutoff-pants','Cutoff Pants']])if(document.getElementById(toggle)?.checked)rows.push([label+' Application',document.getElementById('frequency-fill-'+key)?.checked?'Fill to Frequency':'Chance roll + per-team limit']);
   if(document.getElementById('fix-unlocked-tattoos')?.checked){
     const read=key=>document.getElementById('tattoo-chance-'+key)?.value;
     rows.push(['Tattoo Placement',read('arm')+'% arm only · '+read('leg')+'% leg only · '+read('both')+'% arms & legs'],['Tattoo Arm Pairing',read('doubleArm')+'% both arms · '+read('differentArms')+'% different designs · '+read('leftArm')+'% left when single']);
@@ -55,6 +54,61 @@ function equipmentGlobalPanel(root, fields, groups=equipmentPassGroups) {
 function syncEquipmentPassSettings(root){
   for(const panel of root.equipmentGlobalPanels??[])panel.sync();
   syncSecondaryAccessoryTheme(root);
+  syncTattooFrequency(root);
+}
+
+function tattooFrequencyMarkup(prefix, frequency = TattooFrequency.normalize()) {
+  const flatId = prefix === 'patcher-tattoo' ? 'unlocked-tattoo-cap' : prefix + '-rate';
+  const options = [['position', 'By Position'], ['one', 'One Rate']];
+  return `<div class="configuration-stack" data-tattoo-frequency="${prefix}">
+    <div class="compact-grid">
+      <label>Frequency By<select id="${prefix}-mode" data-tattoo-mode>${options.map(([value, label]) =>
+        `<option value="${value}"${value === frequency.mode ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="toggle-card compact-toggle"><input type="checkbox" id="${prefix}-fill"${frequency.fill ? ' checked' : ''}><span>Fill to Frequency</span></label>
+    </div>
+    <div class="configuration-field" data-tattoo-flat ${frequency.mode === 'one' ? '' : 'hidden'}>
+      ${percentageControl(flatId, 'Per-Team Rate', frequency.rate)}
+    </div>
+    <div class="probability-grid three" data-tattoo-rates ${frequency.mode === 'position' ? '' : 'hidden'}>
+      ${Object.entries(frequency.rates).map(([group, rate]) =>
+        percentageControl(`${prefix}-${group}`, TattooFrequency.label(group), rate)).join('')}
+    </div>
+    <p class="muted" data-tattoo-frequency-hint></p>
+  </div>`;
+}
+
+function syncTattooFrequency(root) {
+  for (const section of root.querySelectorAll('[data-tattoo-frequency]')) {
+    const flat = section.querySelector('[data-tattoo-mode]').value === 'one';
+    section.querySelector('[data-tattoo-flat]').hidden = !flat;
+    section.querySelector('[data-tattoo-rates]').hidden = flat;
+    const hint = section.querySelector('[data-tattoo-frequency-hint]');
+    const message = flat
+      ? 'One Rate keeps the per-team limit and counts existing tattoos toward it.'
+      : 'Each eligible player gets a roll. Fill to Frequency targets each position across the selected teams and counts existing tattoos.';
+    if (hint.textContent !== message) hint.textContent = message;
+  }
+}
+
+function tattooFrequencyOptions(root, prefix) {
+  const read = key => configurationRead(root, key);
+  const mode = read(prefix + '-mode').value;
+  const rate = (key, active, fallback) => {
+    const value = read(key).valueAsNumber;
+    return active || TattooFrequency.validRate(value) ? value : fallback;
+  };
+  return {
+    mode,
+    fill: read(prefix + '-fill').checked,
+    rate: rate(prefix === 'patcher-tattoo' ? 'unlocked-tattoo-cap' : prefix + '-rate', mode === 'one', 30),
+    rates: Object.fromEntries(Object.entries(TattooFrequency.defaults).map(([group, value]) =>
+      [group, rate(prefix + '-' + group, mode === 'position', value)])),
+  };
+}
+
+function tattooFrequencySummary(root, prefix) {
+  const { mode, fill, rate } = tattooFrequencyOptions(root, prefix);
+  return (mode === 'one' ? `${rate}% per team` : 'By Position') + (fill ? ' · Fill to Frequency' : '');
 }
 
 function secondaryAccessoryThemeMarkup(prefix, enabled = false) {
@@ -198,7 +252,7 @@ function organizePatcherSettings(dialog, root){
     const rules=[...host.children].filter(node=>![grid,title,help].includes(node));
     addConfigurationPages(dialog,host,[page('All Positions',[global]),page('By Position',[title,help,grid]),page('Rules',rules)]);
   }else if(read('unlocked-tattoo-cap')){
-    const host=read('unlocked-tattoo-field'),cap=read('unlocked-tattoo-cap').closest('.configuration-field'),pool=read('unlocked-tattoo-pool').closest('[data-option-picker],.team-picker');
+    const host=read('unlocked-tattoo-field'),cap=root.querySelector('[data-tattoo-frequency="patcher-tattoo"]'),pool=read('unlocked-tattoo-pool').closest('[data-option-picker],.team-picker');
     addConfigurationPages(dialog,host,[page('Frequency',[cap]),page('Placement',[read('tattoo-placement')]),page('Tattoo Designs',[pool])]);
   }else if(read('unlocked-color-theme')){
     const host=read('unlocked-color-field'),mode=read('tape-color-mode'),label=mode.previousElementSibling,nodes=[...host.children],index=nodes.indexOf(label);

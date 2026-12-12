@@ -101,6 +101,7 @@ function presetValues(configuration) {
   if(typeof migrateMouthpieceLimitSettings==='function')migrateMouthpieceLimitSettings(values);
   migrateOriginalEaProtectionSettings(values);
   migrateRemovalSettings(values);
+  if (typeof TattooFrequency !== 'undefined') TattooFrequency.migratePatcherControls(values);
   if(typeof migrateEquipmentPoolSettings==='function')migrateEquipmentPoolSettings(values);
   if(typeof NoDrip!=='undefined')NoDrip.migrateSettings(values);
   if(document.getElementById("equipment-donor-sources-json"))values["equipment-donor-sources-json"]??="{}";
@@ -184,7 +185,7 @@ function addPresetControls() {
   panel.className = "config-presets";
   panel.setAttribute("aria-label", "Config Presets");
   panel.innerHTML = `<div class="preset-toolbar">
-    <span class="preset-toolbar-title">Config Presets ${modelHelpButton('Config Presets', 'Save and reuse this tool’s settings. Load checks compatibility and clears the old preview. Presets are stored on this computer.')}</span>
+    <span class="preset-toolbar-title"><span class="preset-caption">Config Presets</span> ${modelHelpButton('Config Presets', 'Save and reuse this tool’s settings. Load checks compatibility and clears the old preview. Presets are stored on this computer.')}</span>
     <select id="preset-choice" aria-label="Saved preset" data-preset-control></select>
     <button class="button secondary" id="preset-load" data-preset-control type="button" disabled>Load</button>
     <button class="button secondary" id="preset-save" data-preset-control type="button">Save Preset</button>
@@ -205,7 +206,8 @@ function addPresetControls() {
   menu.addEventListener('click', event => { if (event.target.closest('button')) menu.hidePopover(); });
   const list = () => (state.bootstrap.settings.toolPresets ?? []).filter(preset => preset.toolId === tool.id).sort((a, b) => a.name.localeCompare(b.name));
   const sync = id => {
-    choice.innerHTML = '<option value="">Choose a preset</option>' + list().map(preset => `<option value="${escapeHtml(preset.id)}">${escapeHtml(preset.name)}</option>`).join("");
+    const available = list();
+    choice.innerHTML = `<option value="">${available.length ? 'Choose a preset' : 'No presets yet'}</option>` + available.map(preset => `<option value="${escapeHtml(preset.id)}">${escapeHtml(preset.name)}</option>`).join("");
     choice.value = id ?? "";
     panel.querySelector("#preset-load").disabled = panel.querySelector("#preset-delete").disabled = !choice.value;
   };

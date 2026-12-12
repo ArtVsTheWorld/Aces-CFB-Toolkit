@@ -25,7 +25,7 @@ import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from '.
 import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,fitAxiomVisor,helmetModel,isRareFacemask,rollCompatibleFacemask} from './helmets.js';
 import {specterItem} from '../specterInventory.js';
 import {DEFAULT_VISOR_FREQUENCIES} from './passSettings.js';
-import {cleatCatalog,cleatCatalogItem,SHOE_MODEL_SLOTS} from '../cleatCatalog.js';
+import {cleatCatalog,SHOE_MODEL_SLOTS} from '../cleatCatalog.js';
 import {chooseAutomaticCleat,cleatEligible,createCleatOutfitter,keepExistingCleats,projectedCleatUsage,setCleatPair} from './cleatPolicy.js';
 import {positionGroup} from '../../../../shared/positionGroups.js';
 export { rollFacePaint } from "./facepaint.js";
@@ -260,7 +260,10 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
   const cleatContext = origin==='unlocked' && fitOptions.usingUnlockedMod===undefined ?
     {...fitOptions,usingUnlockedMod:true} : fitOptions;
   if (!loadouts.some(({loadoutElements})=>keepExistingCleats(loadoutElements,cleatContext))) {
-    const pool = selected('cleats',cleatCatalog(cleatContext)).map(item=>cleatCatalogItem(item.itemName,cleatContext)).filter(Boolean);
+    // A shared ID can be a different model under Unlocked. Resolve its
+    // active provider before rolling, even for presets containing both IDs.
+    const choices = new Set(configuration?.cleats?.items ?? definitions.find(entry=>entry.id==='cleats')?.defaultItems ?? []);
+    const pool = cleatCatalog(cleatContext).filter(item=>item.origin===origin && choices.has(item.itemName));
     const cleats = rollConfiguredItem(pool,item=>cleatEligible(item,target),fitOptions.cleatRandom ?? rng,
       chance('cleats'),configuration?.cleats,(items,random)=>chooseAutomaticCleat(items,target,random,fitOptions.cleatUsage));
     if (cleats) applyCatalogItem(loadouts,'Cleats',equipmentItem(cleats.itemName,cleatContext),SHOE_MODEL_SLOTS,changes,state);
@@ -463,7 +466,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
   const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset);
   let selectedAceFacePaint = false;
   for(const category of modPoolDefinitions(options).ace){
-    if (category.id === 'tattoos' || category.id === 'jerseys' || ['noseTape162','whiteFaceMarks'].includes(category.id) && selectedAceFacePaint) continue;
+    if (category.id === 'tattoos' || category.id === 'jerseys' || ['noseTape162','whiteFaceMarks','restrepoCross'].includes(category.id) && selectedAceFacePaint) continue;
     const choice=configuration?.[category.id];
     const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
     if ((category.id === 'qaShoulderPads' || category.requiresPositiveChance) && !chance && !choice?.rollGroups?.some(group => group.chance)) continue;
@@ -471,11 +474,11 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const pool=category.items.filter(item=>selected.includes(item.itemName)&&premiumJewelryAllowed(item.itemName,target.overall));
     // Jerseys and pants do not have an empty slot. Face paint already has a
     // base roll, so the add-on's own roll can replace that selection.
-    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'highRollPads', 'whiteFaceMarks', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
+    const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'compactPads', 'oversizedSleeves', 'restrepoCross', 'highRollPads', 'whiteFaceMarks', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
       const requiredFreeSlots=category.id === 'waistGear' ? [slot,'WaistWearOverride'] : [slot];
       if (category.id === 'highRollPads' && loadouts.some(({loadoutElements}) => !uniformItem(loadoutElements, 'OuterShirt'))) return false;
-      if (category.id === 'teamLogoHeadbands' && (slot !== 'FaceWear' || currentSlotItems(loadouts, ['HeadWear']).filter(active)
+      if (['teamLogoHeadbands','battleSkullCaps'].includes(category.id) && (slot !== 'FaceWear' || currentSlotItems(loadouts, ['HeadWear']).filter(active)
           .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset)))) return false;
       const current = currentSlotItems(loadouts, requiredFreeSlots);
       const occupied = !canReplace && current.some(asset => active(asset) && !(slot === 'FaceWear' && /^FaceGear_BalaclavaNone$/i.test(asset))) ||
@@ -485,7 +488,7 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     const item=rollConfiguredItem(pool,item=>availableSlots(item).length,
       rng,chance,choice);
     if(!item)continue;
-    if (['facepaint','noseTape162','whiteFaceMarks'].includes(category.id)) selectedAceFacePaint = true;
+    if (['facepaint','noseTape162','whiteFaceMarks','restrepoCross'].includes(category.id)) selectedAceFacePaint = true;
     const slots=availableSlots(item),slot=slots.length===1?slots[0]:slots[Math.floor(rng()*slots.length)];
     applyCatalogItem(loadouts,category.label,item,[slot],changes,state,true);
     if(slot==='OuterPants')for(const loadout of loadouts)removeCutoffKneeBraces(loadout.loadoutElements);
@@ -606,7 +609,7 @@ function guardDonorHeadbands(loadouts, originals, position, options) {
     loadout.loadoutElements = elements.filter(element => {
       const asset = element.itemAssetName;
       const slot = slotOf(element);
-      if (!/^FaceGear_Ace_TeamLogoHeadband_/i.test(asset ?? '') || uniformItem(original, slot) === asset) return true;
+      if (!/^FaceGear_Ace_(?:TeamLogoHeadband|SkullCap)_/i.test(asset ?? '') || uniformItem(original, slot) === asset) return true;
       const item = equipmentItem(asset, options);
       const reason = generatedItemConflict(elements, item, [slot], position, options);
       if (!reason) return true;
