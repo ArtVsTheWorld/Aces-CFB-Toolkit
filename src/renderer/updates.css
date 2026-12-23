@@ -4,4 +4,9 @@
 .update-notice p { margin: 6px 0 12px; font-size: 13px; }
 .update-notice .button { min-height: 32px; }
 .update-settings { margin-top: 18px; }
+.update-settings [data-previous-releases] { margin-top: 10px; }
+.rollback-dialog .configuration-body { display:grid; gap:16px; }
+.rollback-dialog label { display:grid; gap:8px; min-width:0; }
+.rollback-dialog :is(select,progress) { width:100%; min-width:0; accent-color:var(--accent); }
+.rollback-dialog [data-rollback-details] { margin:0; line-height:1.5; }
 .update-settings progress, .update-notice progress { accent-color: var(--accent, #087a45); width: 80%; }

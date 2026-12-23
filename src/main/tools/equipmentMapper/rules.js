@@ -5,6 +5,13 @@ import {BRAND_SLOTS,isBrandCompatibleItem} from '../equipment/core/brandCompatib
 import {cleatCatalogItem,SHOE_MODEL_SLOTS} from '../equipment/cleatCatalog.js';
 import {cleatEligible} from '../equipment/core/cleatPolicy.js';
 export const pairedMapperSlot=MapperEditor.pairedSlot;
+export function handMatches(player,rule){
+  if(!rule.qbHand)return true;
+  const hand=String(player.handedness).toLowerCase();
+  if(player.position!=='QB'||!['left','right'].includes(hand))return false;
+  const left=(hand==='left')===(rule.qbHand==='dominant');
+  return rule.handSlot?.startsWith(left?'Left':'Right');
+}
 export function expandMapperRules(rules,items){
   return rules.flatMap((rule,index)=>{
     const replacement=items.get(rule.replacementId),source=items.get(rule.sourceId),pair=rule.pairSides===true;
@@ -14,7 +21,7 @@ export function expandMapperRules(rules,items){
     const slot=pairedMapperSlot(replacement?.slot),partner=items.get(rule.replacementPairId),sourcePartner=items.get(rule.sourcePairId);
     if(!slot||!partner||partner.slot!==slot||partner.copyable===false)throw new Error('Select the other side of the replacement pair, or turn off paired copying.');
     if(rule.action==='replace'&&(!sourcePartner||sourcePartner.copyable===false||sourcePartner.slot!==pairedMapperSlot(source?.slot)||sourcePartner.slot!==partner.slot))throw new Error('Select the other side of the existing item pair. Each side must stay in its own slot.');
-    return [base,{...base,replacementId:partner.id,sourceId:sourcePartner?.id},...additions];
+    return [{...base,handSlot:replacement.slot},{...base,handSlot:partner.slot,replacementId:partner.id,sourceId:sourcePartner?.id},...additions];
   });
 }
 export function mapperMatches(elements,source,rule,resolution,sameColorFamily){
@@ -73,7 +80,7 @@ export function mapperCategoryAssignments(players,rules,items,selections,resolut
     const pool=items.get(rule.replacementId);if(!pool?.categorySelection)continue;
     const groups=new Map(),picks=new Map();assignments.set(rule,picks);
     for(const player of players){
-      if(!selections.get(rule.reportRule).has(player.row))continue;
+      if(!handMatches(player,rule)||!selections.get(rule.reportRule).has(player.row))continue;
       let raw;try{raw=JSON.parse(player.rawData);}catch{continue;}
       const loadout=matchingLoadouts(raw,rule,items,resolution,sameColorFamily)[0];
       if(!loadout)continue;
@@ -101,13 +108,14 @@ export function mapperRuleCaps(players,rules,items,resolution,inScope,sameColorF
     if(rule.fillToFrequency!==undefined&&typeof rule.fillToFrequency!=='boolean')throw Error('Fill to Frequency must be on or off.');
     if(!Number.isInteger(cap)||cap<0||cap>100)throw new Error('Replacement caps must be whole percentages from 0 to 100.');
     for(const player of players){
-      if(!inScope(player,rule))continue;
+      const scoped=parts.filter(part=>inScope(player,part));
+      if(!scoped.length)continue;
       let raw;try{raw=JSON.parse(player.rawData);if(!Array.isArray(raw?.loadouts))throw new Error();}catch{if(cap>0&&cap<100)throw new Error(`Cannot evaluate a replacement cap because ${player.player}'s equipment is unreadable. The save was not changed.`);continue;}
-      const matched=mapperRuleMatches(raw,parts,items,resolution,sameColorFamily);
+      const matched=mapperRuleMatches(raw,scoped,items,resolution,sameColorFamily);
       if(!matched)continue;
       const teamKey=Number.isInteger(player.teamIndex)?player.teamIndex:player.team;if(!teams.has(teamKey))teams.set(teamKey,{name:player.team,index:player.teamIndex,candidates:[]});teams.get(teamKey).candidates.push(player);
     }
-    const selected=new Set(frequency===undefined&&cap===100&&!MapperEditor.conditions(rule).length&&!rule.additionalAssignments?.length?players.filter(player=>inScope(player,rule)).map(player=>player.row):[]);
+    const selected=new Set(frequency===undefined&&cap===100&&!MapperEditor.conditions(rule).length&&!rule.additionalAssignments?.length?players.filter(player=>parts.some(part=>inScope(player,part))).map(player=>player.row):[]);
     const key=JSON.stringify(parts.map(part=>[part.action,part.sourceId,part.replacementId,part.matchMode]));
     for(const team of teams.values()){
       team.quota=team.candidates.length*cap;

@@ -42,7 +42,7 @@ test('new choices do not silently change defaults or saved item selections in Ra
 
 test('vanilla neck rolls and RAW-displaced sleeves cannot silently roll their mod replacements',()=>{
  for(const id of ['GearNeckpad_VintageNeckRoll','GearNeckpad_VintageSingleNeckRoll']){
-  assert.match(equipmentDisplayName(id,{usingUnlockedMod:false}),/Neck Roll/);assert.match(equipmentDisplayName(id,{usingUnlockedMod:true}),/Balaclava/);
+  assert.match(equipmentDisplayName(id,{usingUnlockedMod:false}),/Neck Roll/);assert.match(equipmentDisplayName(id,{usingUnlockedMod:true}),/Balaclav[ae]/);
   assert.equal(equipmentItem(id,{usingUnlockedMod:false}).semantic.actualType,'neck-roll');assert.equal(equipmentItem(id,{usingUnlockedMod:true}).semantic.poolEligible,false);
   const result=run(id,'neckPads',{usingUnlockedMod:true});assert.equal(result.changes.vanilla.length,0);assert.ok(!result.loadouts[0].loadoutElements.some(e=>e.itemAssetName===id));
  }

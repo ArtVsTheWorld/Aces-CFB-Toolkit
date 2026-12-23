@@ -19,7 +19,13 @@ test('Jamo sleeves are opt-in; new and legacy callers do not add them by default
   const config=normalizeModPools({unlocked:{undershirts:{chance:100,items:defaults.unlocked.undershirts.items}}}).unlocked;
   // Keep explicit saved selections/chances instead of silently resetting them.
   assert.equal(config.undershirts.chance,100);assert.equal(normalizeModPools({unlocked:{undershirts:{chance:10,items:config.undershirts.items}}}).unlocked.undershirts.chance,10);
-  const rows=loadouts([]);applyUnlockedRandomizerEquipment(rows,target,()=>0,0,undefined,config);assert.match(rows[0].loadoutElements.find(item=>item.slotType==='InnerShirt').itemAssetName,/BasicJ_/);
+  const competing=loadouts([]);
+  applyUnlockedRandomizerEquipment(competing,target,()=>0,0,undefined,config);
+  assert.ok(competing[0].loadoutElements.some(e=>e.slotType==='LeftArmWear'));
+  assert.ok(!competing[0].loadoutElements.some(e=>/BasicJ_/.test(e.itemAssetName)));
+  const rows=loadouts([]);
+  applyUnlockedRandomizerEquipment(rows,target,()=>0,0,undefined,{...config,armSleeves:{chance:0,items:[]}});
+  assert.match(rows[0].loadoutElements.find(item=>item.slotType==='InnerShirt').itemAssetName,/BasicJ_/);
 });
 test('verified cross wrist tape stays in Unlocked, uses wrist slots and never invents colors',()=>{
   const item=equipmentItem(cross);assert.equal(equipmentDisplayName(cross),'Taped Wrist with Cross');assert.equal(item.origin,'unlocked');assert.deepEqual(item.slots,['LeftWristWear','RightWristWear']);assert.ok(item.tags.includes('GearWrist_Tape'));

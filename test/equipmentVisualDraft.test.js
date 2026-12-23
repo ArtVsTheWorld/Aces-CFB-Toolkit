@@ -83,7 +83,7 @@ test('FEAR † NONE is wearable nose tape in Mapper, accepted storage, and the e
   assert.deepEqual(JSON.parse(assignment.newValue),JSON.parse(noseTapeRaw));
   const options={usingAceEquipmentMod:true};
   assert.deepEqual(equipmentPreviewChanges(assignment.oldValue,assignment.newValue,options),[{
-    type:'Facepaint',currentValue:'Not Equipped',proposedValue:'Nose Tape FEAR † NONE',proposedSource:'Ace’s Equipment Additions'
+    type:'Facepaint',currentValue:'Not Equipped',proposedValue:'Nose Tape FEAR † NONE',proposedSource:'Ace Equipment Additions'
   }]);
   assert.equal(equipmentPreviewChanges(assignment.newValue,assignment.oldValue,options)[0].currentValue,'Nose Tape FEAR † NONE');
 });

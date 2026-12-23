@@ -44,7 +44,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
   ]) assert.deepEqual(validatePresetConfiguration({version:1,values}),{version:1,values});
   const warnings=EquipmentCollisions.warnings({...mods,raw:true,eljax:true}).join('\n');
   assert.deepEqual(EquipmentCollisions.warnings(mods),[]);
-  assert.match(EquipmentCollisions.aceHelp,/v1\.90.*Unlocked 1\.0\+.*Real CFB Player Tattoos.*mod manager/);
+  assert.match(EquipmentCollisions.aceHelp,/v2\.35.*Unlocked 1\.01\+.*Real CFB Player Tattoos.*mod manager/);
   for (const name of ['RAW Accessories','GameDay Gear','MMC']) assert.ok(warnings.includes(name));
   assert.ok(!warnings.includes(EquipmentCollisions.dependencyMessage));
   assert.ok(!quickstartOptions({unlocked:true}).ace);
@@ -53,7 +53,7 @@ test('Ace is opt-in and requires Unlocked in all four tools and imported presets
 test('the mod catalog exposes official names and verified slots only', () => {
   const library = mapperCatalog({...mods,raw:true,eljax:true});
   const stock = mapperCatalog({confirmed:true,unlocked:true});
-  assert.equal(EquipmentCollisions.aceVersion,'1.90');
+  assert.equal(EquipmentCollisions.aceVersion,'2.35');
   assert.equal(ACE_ITEMS.length,98);
   assert.ok(library.items.every(item=>!ACE_RETIRED_ITEMS.includes(item.asset)));
   assert.ok(!stock.items.some(item => item.origin === 'ace'));
@@ -62,7 +62,7 @@ test('the mod catalog exposes official names and verified slots only', () => {
     assert.equal(matches.length,item.tattoo&&!item.verifiedPlacement?0:item.slots.length,item.itemName);
     for (const match of matches) {
       assert.ok(item.slots.includes(match.slot));
-      assert.deepEqual(mapperItemPresentation(library,match.slot,match.asset),{name:ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()]??item.displayName,source:'Ace’s Equipment Additions'});
+      assert.deepEqual(mapperItemPresentation(library,match.slot,match.asset),{name:ACE_180_DISPLAY_NAMES[item.itemName.toLowerCase()]??item.displayName,source:'Ace Equipment Additions'});
     }
   }
   const removable = new Set(removalCatalog().map(item=>item.value));
@@ -250,7 +250,7 @@ test('removed Ace handwarmers cannot be assigned, and older pool settings and Pa
     assert.ok(!library.items.some(item=>item.asset===asset));
     assert.ok(!removable.some(item=>item.value===asset));
     assert.throws(()=>buildMapperPreview([],library,[{action:'copy',replacementId:'catalog:WaistWear:'+asset,scope:'all'}]),
-      /removed from Ace’s Equipment Additions/);
+      /removed from Ace Equipment Additions/);
   }
   assert.ok(library.items.some(item=>item.asset==='Handwarmer_Standard_Logo'));
   const wristGear={chance:52,items:['GearWrist_Ace_Applewatch']};

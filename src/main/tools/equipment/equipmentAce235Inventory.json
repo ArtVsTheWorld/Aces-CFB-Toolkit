@@ -1,0 +1,1046 @@
+{
+  "items": [
+    {
+      "itemName": "Backplate_Ace_NXTRND",
+      "displayName": "NXTRND Backplate",
+      "origin": "ace",
+      "category": "NXTRND Backplate",
+      "slots": [
+        "BackPlate"
+      ],
+      "menuSlots": [
+        12
+      ],
+      "itemId": 8169069,
+      "requiresAceQa": true,
+      "poolCategory": "nxtrndBackplate"
+    },
+    {
+      "itemName": "ElbowGear_Ace_DoubleBands_Black",
+      "displayName": "Team Brand Double Bands Black",
+      "origin": "ace",
+      "category": "Team Brand Double Bands",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 66520937,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandDoubleBands",
+      "colorFamily": "teamBrandDoubleBands",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_DoubleBands_Primary",
+      "displayName": "Team Brand Double Bands Primary",
+      "origin": "ace",
+      "category": "Team Brand Double Bands",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 37993126,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandDoubleBands",
+      "colorFamily": "teamBrandDoubleBands",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_DoubleBands_Secondary",
+      "displayName": "Team Brand Double Bands Secondary",
+      "origin": "ace",
+      "category": "Team Brand Double Bands",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 50498903,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandDoubleBands",
+      "colorFamily": "teamBrandDoubleBands",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_Ace_DoubleBands_White",
+      "displayName": "Team Brand Double Bands White",
+      "origin": "ace",
+      "category": "Team Brand Double Bands",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 48135780,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandDoubleBands",
+      "colorFamily": "teamBrandDoubleBands",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeapro__Black",
+      "displayName": "Nike Pro Combat Short Black",
+      "origin": "ace",
+      "category": "Nike Pro Combat Short",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049629,
+      "requiresAceQa": true,
+      "poolCategory": "nikeProCombatShort",
+      "colorFamily": "nikeProCombatShort",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeapro__SecondaryColor",
+      "displayName": "Nike Pro Combat Short Secondary",
+      "origin": "ace",
+      "category": "Nike Pro Combat Short",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049631,
+      "requiresAceQa": true,
+      "poolCategory": "nikeProCombatShort",
+      "colorFamily": "nikeProCombatShort",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeapro__TeamColor",
+      "displayName": "Nike Pro Combat Short Primary",
+      "origin": "ace",
+      "category": "Nike Pro Combat Short",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049630,
+      "requiresAceQa": true,
+      "poolCategory": "nikeProCombatShort",
+      "colorFamily": "nikeProCombatShort",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeapro__White",
+      "displayName": "Nike Pro Combat Short White",
+      "origin": "ace",
+      "category": "Nike Pro Combat Short",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049628,
+      "requiresAceQa": true,
+      "poolCategory": "nikeProCombatShort",
+      "colorFamily": "nikeProCombatShort",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeasupp_Black",
+      "displayName": "Short Elbow Support Black",
+      "origin": "ace",
+      "category": "Short Elbow Support",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049625,
+      "requiresAceQa": true,
+      "poolCategory": "shortElbowSupport",
+      "colorFamily": "shortElbowSupport",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeasupp_SecondaryColor",
+      "displayName": "Short Elbow Support Secondary",
+      "origin": "ace",
+      "category": "Short Elbow Support",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049627,
+      "requiresAceQa": true,
+      "poolCategory": "shortElbowSupport",
+      "colorFamily": "shortElbowSupport",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeasupp_TeamColor",
+      "displayName": "Short Elbow Support Primary",
+      "origin": "ace",
+      "category": "Short Elbow Support",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049626,
+      "requiresAceQa": true,
+      "poolCategory": "shortElbowSupport",
+      "colorFamily": "shortElbowSupport",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "ElbowGear_aeasupp_White",
+      "displayName": "Short Elbow Support White",
+      "origin": "ace",
+      "category": "Short Elbow Support",
+      "slots": [
+        "LeftElbowWear",
+        "RightElbowWear"
+      ],
+      "menuSlots": [
+        116,
+        117
+      ],
+      "itemId": 41049624,
+      "requiresAceQa": true,
+      "poolCategory": "shortElbowSupport",
+      "colorFamily": "shortElbowSupport",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_BrandHeadband_black",
+      "displayName": "Team Brand Headband Black",
+      "origin": "ace",
+      "category": "Team Brand Headband",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 4111571,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandHeadband",
+      "colorFamily": "teamBrandHeadband",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_BrandHeadband_primary",
+      "displayName": "Team Brand Headband Primary",
+      "origin": "ace",
+      "category": "Team Brand Headband",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 46672249,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandHeadband",
+      "colorFamily": "teamBrandHeadband",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_BrandHeadband_secondary",
+      "displayName": "Team Brand Headband Secondary",
+      "origin": "ace",
+      "category": "Team Brand Headband",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 15209851,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandHeadband",
+      "colorFamily": "teamBrandHeadband",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_BrandHeadband_white",
+      "displayName": "Team Brand Headband White",
+      "origin": "ace",
+      "category": "Team Brand Headband",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 2811208,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandHeadband",
+      "colorFamily": "teamBrandHeadband",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_TeamShooter_Black",
+      "displayName": "Team Brand Shooter Sleeve Black",
+      "origin": "ace",
+      "category": "Team Brand Shooter Sleeve",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 6470948,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandShooterSleeve",
+      "colorFamily": "teamBrandShooterSleeve",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_TeamShooter_SecondaryColor",
+      "displayName": "Team Brand Shooter Sleeve Secondary",
+      "origin": "ace",
+      "category": "Team Brand Shooter Sleeve",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 66315032,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandShooterSleeve",
+      "colorFamily": "teamBrandShooterSleeve",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_TeamShooter_TeamColor",
+      "displayName": "Team Brand Shooter Sleeve Primary",
+      "origin": "ace",
+      "category": "Team Brand Shooter Sleeve",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 25758166,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandShooterSleeve",
+      "colorFamily": "teamBrandShooterSleeve",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "GearArmSleeve_Ace_TeamShooter_White",
+      "displayName": "Team Brand Shooter Sleeve White",
+      "origin": "ace",
+      "category": "Team Brand Shooter Sleeve",
+      "slots": [
+        "LeftArmWear",
+        "RightArmWear"
+      ],
+      "menuSlots": [
+        110,
+        111
+      ],
+      "itemId": 23346245,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandShooterSleeve",
+      "colorFamily": "teamBrandShooterSleeve",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearSpats_AEA_blabla_Black",
+      "displayName": "Black Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Black Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049603,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blabla_White",
+      "displayName": "Black Cleats, White Spats",
+      "origin": "ace",
+      "category": "Black Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049604,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blapri_Black",
+      "displayName": "Black/Primary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Black/Primary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049607,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blapri_White",
+      "displayName": "Black/Primary Cleats, White Spats",
+      "origin": "ace",
+      "category": "Black/Primary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049608,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blasec_Black",
+      "displayName": "Black/Secondary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Black/Secondary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049609,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blasec_White",
+      "displayName": "Black/Secondary Cleats, White Spats",
+      "origin": "ace",
+      "category": "Black/Secondary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049610,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blawhi_Black",
+      "displayName": "Black/White Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Black/White Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049605,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_blawhi_White",
+      "displayName": "Black/White Cleats, White Spats",
+      "origin": "ace",
+      "category": "Black/White Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049606,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_custom_Black",
+      "displayName": "Custom Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Custom Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049621,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_custom_White",
+      "displayName": "Custom Cleats, White Spats",
+      "origin": "ace",
+      "category": "Custom Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049622,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_prisec_Black",
+      "displayName": "Primary/Secondary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Primary/Secondary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049617,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_prisec_White",
+      "displayName": "Primary/Secondary Cleats, White Spats",
+      "origin": "ace",
+      "category": "Primary/Secondary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049618,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_secpri_Black",
+      "displayName": "Secondary/Primary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "Secondary/Primary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049619,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_secpri_White",
+      "displayName": "Secondary/Primary Cleats, White Spats",
+      "origin": "ace",
+      "category": "Secondary/Primary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049620,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whibla_Black",
+      "displayName": "White/Black Cleats, Black Spats",
+      "origin": "ace",
+      "category": "White/Black Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049611,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whibla_White",
+      "displayName": "White/Black Cleats, White Spats",
+      "origin": "ace",
+      "category": "White/Black Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049612,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whipri_Black",
+      "displayName": "White/Primary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "White/Primary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049601,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whipri_White",
+      "displayName": "White/Primary Cleats, White Spats",
+      "origin": "ace",
+      "category": "White/Primary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049602,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whisec_Black",
+      "displayName": "White/Secondary Cleats, Black Spats",
+      "origin": "ace",
+      "category": "White/Secondary Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049613,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whisec_White",
+      "displayName": "White/Secondary Cleats, White Spats",
+      "origin": "ace",
+      "category": "White/Secondary Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049614,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whiwhi_Black",
+      "displayName": "White Cleats, Black Spats",
+      "origin": "ace",
+      "category": "White Cleats, Black Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049615,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "GearSpats_AEA_whiwhi_White",
+      "displayName": "White Cleats, White Spats",
+      "origin": "ace",
+      "category": "White Cleats, White Spats",
+      "slots": [
+        "LeftSpat",
+        "RightSpat"
+      ],
+      "menuSlots": [
+        9,
+        54
+      ],
+      "itemId": 41049616,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "Gear_JerseyStyle_AcePeekUntucked",
+      "displayName": "Backplate Showing (Untucked)",
+      "origin": "ace",
+      "category": "Backplate Showing (Untucked)",
+      "slots": [
+        "OuterShirt"
+      ],
+      "menuSlots": [
+        125
+      ],
+      "itemId": 25585131,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "Gear_JerseyStyle_AceRoll54",
+      "displayName": "Backplate Showing (Tucked)",
+      "origin": "ace",
+      "category": "Backplate Showing (Tucked)",
+      "slots": [
+        "OuterShirt"
+      ],
+      "menuSlots": [
+        125
+      ],
+      "itemId": 7665610,
+      "requiresAceQa": true
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Elbow_Black",
+      "displayName": "Logo Elbow Tee Black",
+      "origin": "ace",
+      "category": "Logo Elbow Tee",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 57820874,
+      "requiresAceQa": true,
+      "poolCategory": "logoElbowTee",
+      "colorFamily": "logoElbowTee",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Elbow_Primary",
+      "displayName": "Logo Elbow Tee Primary",
+      "origin": "ace",
+      "category": "Logo Elbow Tee",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 3004960,
+      "requiresAceQa": true,
+      "poolCategory": "logoElbowTee",
+      "colorFamily": "logoElbowTee",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Elbow_Secondary",
+      "displayName": "Logo Elbow Tee Secondary",
+      "origin": "ace",
+      "category": "Logo Elbow Tee",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 2884851,
+      "requiresAceQa": true,
+      "poolCategory": "logoElbowTee",
+      "colorFamily": "logoElbowTee",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_Elbow_White",
+      "displayName": "Logo Elbow Tee White",
+      "origin": "ace",
+      "category": "Logo Elbow Tee",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 28401470,
+      "requiresAceQa": true,
+      "poolCategory": "logoElbowTee",
+      "colorFamily": "logoElbowTee",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_HalfJamo_Black",
+      "displayName": "Short Jamo Sleeves Black",
+      "origin": "ace",
+      "category": "Short Jamo Sleeves",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 1895865,
+      "requiresAceQa": true,
+      "poolCategory": "shortJamoSleeves",
+      "colorFamily": "shortJamoSleeves",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_HalfJamo_Primary",
+      "displayName": "Short Jamo Sleeves Primary",
+      "origin": "ace",
+      "category": "Short Jamo Sleeves",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 29120085,
+      "requiresAceQa": true,
+      "poolCategory": "shortJamoSleeves",
+      "colorFamily": "shortJamoSleeves",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_HalfJamo_Secondary",
+      "displayName": "Short Jamo Sleeves Secondary",
+      "origin": "ace",
+      "category": "Short Jamo Sleeves",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 4649286,
+      "requiresAceQa": true,
+      "poolCategory": "shortJamoSleeves",
+      "colorFamily": "shortJamoSleeves",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "Gear_Undershirt_Ace_HalfJamo_White",
+      "displayName": "Short Jamo Sleeves White",
+      "origin": "ace",
+      "category": "Short Jamo Sleeves",
+      "slots": [
+        "InnerShirt"
+      ],
+      "menuSlots": [
+        108
+      ],
+      "itemId": 34303104,
+      "requiresAceQa": true,
+      "poolCategory": "shortJamoSleeves",
+      "colorFamily": "shortJamoSleeves",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "ThighPad_Ace_SplitLogo",
+      "displayName": "Number & Team Logo",
+      "origin": "ace",
+      "category": "Number & Team Logo",
+      "slots": [
+        "LeftThighWear",
+        "RightThighWear"
+      ],
+      "menuSlots": [
+        142,
+        143
+      ],
+      "itemId": 13482183,
+      "requiresAceQa": true,
+      "poolCategory": "numberTeamLogo"
+    }
+  ],
+  "pools": {
+    "nxtrndBackplate": {
+      "label": "NXTRND Backplate",
+      "defaultChance": 1
+    },
+    "teamBrandDoubleBands": {
+      "label": "Team Brand Double Bands",
+      "defaultChance": 2
+    },
+    "nikeProCombatShort": {
+      "label": "Nike Pro Combat Short",
+      "defaultChance": 1
+    },
+    "shortElbowSupport": {
+      "label": "Short Elbow Support",
+      "defaultChance": 1
+    },
+    "teamBrandHeadband": {
+      "label": "Team Brand Headband",
+      "defaultChance": 2
+    },
+    "teamBrandShooterSleeve": {
+      "label": "Team Brand Shooter Sleeve",
+      "defaultChance": 2
+    },
+    "logoElbowTee": {
+      "label": "Logo Elbow Tee",
+      "defaultChance": 1
+    },
+    "shortJamoSleeves": {
+      "label": "Short Jamo Sleeves",
+      "defaultChance": 1
+    },
+    "numberTeamLogo": {
+      "label": "Number & Team Logo Thigh Pads",
+      "defaultChance": 1
+    }
+  },
+  "labels": {
+    "armtattoo_ace_originals_alwayswithme_left": "One More Step",
+    "armtattoo_ace_originals_blackwater_left": "Decatur 404",
+    "armtattoo_ace_originals_blackwater_right": "Decatur 404 (Right)",
+    "armtattoo_ace_originals_ironsaint_left": "Forever Mine",
+    "armtattoo_ace_originals_loyaltomine_left": "Endure",
+    "armtattoo_ace_originals_loyalty_left": "Be Still",
+    "armtattoo_ace_originals_nightwatch_left": "Dear Mama",
+    "armtattoo_ace_originals_tigerbreak_left": "Fear No Evil",
+    "armtattoo_ace_originals_timberline_left": "Upon Grace",
+    "armtattoo_ace_originals_undertow_left": "Self Made",
+    "gearkneebrace_ace_thincalfband_teamprimary": "Thin Calf Band Primary",
+    "gearkneebrace_ace_thincalfband_teamsecondary": "Thin Calf Band Secondary",
+    "gearwrist_ace_wristbanddetached_black": "Detached Wristband Black",
+    "gearwrist_ace_wristbanddetached_secondarycolor": "Detached Wristband Secondary",
+    "gearwrist_ace_wristbanddetached_teamcolor": "Detached Wristband Primary",
+    "gearwrist_ace_wristbanddetached_white": "Detached Wristband White",
+    "gear_jerseystyle_rolledlowest": "Lowest Rolled Jersey",
+    "gear_jerseystyle_rolledlowest_untucked": "Lowest Rolled Jersey Untucked"
+  }
+}

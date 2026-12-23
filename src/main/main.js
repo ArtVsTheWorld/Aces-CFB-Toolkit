@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, screen, shell } from "electron";
 import electronUpdater from "electron-updater";
+import {RollbackService} from './services/rollback.js';
 import {UpdatePrompts} from './services/updatePrompts.js';
 import { UpdateService, updateAvailability } from "./services/updates.js";
 import { IPC, RUN_MODES } from "../shared/contracts.js";
@@ -54,12 +55,13 @@ const preparedSaveFingerprints = new Map();
 const previewSourceSetups = new Map();
 let activeSaveGeneration=0;
 let dynastyProfiles;
-let updates;
+let updates, rollback;
 const updatePrompts=new UpdatePrompts();
 let activeToolOperations = 0;
 let updateCheckStarted = false;
 
 async function toolOperation(action) {
+  if (rollback.installing) throw Error("Finish rolling back the Toolkit before running a tool.");
   updates.assertCanRun();
   activeToolOperations++;
   try { return await action(); }
@@ -82,13 +84,18 @@ function initializeUpdates() {
     portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR || process.env.PORTABLE_EXECUTABLE_FILE),
     configured: fs.existsSync(path.join(process.resourcesPath, "app-update.yml")),
   });
+  rollback = new RollbackService({
+    currentVersion:app.getVersion(), directory:path.join(app.getPath('downloads'),'CFB Toolkit'),
+    allowInstall:!disabledReason, launch:file=>shell.openPath(file), quit:()=>app.quit(),
+    busy:()=>activeToolOperations>0 || selectingSaves>0 || updates.installing || updates.downloading || closing
+  });
   updates = new UpdateService({
     updater: disabledReason ? null : electronUpdater.autoUpdater, currentVersion: app.getVersion(), disabledReason,
     savedNotes:settings.get().updateNotes,lastSeenRelease:settings.get().lastSeenRelease,
     persistNotes:updateNotes=>settings.update({updateNotes}),acknowledge:lastSeenRelease=>settings.update({lastSeenRelease,updateNotes:null}),
     emit: status => { for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send(IPC.updateStatus, status); },
     log: (level, event, details) => logger.write(level, event, details),
-    busy: () => activeToolOperations > 0,
+    busy: () => activeToolOperations > 0 || rollback.installing || Boolean(rollback.transfer),
     prompt: (kind,status)=>updatePrompts.request(BrowserWindow.getAllWindows().find(window=>!window.isDestroyed()),kind,status)
   });
 }
@@ -169,6 +176,20 @@ function registerIpc() {
     return toolWorker.request('clearAnimationMemory',{savePath,schemaPath:schema.path,expectedSaveFingerprint});
   }));
   ipcMain.handle(IPC.respondUpdatePrompt,(event,request)=>updatePrompts.respond(event.sender,request));
+  ipcMain.handle(IPC.rollbackList, () => rollback.list());
+  ipcMain.handle(IPC.rollbackCancel, () => rollback.cancel());
+  ipcMain.handle(IPC.rollbackDownload, async (event,version) => {
+    if (updates.installing || updates.downloading) throw Error('Wait for the current update to finish.');
+    return rollback.download(version,percent=>{
+      if (!event.sender.isDestroyed()) event.sender.send(IPC.rollbackProgress, percent);
+    });
+  });
+  ipcMain.handle(IPC.rollbackReveal, (_event,version)=>{
+    const target=rollback.ready.get(version);
+    if (!target) throw Error('Download the installer first.');
+    shell.showItemInFolder(target);
+  });
+  ipcMain.handle(IPC.rollbackInstall, (_event,version)=>rollback.install(version));
   ipcMain.handle(IPC.getUpdateStatus, () => updates.snapshot());
   ipcMain.handle(IPC.acknowledgeRelease,(_event,version)=>updates.acknowledgeRelease(version));
   ipcMain.handle(IPC.checkUpdates, () => updates.check());

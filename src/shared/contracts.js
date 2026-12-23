@@ -1,5 +1,11 @@
 export const IPC = Object.freeze({
   bootstrap: "app:bootstrap",
+  rollbackList: "rollback:list",
+  rollbackDownload: "rollback:download",
+  rollbackProgress: "rollback:progress",
+  rollbackCancel: "rollback:cancel",
+  rollbackInstall: "rollback:install",
+  rollbackReveal: "rollback:reveal",
   getUpdateStatus: "updates:status",
   checkUpdates: "updates:check",
   downloadUpdate: "updates:download",

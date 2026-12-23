@@ -186,7 +186,7 @@ test("every remaining preview opens as a dedicated second-stage page", () => {
 });
 
 test("Unlocked-only options clearly display their requirement", () => {
-  assert.match(renderer, /<strong class=\\"requirement\\">Requires CFB27 Unlocked v0\.99\+ by Orckestra\.<\/strong>/);
+  assert.match(renderer, /<strong class=\\"requirement\\">Requires CFB27 Unlocked v1\.01\+ by Orckestra\.<\/strong>/);
   assert.match(renderer, /Requires RAW Accessories v3\.2\.1\+ by Delonte RAW\./);
   assert.doesNotMatch(renderer, /Latest version recommended/);
   assert.doesNotMatch(renderer, /Requires the mod named by each option/);

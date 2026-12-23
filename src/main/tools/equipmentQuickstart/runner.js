@@ -37,7 +37,7 @@ import {equipmentSettingsDonors} from '../equipment/preparationData.js';
 import {loadEquipmentSettingsTables,prepareEquipment} from '../equipment/shared.js';
 import {DEFAULT_VISOR_FREQUENCIES} from '../equipment/core/passSettings.js';
 import {modPoolDefinitions,modPoolEditorCatalog} from '../equipment/core/modPools.js';
-import { ACE_171_POOLS, ACE_190_POOLS } from '../equipment/aceInventory.js';
+import { ACE_171_POOLS, ACE_190_POOLS, ACE_235_POOLS, ACE_195_POOLS } from '../equipment/aceInventory.js';
 import EquipmentCollisions from '../../../shared/equipmentCollisions.cjs';
 import {DEFAULT_MOUTHPIECE_POSITIONS,QUICKSTART_MOUTHPIECE_LIMITS} from '../equipment/core/mouthpieceSettings.js';
 
@@ -60,7 +60,7 @@ const QUICKSTART_CUSTOM_POOLS = Object.freeze({
   unlocked: ['neckwear','facepaint'],
   raw: ['neckwear','necklaces','facepaint'],
   ace: ['neckwear','facepaint','qaElbowGear','qaShoulderPads','shortestSleeves','noseTape162','xenithBackplate',
-    'lowLogoSocks','teamLogoHeadbands',...Object.keys(ACE_171_POOLS),'highRollPads','relaxedShortSleeve','whiteFaceMarks',...Object.keys(ACE_190_POOLS)]
+    'lowLogoSocks','teamLogoHeadbands',...Object.keys(ACE_171_POOLS),'highRollPads','relaxedShortSleeve','whiteFaceMarks',...Object.keys(ACE_190_POOLS),...Object.keys(ACE_195_POOLS),...Object.keys(ACE_235_POOLS)]
 });
 const QUICKSTART_POOL_CHANGE_KEYS = ['vanillaChanges','unlockedChanges','rawChanges','equipmentTruckChanges','aceChanges','specterChanges'];
 const AEA_CUTOFF_CAPS = Object.freeze({
@@ -76,8 +76,8 @@ function quickstartPoolCatalog(options) {
   return pools;
 }
 function quickstartPoolOverrides(overrides, mods) {
-  const specter = mods.specterPool ? { specter: { helmets: { chance: 10 } } } : {};
-  if (overrides === undefined) return mods.specterPool ? specter : undefined;
+  const specter = mods.specterPool ? { specter: { helmets: { chance: 10 } } } : mods.specter ? {specter:{curry:{chance:0}}} : {};
+  if (overrides === undefined) return mods.specter ? specter : undefined;
   if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw Error('Choose Quickstart equipment pools by category.');
   for (const [source, categories] of Object.entries(overrides)) {
     if (!Object.hasOwn(QUICKSTART_CUSTOM_POOLS, source) || !categories || typeof categories !== 'object' || Array.isArray(categories) ||

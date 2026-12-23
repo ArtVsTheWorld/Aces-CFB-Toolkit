@@ -42,8 +42,8 @@ test('a newly introduced sleeve conflict warns; unrelated pre-existing conflicts
   const full=EQUIPMENT_ITEMS.find(item=>item.slots.includes('LeftArmWear')&&/GearArmSleeve_NikeProDriFitSleeve_White$/.test(item.itemName)),wrist=element('LeftWristWear','GearWrist_wristBandCoach_White');assert.ok(full);
   const players=[player(1,[none,wrist]),player(2,[element('LeftArmWear',full.itemName)])],library=mapperLibrary(players),result=buildMapperPreview(players,library,[rule(library,'ArmSleeve_None',full.itemName)]);assert.equal(result.changes.length,1);assert.equal(result.blocked.length,0);assert.ok(result.compatibilityWarnings.length);
 });
-test('batch swaps are deterministic and each rule matches the original outfit',()=>{
-  const players=sample(),library=mapperLibrary(players),rules=[rule(library,'ArmSleeve_None',quarter.itemName),rule(library,quarter.itemName,'ArmSleeve_None')];assert.deepEqual(buildMapperPreview(players,library,rules),buildMapperPreview(players,library,rules));assert.equal(buildMapperPreview(players,library,rules).changes.length,2);
+test('sequential swaps are deterministic and ignore reversed edits',()=>{
+  const players=sample(),library=mapperLibrary(players),rules=[rule(library,'ArmSleeve_None',quarter.itemName),rule(library,quarter.itemName,'ArmSleeve_None')];assert.deepEqual(buildMapperPreview(players,library,rules),buildMapperPreview(players,library,rules));assert.equal(buildMapperPreview(players,library,rules).changes.length,1);
 });
 test('copy mode targets an absent slot and preserves complete item metadata',()=>{
   const players=[player(1,[]),player(2,[sleeve])],library=mapperLibrary(players),result=buildMapperPreview(players,library,[{action:'copy',replacementId:library.items[0].id,scope:'selected',playerRows:[1],playerIdentities:[{row:1,team:'Test',player:'Player 1'}]}]);assert.equal(result.blocked.length,0);assert.deepEqual(JSON.parse(result.changes[0].newRawData).loadouts[0].loadoutElements,[sleeve]);

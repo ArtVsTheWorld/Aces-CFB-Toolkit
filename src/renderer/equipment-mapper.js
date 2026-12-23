@@ -15,7 +15,7 @@ function showAceModDependency(ace){
     hint=document.createElement('small');hint.id=ace.id+'-dependency';hint.dataset.aceDependencyHint='';
     (row.querySelector('.ui-option-copy')??row.querySelector('span')??row).append(hint);
   }
-  hint.textContent=ace.disabled?'Select CFB27 Unlocked v1.0+ above to enable this option.':'Requires Unlocked v1.0+.';
+  hint.textContent=ace.disabled?'Select CFB27 Unlocked v1.01+ above to enable this option.':'Requires Unlocked v1.01+.';
   ace.setAttribute('aria-describedby',hint.id);
 }
 function bindAceModDependency(ace,unlocked){
@@ -150,7 +150,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
     state.toolSettings.set(tool.id,{...state.toolSettings.get(tool.id),'mapper-rules':stored,'mapper-mods':JSON.stringify(mods)});
     content.innerHTML=toolHeader(tool)+`<section class="standard-config-workspace mapper-workspace">
       <p class="notice warning" data-equipment-collisions role="status" hidden></p>
-      <section><header class="mapper-queue-heading"><h2>Rules</h2><button type="button" class="button secondary" id="mapper-add">Add Rule</button></header><input id="mapper-mods" type="hidden" value="${escapeHtml(JSON.stringify(mods))}"><input id="mapper-rules" type="hidden" value="${escapeHtml(stored)}"><div id="mapper-queue" class="mapper-compact-queue"></div>${prepared.issues.length?`<details class="mapper-diagnostics"><summary>${prepared.issues.length} saved records could not be read</summary><ul>${prepared.issues.map(issue=>`<li>${escapeHtml(issue.player)}: ${escapeHtml(issue.reason)}</li>`).join('')}</ul></details>`:''}</section>
+      <section><header class="mapper-queue-heading"><h2>Rules</h2><small>Top to bottom · Last matching edit wins</small><button type="button" class="button secondary" id="mapper-add">Add Rule</button></header><input id="mapper-mods" type="hidden" value="${escapeHtml(JSON.stringify(mods))}"><input id="mapper-rules" type="hidden" value="${escapeHtml(stored)}"><div id="mapper-queue" class="mapper-compact-queue"></div>${prepared.issues.length?`<details class="mapper-diagnostics"><summary>${prepared.issues.length} saved records could not be read</summary><ul>${prepared.issues.map(issue=>`<li>${escapeHtml(issue.player)}: ${escapeHtml(issue.reason)}</li>`).join('')}</ul></details>`:''}</section>
       <div id="mapper-status" role="status">${refreshed||fingerprintChanged?'<p class="notice">Save updated. Rules kept. Run a new Preview before Apply.</p>':''}</div><div class="tool-command-bar actions"><button type="button" class="button secondary" id="mapper-browse">Browse Equipment</button><button type="button" class="button secondary" data-open-installed-equipment>Manage Mods</button><button class="button" id="mapper-preview">Preview Changes →</button></div></section>${standardPreviewWorkspace('Review Equipment Changes','Check which players and equipment will change.','mapper-apply')}`;
     showEquipmentCollisionWarning(content.querySelector('[data-equipment-collisions]'),prepared.mods);
     const control=document.getElementById('mapper-rules'),read=()=>{try{const rules=JSON.parse(control.value);return Array.isArray(rules)?rules:[];}catch{return [];}};
@@ -158,9 +158,9 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
     const noPreview=()=>!read().length||read().some(rule=>issues(rule).length);
     const update=()=>{
       session.rules=control.value;
-      document.getElementById('mapper-queue').innerHTML=read().map((rule,index)=>{
+      document.getElementById('mapper-queue').innerHTML=read().map((rule,index,list)=>{
         const summary=MapperEditor.describe(rule,prepared.items),problems=issues(rule);
-        return `<article class="mapper-rule-row"><div><strong>${escapeHtml(summary.sentence)}</strong>${problems.length?`<div class="mapper-retired-warning" role="alert"><strong>Check this rule</strong><ul>${problems.slice(0,8).map(problem=>`<li>${escapeHtml(problem)}</li>`).join('')}${problems.length>8?`<li>${problems.length-8} more selections need review.</li>`:''}</ul></div>`:''}<p data-mapper-recount="${index}" hidden></p><div class="mapper-rule-context"><span>${escapeHtml(mapperScopeSummary(rule))}</span><details class="mapper-queue-details"><summary>Details</summary><p>${escapeHtml(mapperRuleSources(rule,prepared.items))}</p><small>${summary.frequency}% per team · ${rule.fillToFrequency?'Fill to Frequency':'Chance roll'}${rule.pairSides?' · Both sides':''}${rule.colorMode==='accessory'?' · Match accessory colors':rule.preserveColor?' · Keep current colors':''}</small></details></div></div><div class="mapper-rule-actions"><button type="button" class="button secondary" data-mapper-edit="${index}">Edit</button><button type="button" class="button secondary" data-mapper-duplicate="${index}">Duplicate</button><button type="button" class="button secondary" data-mapper-remove="${index}" aria-label="Remove rule ${index+1}">Remove</button></div></article>`;
+        return `<article class="mapper-rule-row" data-order="${index}"><div><span draggable="true" style="cursor:grab;padding:8px" title="Drag to reorder">&#10239; ${index+1}</span> <strong>${escapeHtml(summary.sentence)}</strong>${problems.length?`<div class="mapper-retired-warning" role="alert"><strong>Check this rule</strong><ul>${problems.slice(0,8).map(problem=>`<li>${escapeHtml(problem)}</li>`).join('')}${problems.length>8?`<li>${problems.length-8} more selections need review.</li>`:''}</ul></div>`:''}<p data-mapper-recount="${index}" hidden></p><div class="mapper-rule-context"><span>${escapeHtml(mapperScopeSummary(rule))}</span><details class="mapper-queue-details"><summary>Details</summary><p>${escapeHtml(mapperRuleSources(rule,prepared.items))}</p><small>${summary.frequency}% per team · ${rule.fillToFrequency?'Fill to Frequency':'Chance roll'}${rule.qbHand?(rule.qbHand==='dominant'?' · QB dominant':' · QB non-dominant'):rule.pairSides?' · Both sides':''}${rule.colorMode==='accessory'?' · Match accessory colors':rule.preserveColor?' · Keep current colors':''}</small></details></div></div><div class="mapper-rule-actions"><button type="button" class="button secondary" data-step="-1" aria-label="Move rule ${index+1} up" ${index?'':'disabled'}>&#8593;</button><button type="button" class="button secondary" data-step="1" aria-label="Move rule ${index+1} down" ${index+1<list.length?'':'disabled'}>&#8595;</button><button type="button" class="button secondary" data-mapper-edit="${index}">Edit</button><button type="button" class="button secondary" data-mapper-duplicate="${index}">Duplicate</button><button type="button" class="button secondary" data-mapper-remove="${index}" aria-label="Remove rule ${index+1}">Remove</button></div></article>`;
       }).join('')||'<div class="mapper-empty">No rules yet. Add a rule to get started.</div>';
       document.getElementById('mapper-add').classList.toggle('secondary',read().length>0);
       document.getElementById('mapper-preview').disabled=noPreview();document.getElementById('mapper-apply').disabled=true;state.genericPreviews.delete(tool.id);
@@ -208,7 +208,36 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
     };
     document.getElementById('mapper-add').onclick=()=>edit(null,{action:'replace',matchMode:'asset',scope:'all'});
     document.getElementById('mapper-browse').onclick=()=>openMapperBrowser(prepared,item=>edit(null,{action:'replace',sourceId:item.id,matchMode:'asset',scope:'all'}));
-    document.getElementById('mapper-queue').onclick=event=>{
+    const ruleList=document.getElementById('mapper-queue');
+    const moveRule=(from,to,step)=>{
+      const rules=read();
+      if(from===to||!rules[from]||!rules[to])return;
+      rules.splice(to,0,rules.splice(from,1)[0]);
+      control.value=JSON.stringify(rules);
+      control.dispatchEvent(new Event('change',{bubbles:true}));
+      const row=ruleList.querySelector('[data-order="'+to+'"]');
+      (row?.querySelector('[data-step="'+step+'"]:enabled')??row?.querySelector('[data-step]:enabled'))?.focus();
+    };
+    let dragging=null;
+    ruleList.ondragstart=e=>{
+      if(!e.target.closest('[draggable=true]'))return;
+      dragging=Number(e.target.closest('[data-order]').dataset.order);
+      e.dataTransfer.setData('text/plain',String(dragging));
+      e.dataTransfer.effectAllowed='move';
+    };
+    ruleList.ondragover=e=>{if(dragging!==null)e.preventDefault();};
+    ruleList.ondragend=()=>{dragging=null;};
+    ruleList.ondrop=e=>{
+      const row=e.target.closest('[data-order]');
+      if(row&&dragging!==null){e.preventDefault();moveRule(dragging,Number(row.dataset.order));}
+      dragging=null;
+    };
+    ruleList.onclick=event=>{
+      const move=event.target.closest('[data-step]');
+      if(move){
+        const from=Number(move.closest('[data-order]').dataset.order),step=Number(move.dataset.step);
+        return moveRule(from,from+step,step);
+      }
       const button=event.target.closest('[data-mapper-edit],[data-mapper-duplicate],[data-mapper-remove]');
       if(!button)return;
       if(button.dataset.mapperEdit!==undefined)edit(Number(button.dataset.mapperEdit));
@@ -236,7 +265,7 @@ async function equipmentMapperPage(tool,{refreshed=false,recount=null}={}){
         for(const index of indices){
           const rule=queue[index],node=nodes[index];
           if(!current()||!node?.isConnected)break;
-          if(issues(rule).length)continue;
+          if(index>0||issues(rule).length)continue;
           try{
             const count=await window.cfbToolkit.mapperTargets({...targetRequest,rule,countsOnly:true,selectedRows:(rule.playerRows??[]).map(Number)});
             if(!node.isConnected)break;

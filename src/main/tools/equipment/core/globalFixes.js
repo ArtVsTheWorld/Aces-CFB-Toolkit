@@ -31,7 +31,7 @@ export {OAKLEY_CLEAR_VISOR};
 export const OAKLEY_VISOR_REPLACEMENTS = Object.freeze({ GearVisor_visorClear: OAKLEY_CLEAR_VISOR, GearVisor_visorClearReflective: "GearVisor_visorOakley_clearreflective", GearVisor_visorDark: "GearVisor_visorOakley_Dark", GearVisor_visorDarkLight: "GearVisor_visorOakley_DarkLight" });
 export const GAMEDAY_CLEAR_VISORS=Object.freeze(['GearVisor_visorTeamOakley_clear','gearvisor_visorbrandvisors_clear']);
 const QUICKSTART_GAMEDAY_VISORS=Object.freeze([OAKLEY_CLEAR_VISOR,...GAMEDAY_CLEAR_VISORS]);
-const SPECTER_VISORS=SPECTER_ITEMS.filter(item=>item.category==='Visor'&&!item.specterPending).map(item=>item.itemName);
+const SPECTER_VISORS=SPECTER_ITEMS.filter(item=>item.category==='Visor'&&!item.manualOnly&&!item.specterPending).map(item=>item.itemName);
 export function brandedVisorReplacement(item,usingGameDay,rng){
   if(usingGameDay&&[OAKLEY_CLEAR_VISOR,'GearVisor_visorClear'].includes(item))return GAMEDAY_CLEAR_VISORS[Math.floor(rng()*GAMEDAY_CLEAR_VISORS.length)];
   return Object.hasOwn(OAKLEY_VISOR_REPLACEMENTS,item)?OAKLEY_VISOR_REPLACEMENTS[item]:null;
@@ -224,6 +224,8 @@ export const isBrandedMouthpiece = item => /^(?:Battle|NXTRND|Nike|Shock)\b/i.te
 const groupMouthpiecesEnabled = (players, settings) => players.every(player => settings ? mouthpieceProfile(player.position, settings)?.enabled : mouthpiecePopulationGroup(player.position));
 
 export function rollUnlockedMouthpiece(group, rng, allowRandomMouthpieceColors = false, brandedFrequency, masked = false, profile) {
+  if(group==='OL')profile={enabled:true,standard:50,pacifier:50,...profile,hanging:0};
+  if(profile&&!masked&&!profile.standard&&!profile.pacifier&&!profile.hanging)return {type:'none',item:null};
   if (profile) {
     if (!profile.enabled || masked && !profile.hanging) return { type: 'none', item: null };
     const type = masked ? 'hanging' : weightedChoice([['mouthguard', profile.standard], ['pacifier', profile.pacifier], ['hanging', profile.hanging]], rng);
@@ -824,7 +826,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
       }
       const repairInvalid = loadouts.some(loadout => loadout.loadoutElements.some(element => slotOf(element) === "MouthWear" && isInvalidMouthpieceAsset(element.itemAssetName)));
       if ((options.rerollExistingMouthpieces || repairInvalid) && group && equippedMouthpiece(loadouts)) {
-        const rolled = rollUnlockedMouthpiece(group, mouthpieceColorRng, allowRandomMouthpieceColors, brandedFrequency, loadouts.some(loadout => equippedMask(loadout.loadoutElements, true)), profile);
+        const rolled = rollUnlockedMouthpiece(players.some(p=>positionGroup(p.position)==="OL")?"OL":group, mouthpieceColorRng, allowRandomMouthpieceColors, brandedFrequency, loadouts.some(loadout => equippedMask(loadout.loadoutElements, true)), profile);
         const oldItems = [...new Set(loadouts.map(loadout => loadout.loadoutElements.find(element => slotOf(element) === "MouthWear")?.itemAssetName ?? "GearMouthpiece_None"))];
         if (rolled.item && oldItems.some(item => item !== rolled.item.itemName)) {
           for (const loadout of loadouts) setSlot(loadout.loadoutElements, "MouthWear", rolled.item.itemName);
@@ -840,7 +842,7 @@ export function applyGlobalEquipmentFixes(playerRecords, visualsRecords, visuals
           for (const { stats } of blocked) if (stats) stats.limited = true;
         } else {
           const masked = loadouts.some(loadout => equippedMask(loadout.loadoutElements, true));
-          const rolled = rollUnlockedMouthpiece(group, rng, allowRandomMouthpieceColors, brandedFrequency, masked, profile);
+          const rolled = rollUnlockedMouthpiece(players.some(p=>positionGroup(p.position)==="OL")?"OL":group, rng, allowRandomMouthpieceColors, brandedFrequency, masked, profile);
           if (rolled.item) {
             for (const loadout of loadouts) setSlot(loadout.loadoutElements, "MouthWear", rolled.item.itemName);
             for (const { entry, population } of populationScopes) for (const [name, count] of entry.mouthpieceGroups) population.mouthpieceGroups.get(name).equipped += count;

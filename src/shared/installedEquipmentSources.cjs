@@ -3,10 +3,10 @@
   else root.ToolkitInstalledEquipmentSources = factory(root.EquipmentCollisions);
 })(globalThis, EquipmentCollisions => {
   const sources = Object.freeze([
-    { key: 'unlocked', name: 'Unlocked', version: 'v0.99+', help: 'CFB27 Unlocked v0.99 or later by Orckestra. Ace’s Equipment Additions v1.90 requires Unlocked v1.0 or later.' },
-    { key: 'ace', name: 'Ace’s Equipment Additions', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceHelp },
+    { key: 'unlocked', name: 'Unlocked', version: 'v1.01+', help: 'CFB27 Unlocked v1.01 or later by Orckestra. Required for Ace Equipment Additions.' },
+    { key: 'ace', name: 'Ace Equipment Additions', version: 'v' + EquipmentCollisions.aceVersion + '+', help: EquipmentCollisions.aceHelp },
     { key: 'specter', name: 'Specter’s Helmets & Visors', version: 'v' + EquipmentCollisions.specterVersion + '+', help: EquipmentCollisions.specterHelp },
-    { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v23+', help: 'Protects the player identities verified from v23. It does not add an equipment pool.' },
+    { key: 'realTattoos', name: 'Real CFB Player Tattoos', version: 'v25+', help: 'Protects the player identities verified from v25. It does not add an equipment pool.' },
   ].map(Object.freeze));
   const retired = Object.freeze({ raw: 'RAW Accessories', eljax: 'GameDay Gear', bears: 'Bear’s Pads' });
   const catalogSources = Object.freeze(sources.filter(source => source.key !== 'realTattoos'));
@@ -40,7 +40,7 @@
       if (!valid) throw new Error('Choose installed equipment mods using the checkboxes.');
     }
     EquipmentCollisions.validateAce(value.ace, value.unlocked);
-    if (value.aceQa && value.ace !== true) throw new Error('Enable Ace’s Equipment Additions to use its catalog.');
+    if (value.aceQa && value.ace !== true) throw new Error('Enable Ace Equipment Additions to use its catalog.');
     return Object.fromEntries([...sourceNames.keys()].filter(key => !partial || Object.hasOwn(value, key)).map(key => [key, value[key] === true]));
   }
   function setupStatus(value) {

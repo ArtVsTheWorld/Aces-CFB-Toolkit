@@ -12,7 +12,7 @@ export function normalizeMapperMods(value){
  for(const key of ['unlocked','raw','eljax','gameday','specter','aceQa'])if(value[key]!==undefined&&typeof value[key]!=='boolean')throw Error('Choose equipment mods using the checkboxes.');
  if(value.eljax!==undefined&&value.gameday!==undefined&&value.eljax!==value.gameday)throw Error('GameDay Gear selections do not agree.');
  const ace=EquipmentCollisions.validateAce(value.ace,value.unlocked);
- if(value.aceQa&&!ace)throw Error('Enable Ace’s Equipment Additions to use its catalog.');
+ if(value.aceQa&&!ace)throw Error('Enable Ace Equipment Additions to use its catalog.');
  return {confirmed:true,unlocked:value.unlocked===true,raw:value.raw===true,eljax:(value.eljax??value.gameday)===true,...(ace?{ace}: {}),...(value.specter===true?{specter:true}:{})};
 }
 const namedOrigin=item=>{
@@ -66,7 +66,7 @@ function buildCatalog(mods){
   if(known.origin==='ace'&&known.tattoo&&!known.verifiedPlacement)continue;
   const assignmentIssue=known.assignmentIssue || (known.colorMatchOnly ? 'This solid Double Sleeve is reserved for automatic color matching.' : '') ||
     MapperEditor.hiddenEquipmentAssignmentMessage(known.itemName) || (known.legacyAceNecklace ?
-    known.displayName + ' now uses Neck Pad in Ace’s Equipment Additions. Choose the Neck Pad item for a new assignment.' : '');
+    known.displayName + ' now uses Neck Pad in Ace Equipment Additions. Choose the Neck Pad item for a new assignment.' : '');
   const oldCategory=mapperCategoryLabel(known.category),cap=/^GuardianCap_(?:GuardianXT|None$)/.test(known.itemName);
   const slots=cap?['GuardianCap']:[...new Set(known.slots)];
   const category=cap?'Guardian Caps':/^GuardianCap_RawLongDreadlocks/.test(known.itemName)?'Dreadlocks':/^GuardianCap_Raw.*SkullCap/.test(known.itemName)?'Skullcaps':oldCategory;

@@ -1,14 +1,16 @@
 # Ace's CFB Toolkit
 
-A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This branch contains the **v27 Focused Preview** source, build resources, and regression tests.
+A Windows desktop toolkit for College Football 27 Dynasty and Road To Glory save utilities. This branch contains the **v28.1 candidate** source, build resources, and regression tests.
 
-See the [v27 draft release notes](docs/RELEASE_NOTES_V27_0.md) for changes since v26.7.
+In **Settings → Equipment → Manage Mods**, select the versions you have installed. Ace Equipment Additions v2.35+ requires CFB27 Unlocked v1.01+. Use Specter’s Helmets & Visors v1.14.2+ for its optional gear. Enable Real CFB Player Tattoos v25+ to protect covered players.
 
 ## Download the app
 
 Download the **Aces-CFB-Toolkit-Setup** EXE from [the latest release](https://github.com/ArtVsTheWorld/Aces-CFB-Toolkit/releases/latest). The installer edition checks for updates when it opens and asks before downloading or restarting. The `.blockmap` and `latest.yml` release attachments are updater files; normal users only need the Setup EXE.
 
 The installer is currently unsigned, so Windows may show an unknown-publisher warning. Keep backups and review proposed changes before applying a tool. Optional equipment settings require the corresponding external mods.
+
+To switch back, open **Settings → App Updates → Previous Releases**. Choose a version and download its installer. The Toolkit checks the file against GitHub’s SHA-256 digest. Finish your work before choosing **Close & Run Installer**. Portable users can choose **Show Installer** to locate the Windows setup file. Installing an older version leaves the portable copy and dynasty saves alone. Older versions may lack support for newer saves, mods or presets.
 
 ## Build or reuse the source
 
@@ -58,7 +60,7 @@ v23.1 fixes equipment-save crashes and freezes when returning from a dynasty gam
 
 v23.0 added Equipment Quickstart: a one-size-fits-all Randomizer/Patcher workflow with top-15 donors, built-in No Drip and visor additions/branding, optional mod pools and player memory keyed by the native dynasty LeagueID, shared across renamed saves, autosaves and copies. Successful Quickstart and Randomizer applications mark players as completed; Preview does not. Randomizer and Quickstart previews group equipment sources by donor and category. Patcher configuration uses focused pages and explicit global or position-specific edits; opening a global page does not overwrite individual settings. Mouthpiece Frequency defaults to 85%, combining a chance roll with a per-team limit. Each frequency-based pass offers Fill to Frequency, and tattoo placement chances are configurable. Randomizer protects previously randomized players per dynasty by default; donor randomization is optional.
 
-Optional equipment pools require CFB27 Unlocked v0.97+, RAW Accessories v3.1.4+, or GameDay Gear v2.0+, respectively. Quickstart uses the verified GameDay clear visors when that mod is enabled; existing tinted visors retain their tint.
+In v23.0 the optional equipment pools used CFB27 Unlocked v0.97+, RAW Accessories v3.1.4+, or GameDay Gear v2.0+. RAW Accessories and GameDay Gear are no longer selectable.
 
 Previous development notes: [v22.5 draft patch notes](docs/RELEASE_NOTES_V22_5.md), [native schemes and multi-team configuration](docs/V22_5_NATIVE_SCHEMES.md), and [original EA roster player protection](docs/V22_5_ORIGINAL_EA_PROTECTION.md). The draft notes cover changes since [v22.0](docs/RELEASE_NOTES_V22_0.md). Source publication is separate from installer releases; use the Releases page for the latest published installer. Test generated rosters on copied saves in-game before continuing a dynasty.
 Previous update: [v20.1 Unlocked uniform passes and compatibility](docs/V20_1_UPDATE.md).

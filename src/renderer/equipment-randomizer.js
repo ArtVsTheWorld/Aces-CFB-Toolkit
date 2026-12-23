@@ -3,7 +3,7 @@
 const RANDOMIZER_OPTIONS = Object.freeze([
   {id:'equipment-vanilla',title:'Base Game Equipment',origin:'vanilla',help:'Add standard gear to copied outfits. Configure which items can appear and how often.'},
   {id:'equipment-unlocked',title:'CFB27 Unlocked',origin:'unlocked',help:'Add gear from CFB27 Unlocked. Jamo sleeves are excluded until you enable them in Configure.'},
-  {id:'equipment-ace',title:'Ace’s Equipment Additions',origin:'ace',help:'Add Ace accessories and clothing. This pool requires CFB27 Unlocked.'},
+  {id:'equipment-ace',title:'Ace Equipment Additions',origin:'ace',help:'Add Ace accessories and clothing. This pool requires CFB27 Unlocked.'},
   {id:'equipment-specter',title:'Specter’s Helmets & Visors',origin:'specter',help:'Add compatible Specter helmets and visors. Configure their chances and eligible styles.'},
   {id:'equipment-no-drip',title:'No Drip Profile',field:'equipment-no-drip-chances',help:'Choose how often each position has decorative accessories removed.'}
 ]);

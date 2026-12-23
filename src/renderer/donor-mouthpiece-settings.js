@@ -132,13 +132,22 @@ function syncDonorMouthpieceDraft(root) {
     root.querySelectorAll('[data-mouthpiece-group]').forEach(section => {
       section.hidden = section.dataset.mouthpieceGroup !== receiver.value;
       const group = section.dataset.mouthpieceGroup, inputs = ['standard', 'pacifier', 'hanging'].map(style => configurationRead(root, `mouthpiece-${group.replace('/', '-')}-${style}`));
+      if(group==='OL'){
+        inputs[2].disabled=true;
+        if(Number(inputs[2].value)>0){
+          const total=Number(inputs[0].value)+Number(inputs[1].value);
+          inputs[0].value=total?Math.round(100*Number(inputs[0].value)/total):50;
+          inputs[1].value=100-Number(inputs[0].value);
+          inputs[2].value=0;
+        }
+      }
       section.querySelector('[data-mouthpiece-style-controls]').hidden=mode.value!=='custom';
       const number=key=>{const value=configurationRead(root,`mouthpiece-${group.replace('/','-')}-${key}`).value;return value.trim()===''?null:Number(value);};
       configurationRead(root,`mouthpiece-${group.replace('/','-')}-chance`).value=configurationRead(root,`mouthpiece-${group.replace('/','-')}-cap`).value;
       limits[group]={applicationChance:number('cap'),populationCap:number('cap')};
       config[group] = { enabled: section.querySelector('[data-mouthpiece-enabled]').checked, ...Object.fromEntries(inputs.map((input, index) => [['standard', 'pacifier', 'hanging'][index], Number(input.value)])) };
       section.querySelector('[data-mouthpiece-total]').textContent = `Total: ${inputs.reduce((a, input) => a + Number(input.value), 0)}%`;
-      const balance = section.querySelector('[data-mouthpiece-balance]'); if (!balance.dataset.bound) { balance.dataset.bound = 'true'; balance.addEventListener('click', () => { balanceWholeInputs(inputs); inputs[0].dispatchEvent(new Event('input', { bubbles: true })); }); }
+      const balance = section.querySelector('[data-mouthpiece-balance]'); if (!balance.dataset.bound) { balance.dataset.bound = 'true'; balance.addEventListener('click', () => { balanceWholeInputs(inputs.filter(input=>!input.disabled)); inputs[0].dispatchEvent(new Event('input', { bubbles: true })); }); }
     });
     saved.value = JSON.stringify(mode.value === 'custom' ? config : null);
     configurationRead(root,'mouthpiece-limits-json').value=JSON.stringify(limits);

@@ -1,5 +1,5 @@
 import {EQUIPMENT_ITEMS,RAW_314,equipmentDisplayName,equipmentItem,equipmentModContext,equipmentMenuLabel,equipmentForSelectedMods} from '../catalog.js';
-import {ACE_LEGACY_HEADBANDS,ACE_PRIMARY_HOODIE,usesAceCatalog} from '../aceInventory.js';
+import {ACE_PREVIOUS_LABELS,ACE_LEGACY_HEADBANDS,ACE_PRIMARY_HOODIE,usesAceCatalog} from '../aceInventory.js';
 import {UNLOCKED_TATTOO_POOL} from './tattoos.js';
 import {isTattooElement} from '../realTattooProtection.js';
 import {requiresAxiomVisor} from './helmets.js';
@@ -20,7 +20,7 @@ labels.get(ACE_PRIMARY_HOODIE.itemName).add(ACE_PRIMARY_HOODIE.displayName);
 export const removalCatalog = options => [...catalog.values()].filter(item=>!item.requiresAceQa||usesAceCatalog(options)).map(item => {
   const current = options ? equipmentForSelectedMods(item, options) : item;
   const label = equipmentMenuLabel(item.itemName, current.displayName, options, current.origin);
-  const aliases = [...new Set([item.displayName, ...labels.get(item.itemName), ...(REMOVAL_DISPLAY_ALIASES[item.itemName] ?? [])])];
+  const aliases = [...new Set([item.displayName, ACE_PREVIOUS_LABELS.get(item.itemName.toLowerCase()), ...labels.get(item.itemName), ...(REMOVAL_DISPLAY_ALIASES[item.itemName] ?? [])])];
   return {
     value: item.itemName,
     label: `${label} · ${item.category || 'Equipment'}${Object.hasOwn(ACE_LEGACY_HEADBANDS,item.itemName) ? ' · Legacy Guardian Cap' : ''}${current.origin === 'specter' ? ' · Specter’s Helmets & Visors' : ''}`,

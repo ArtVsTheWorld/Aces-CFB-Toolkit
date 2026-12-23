@@ -5,7 +5,7 @@ import MapperEditor from "../../../../shared/mapperEditor.cjs";
 import PoolMigration from "../../../../shared/equipmentPoolMigration.cjs";
 import { MOD_FACE_PAINT_ITEMS, UNLOCKED_DEFAULT_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
 import { isTeamOuterDoubleSleeve } from '../doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_190_ITEMS,ACE_190_POOLS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_171_POOLS,ACE_180_ITEMS,ACE_180_POOLS,ACE_182_HEADBANDS,ACE_190_ITEMS,ACE_190_POOLS,ACE_235_ITEMS,ACE_195_ITEMS,ACE_235_POOLS,ACE_195_POOLS,ACE_LEGACY_HEADBANDS,ACE_LEGACY_JERSEY_FALLBACK,ACE_ULTRA_TIGHT_SLEEVES,ACE_ITEMS,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_TATTOOS,usesAceCatalog} from '../aceInventory.js';
 import {SPECTER_ITEMS} from '../specterInventory.js';
 import {STANDARD_LOWEST_JERSEYS} from './uniformCompatibility.js';
 import {cleatCatalog,cleatCatalogItem} from '../cleatCatalog.js';
@@ -64,8 +64,8 @@ export function modPoolDefinitions(options) {
       const items = ACE_180_ITEMS.filter(item=>item.slots.includes(slot)).map(item=>equipmentItem(item.itemName));
       variants.push(category(id,label,items,{defaultChance,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
     }
-    for (const [id, settings] of Object.entries(ACE_190_POOLS)) {
-      const items = ACE_190_ITEMS.filter(item=>item.poolCategory===id).map(item=>equipmentItem(item.itemName));
+    for (const [id, settings] of Object.entries({...ACE_190_POOLS,...ACE_195_POOLS,...ACE_235_POOLS})) {
+      const items = [...ACE_190_ITEMS,...ACE_195_ITEMS,...ACE_235_ITEMS].filter(item=>item.poolCategory===id).map(item=>equipmentItem(item.itemName));
       variants.push(category(id,settings.label,items,{...settings,defaultItems:items.map(item=>item.itemName),requiresPositiveChance:true}));
     }
     const doubleSleeves = ACE_162_ITEMS.filter(item => !item.colorMatchOnly && isTeamOuterDoubleSleeve(item.itemName))
@@ -88,7 +88,7 @@ export function modPoolDefinitions(options) {
       category("elbowGear", "Elbow Gear & Bands", [...UNLOCKED_POOLS.elbowSweatbands, ...UNLOCKED_POOLS.bicepBands, ...UNLOCKED_POOLS.elbowPadsAndBraces, ...UNLOCKED_POOLS.shoulderStabilizers], {defaultItems:[...UNLOCKED_POOLS.elbowSweatbands, ...UNLOCKED_POOLS.elbowPadsAndBraces, ...UNLOCKED_POOLS.shoulderStabilizers].filter(item=>canGenerateItem(item)&&defaultUnlockedElbowItem(item)).map(item=>item.itemName)}),
       category("cleats", "Additional Cleats", EQUIPMENT_ITEMS.filter(item => item.category === "Cleats" && item.itemName.startsWith("Gear"))),
       category("gloves", "Additional Gloves", gloves, { defaultItems: gloves.filter(item => !teamGloveBrands.has(itemBrand(item)) || /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName)).map(item => item.itemName) }),
-      category("mouthpieces", "Mouthpieces", [...UNLOCKED_POOLS.unlockedMouthpieces, ...UNLOCKED_POOLS.colorfulHangingMouthpieces], { defaultItems: UNLOCKED_POOLS.unlockedMouthpieces.map(item => item.itemName) }),
+      category("mouthpieces", "Mouthpieces (OL use Pacifiers or Mouthguards)", [...UNLOCKED_POOLS.unlockedMouthpieces, ...UNLOCKED_POOLS.colorfulHangingMouthpieces], { defaultItems: UNLOCKED_POOLS.unlockedMouthpieces.map(item => item.itemName) }),
       category("neckwear", "Turtlenecks", UNLOCKED_POOLS.neckwear, {defaultChance:2}),
       category("legSleeves", "Leg Base Layers", UNLOCKED_POOLS.legSleeves),
       category("balaclavas", "Balaclavas", UNLOCKED_POOLS.balaclavas, { defaultChance: 5, defaultItems: UNLOCKED_POOLS.balaclavas.filter(item=>/^FaceGear_BalaclavaOverNose(?:_|$)/.test(item.itemName)).map(item=>item.itemName) }),
@@ -99,8 +99,9 @@ export function modPoolDefinitions(options) {
     ],
     raw: [category("neckwear", "Turtlenecks", RAW_ACCESSORIES_POOLS.neckwear.filter(i=>i.slots.includes('NeckWear')), {defaultChance:2}), category("necklaces", "Necklaces", RAW_ACCESSORIES_POOLS.neckwear.filter(i=>i.slots.includes('Neckpad'))), category("skullcaps", "Skullcaps", RAW_ACCESSORIES_POOLS.skullcaps), category("backplates", "Backplates — No Flak Jacket", RAW_ACCESSORIES_POOLS.backplates ?? []), category('armSleeves', 'RAW Jamo Sleeves', RAW_ACCESSORIES_POOLS.armSleeves, {defaultChance: 0, defaultItems: []}), category('gloves','Pink Gloves',RAW_ACCESSORIES_POOLS.gloves,{defaultChance:0,defaultItems:[]}), category('towels','Black Towels',RAW_ACCESSORIES_POOLS.towels,{defaultChance:0,defaultItems:[]})],
     specter: [
-      category('helmets','Helmets',SPECTER_ITEMS.filter(item=>item.category==='Helmet').map(item=>equipmentItem(item.itemName)),{defaultChance:0}),
-      category('visors','Visors',SPECTER_ITEMS.filter(item=>item.category==='Visor').map(item=>equipmentItem(item.itemName)),{defaultChance:0})
+      category('curry','Curry Mouthpieces (QB)',SPECTER_ITEMS.filter(item=>item.curry).map(item=>equipmentItem(item.itemName)),{defaultChance:0.5,rateStep:0.1}),
+      category('helmets','Helmets',SPECTER_ITEMS.filter(item=>!item.manualOnly&&item.category==='Helmet').map(item=>equipmentItem(item.itemName)),{defaultChance:0}),
+      category('visors','Visors',SPECTER_ITEMS.filter(item=>!item.manualOnly&&item.category==='Visor').map(item=>equipmentItem(item.itemName)),{defaultChance:0})
     ],
     ace: [
       ...[['undershirts','Undershirts','Undershirt'],['neckwear','Necklaces','Neckwear'],['wristGear','Wrist Gear','Wrist Wear'],

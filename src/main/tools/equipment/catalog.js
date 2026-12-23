@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 import { UNLOCKED_TATTOO_POOL } from "./core/tattoos.js";
 import { GENERATION_METADATA, describeEquipment, uncataloguedEquipmentSemantics } from "./semantics.js";
 import { doubleSleeveColors, doubleSleeveVariant } from './doubleSleeves.js';
-import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_180_ITEMS,ACE_180_DISPLAY_NAMES,ACE_182_HEADBANDS,ACE_190_ITEMS,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
+import {ACE_162_ITEMS,ACE_171_ITEMS,ACE_180_ITEMS,ACE_180_DISPLAY_NAMES,ACE_182_HEADBANDS,ACE_190_ITEMS,ACE_235_ITEMS,ACE_195_ITEMS,ACE_ITEMS,ACE_PRIMARY_HOODIE,ACE_QA_ITEMS,ACE_QA_LEGACY_NECKLACES,ACE_QA_NECKLACE,ACE_RETIRED_ITEMS,aceColorFamily,aceItem,usesAceCatalog} from './aceInventory.js';
+import unlocked101 from './equipmentUnlocked101.json' with {type:'json'};
 import {SPECTER_ITEMS} from './specterInventory.js';
 import {isRecolorableTowel,towelColor,towelColorVariant,towelTheme} from './towelColors.js';
 import {ALL_CLEAT_SAVE_NAMES,cleatBaseItem,cleatCatalogItem} from './cleatCatalog.js';
@@ -41,6 +42,7 @@ export function equipmentMenuLabel(asset, fallback, options, origin) {
   if (cleat) return cleat.displayName;
   if (options?.installedSources) options = equipmentModContext(options.installedSources);
   const key = String(asset ?? '').toLowerCase();
+  if (!(options?.usingAceEquipmentMod&&key===ACE_PRIMARY_HOODIE.itemName.toLowerCase())&&(options?.usingUnlockedMod||origin==='unlocked')&&unlocked101.labels[key]&&origin!=='ace')return unlocked101.labels[key];
   if (origin === 'ace' && options?.usingAceEquipmentMod && Object.hasOwn(ACE_180_DISPLAY_NAMES,key)) return ACE_180_DISPLAY_NAMES[key];
   if (options?.usingRawAccessoriesMod || options?.usingEquipmentTruckMod ||
       ['raw','eljax','specter','unverified'].includes(origin)) return fallback;
@@ -176,7 +178,7 @@ function catalogSemantics(item, overrides) {
     actualType:item.automatic ? 'football-cleat' : 'manual-footwear',
     bodyRegion:'feet', playerEligible:true, poolEligible:item.automatic, colors:[]
   });
-  if (item.poolCategory === 'battleSkullCaps') Object.assign(semantic,{actualType:'headband',groups:[]});
+  if (['battleSkullCaps','teamBrandHeadband','teamBrandSkullCaps','paisleyBandanas'].includes(item.poolCategory)) Object.assign(semantic,{actualType:'headband',groups:[]});
   if(item.origin==='ace'&&item.slots.includes('NeckWear')&&semantic.actualType!=='headband')semantic.groups=['neckwear'];
   if(item.itemName.startsWith(ACE_QA_NECKLACE)) Object.assign(semantic,{groups:['neck-pad-necklace'],bodyRegion:'neck'});
   if(item.requiresAceQa&&item.category==='Elbow Wear') Object.assign(semantic,{actualType:'sweatband',bodyRegion:'elbow'});
@@ -196,7 +198,7 @@ const unlockedHoodie = {itemName:UNLOCKED_ROLLED_HOODIE, displayName:'Sleeveless
   origin:'unlocked', category:'Undershirt', slots:['InnerShirt'], tags:[], displayOnly:true};
 const acePrimaryHoodie = {...unlockedHoodie,...ACE_PRIMARY_HOODIE};
 acePrimaryHoodie.semantic=catalogSemantics(acePrimaryHoodie);
-const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,...ACE_190_ITEMS].map(item => [item.itemName, item]));
+const mergedItems = new Map([...catalog.items, ...modItems, ...colorInventory.items, ...sourcedInventory.items, ...liveFacemasks.items, ...raw204Inventory.items, ...mod191Inventory.items, ...unlocked097.items, ...unlockedLive210.items, ...equipmentTruck.items, ...offlineInventory.items, ...RAW_314.items, ...RAW_321.items, ...relaxedTees, unlockedHoodie,...ACE_ITEMS,...ACE_QA_ITEMS,...ACE_162_ITEMS,...ACE_171_ITEMS,...ACE_180_ITEMS,...ACE_182_HEADBANDS,...ACE_190_ITEMS,...ACE_195_ITEMS,...ACE_235_ITEMS].map(item => [item.itemName, item]));
 // Keep the published catalog order stable. The stock playcalls supersede their archived slot and source.
 for(const item of vanillaMenu.items)if(!mergedItems.has(item.itemName)||item.category==='Waist Playcall Band')mergedItems.set(item.itemName,item);
 for (const asset of ALL_CLEAT_SAVE_NAMES) mergedItems.set(asset,cleatBaseItem(asset));
@@ -354,6 +356,10 @@ export function equipmentColorVariant(itemName, theme, options, { singleColor = 
   if(isRecolorableTowel(itemName))return towelColorVariant(itemName,theme,options);
   if (/^Gear_Undershirt_HoodieSleeveless$/i.test(itemName)) {
     return aceActive ? aceColorFamily(UNLOCKED_ROLLED_HOODIE)?.[theme] ?? null : null;
+  }
+  if (/^GearWrist_gloveTapedLarge_(?:White|Black|TeamColor|SecondaryColor)$/i.test(itemName)) {
+    if (!aceActive && (aceItem(itemName) || !['white','black'].includes(theme))) return null;
+    return aceColorFamily(itemName)?.[theme] ?? null;
   }
   if(aceItem(itemName)||itemName===UNLOCKED_ROLLED_HOODIE){
     return aceActive ? aceColorFamily(itemName)?.[theme] ?? (aceItem(itemName)?.themeColors?.includes(theme) ? itemName : null) : null;

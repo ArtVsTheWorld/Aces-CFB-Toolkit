@@ -55,10 +55,123 @@ function updateNotesMarkup(value){
     dialog.querySelector("[data-config-save]").addEventListener("click",()=>finish(true));dialog.showModal();(readOnly?dialog.querySelector('[data-config-save]'):later).focus();
   }
   window.cfbToolkit.onUpdatePrompt?.(request=>{if(!request||!["download","install"].includes(request.kind)||typeof request.id!=="string")return;promptQueue.push(request);showUpdatePrompt();});
+  async function previousReleases() {
+    const api=window.cfbToolkit;
+    const dialog=createConfigurationDialog({title:'Previous Releases',eyebrow:'App Updates',
+      description:'Roll back the Toolkit app. This leaves your dynasty saves unchanged.',
+      className:'confirmation-editor rollback-dialog',saveLabel:'Download Installer',immediate:true});
+    if (!dialog) return;
+    const body=dialog.querySelector('.configuration-body');
+    const action=dialog.querySelector('[data-config-save]');
+    const hint=dialog.querySelector('[data-config-dirty]');
+    const error=dialog.querySelector('[data-config-error]');
+    const cancel=document.createElement('button');
+    cancel.type='button';
+    cancel.className='button secondary';
+    cancel.textContent='Cancel';
+    action.before(cancel);
+    hint.setAttribute('role','status');
+    const close=dialog.closeEditor;
+    let phase='loading', catalog, picker, chosen;
+    dialog.closeEditor=()=>{
+      if (phase==='installing') return;
+      if (phase==='downloading') void api.cancelPrevious();
+      close();
+    };
+    cancel.onclick=dialog.closeEditor;
+    function fail(err) {
+      error.textContent=String(err.message).replace(/^Error invoking remote method '[^']+': Error: /,'');
+      error.hidden=false;
+    }
+    const label=version=>'v'+version.replace(/^(\d+\.\d+)\.0$/,'$1');
+    function select() {
+      chosen=catalog.versions.find(item=>item.version===picker.value);
+      phase=chosen.ready?'ready':'select';
+      picker.disabled=false;
+      action.disabled=false;
+      cancel.textContent=chosen.ready?'Later':'Cancel';
+      action.textContent=chosen.ready ? (catalog.allowInstall?'Close & Run Installer':'Show Installer') : 'Download Installer';
+      error.hidden=true;
+      hint.textContent=chosen.ready?'Verified '+label(chosen.version)+' installer in Downloads.':'Downloads from GitHub. Installation is a separate step.';
+      const details=body.querySelector('[data-rollback-details]');
+      details.textContent=chosen.ready && catalog.allowInstall
+        ? 'Finish your work first. The Toolkit will close and Windows will open the '+label(chosen.version)+' setup wizard. Unsaved previews and decisions will be lost.'
+        : catalog.allowInstall?'Older versions may not recognize newer game updates, mods or presets. Keep backups of saves you care about.':'This is a Windows installer. It won’t replace a portable copy. Close the Toolkit before running setup.';
+      body.querySelector('progress').hidden=true;
+    }
+    async function load() {
+      phase='loading';
+      action.disabled=true;
+      error.hidden=true;
+      hint.textContent='Checking GitHub for earlier versions…';
+      try {
+        catalog=await api.previousReleases();
+        if (!dialog.isConnected) return;
+        if (!catalog.versions.length) {
+          hint.textContent='No earlier Windows installers are available.';
+          action.hidden=true;
+          return;
+        }
+        body.innerHTML='<label>Windows installer · Current version '+escape(label(catalog.currentVersion))+'<select data-order="preserve" aria-label="Previous Toolkit version"></select></label><p data-rollback-details></p><progress max="100" aria-label="Installer download" hidden></progress>';
+        picker=body.querySelector('select');
+        for (const item of catalog.versions) picker.add(new Option(label(item.version)+' · '+item.date+' · '+Math.ceil(item.size/1e6)+' MB',item.version));
+        picker.onchange=select;
+        select();
+        picker.focus();
+      } catch(err) {
+        phase='retry';
+        hint.textContent='';
+        fail(err);
+        action.disabled=false;
+        action.textContent='Try Again';
+      }
+    }
+    action.onclick=async()=>{
+      if (phase==='retry') return load();
+      if (phase==='ready') {
+        if (!catalog.allowInstall) {
+          try { await api.revealPrevious(chosen.version); } catch(err) { fail(err); }
+          return;
+        }
+        phase='installing';
+        hint.textContent='Checking the installer again before closing…';
+        action.disabled=cancel.disabled=true;
+        try { await api.installPrevious(chosen.version); }
+        catch(err) {
+          cancel.disabled=false;
+          if (/verification failed/.test(err.message)) chosen.ready=false;
+          select();
+          fail(err);
+        }
+        return;
+      }
+      if (phase!=='select') return;
+      error.hidden=true;
+      phase='downloading';
+      picker.disabled=action.disabled=true;
+      cancel.textContent='Cancel Download';
+      const progress=body.querySelector('progress');
+      progress.hidden=false;
+      progress.value=0;
+      hint.textContent='Connecting to GitHub…';
+      try {
+        await api.downloadPrevious(chosen.version,percent=>{
+          progress.value=percent;
+          hint.textContent=percent===100?'Checking installer…':'Downloading '+label(chosen.version)+' · '+percent+'%';
+        });
+        chosen.ready=true;
+        select();
+        cancel.focus();
+      } catch(err) { select();fail(err); }
+    };
+    dialog.showModal();
+    await load();
+  }
   window.toolkitUpdates = {
-    settings: () => `<section class="card update-settings"><h2>App Updates</h2><p class="muted">The installer edition checks GitHub Releases when you open the app. Downloads and restarts require your approval.</p><div id="update-settings-status" role="status" aria-live="polite">${body()}</div></section>`
+    settings: () => `<section class="card update-settings"><h2>App Updates</h2><p class="muted">The installer edition checks GitHub Releases when you open the app. Downloads and restarts require your approval.</p><div id="update-settings-status" role="status" aria-live="polite">${body()}</div><button type="button" class="button secondary" data-previous-releases>Previous Releases</button></section>`
   };
   document.addEventListener("click", async event => {
+    if (event.target.closest('[data-previous-releases]')) return previousReleases();
     if (event.target.closest("[data-update-dismiss]")) { dismissed.add(noticeKey()); paint(); return; }
     const button = event.target.closest("[data-update-action]");
     if (!button) return;

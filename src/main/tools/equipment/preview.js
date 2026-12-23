@@ -4,7 +4,7 @@ import { aceItem } from "./aceInventory.js";
 import { specterItem } from "./specterInventory.js";
 import MapperEditor from "../../../shared/mapperEditor.cjs";
 
-const equipmentSource = (asset, options) => specterItem(asset) ? "Specter’s Helmets & Visors" : options?.usingAceEquipmentMod && aceItem(asset) ? "Ace’s Equipment Additions" : undefined;
+const equipmentSource = (asset, options) => specterItem(asset) ? "Specter’s Helmets & Visors" : options?.usingAceEquipmentMod && aceItem(asset) ? "Ace Equipment Additions" : undefined;
 
 export const MAX_EQUIPMENT_PREVIEW_ROWS = 1000;
 

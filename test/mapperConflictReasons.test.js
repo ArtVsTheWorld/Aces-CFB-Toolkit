@@ -67,7 +67,7 @@ test('Apply confirmation includes brief reasons and keeps its explicit Apply Any
 test('rule sentences explain color matching, wearing conditions, removal and assignment',()=>{
  const items=catalog.items,sourceId=find('InnerShirt','G_CompressionT_Crew_ShortSleeve_Basic_WHI'),replacementId=find('InnerShirt','Undershirt_None'),wearingItemId=find('OuterShirt','Gear_JerseyStyle_RolledLowest_Untucked');
  const rule={action:'replace',sourceId,replacementId,wearingItemId,matchMode:'item'};
- assert.match(MapperEditor.describe(rule,items).sentence,/Remove White Compression Tee \(any color\), only from players wearing Jersey Rolled Lowest Untucked\./);
+ assert.match(MapperEditor.describe(rule,items).sentence,/Remove White Compression Tee \(any color\), only from players wearing Lowest Rolled Jersey Untucked\./);
  const assigned=MapperEditor.describe({...rule,action:'copy',replacementId:sourceId,preserveColor:true},items).sentence;assert.match(assigned,/Assign White Compression Tee/);assert.match(assigned,/only to players wearing/);assert.match(assigned,/keeping each player's current color/);
 });
 

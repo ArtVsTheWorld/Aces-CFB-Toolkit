@@ -17,7 +17,7 @@ function bindUniformPassWindows() {
     const toggle = `fix-unlocked-${kind === "lower" ? "lower-jersey" : "cutoff-pants"}`;
     condenseConfiguration(document.getElementById(`${kind}-uniform-settings`), {
       title: kind === "lower" ? "Lower Rolled Jersey Frequency" : "Cutoff Pants Settings",
-      description: kind === "cutoff" ? "Set how often each position group wears cutoffs. Teams share the available slots. Players who already wear either style count toward the total. Requires CFB27 Unlocked v0.99+ by Orckestra." : "Set how often each team's position groups wear lowest-rolled jerseys. Players who already wear the style count toward the limit. Requires CFB27 Unlocked v0.99+ by Orckestra.",
+      description: kind === "cutoff" ? "Set how often each position group wears cutoffs. Teams share the available slots. Players who already wear either style count toward the total. Requires CFB27 Unlocked v1.01+ by Orckestra." : "Set how often each team's position groups wear lowest-rolled jerseys. Players who already wear the style count toward the limit. Requires CFB27 Unlocked v1.01+ by Orckestra.",
       dependencies: [toggle], enabled: () => document.getElementById(toggle).checked,
       summary: root => uniformCapSummary(kind, root)
     });

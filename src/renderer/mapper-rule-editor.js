@@ -45,7 +45,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     <div class="mapper-condition-list" data-map-condition-list></div>
   </section>
   <details class="mapper-more-options tactile-disclosure"><summary>Rule Options <span data-map-options-summary></span></summary>
-    <section class="mapper-pair-settings mapper-editor-section" data-map-pair-section><label class="check-row"><input type="checkbox" data-map-pair>Apply to Both Sides ${help('Apply to Both Sides','Change both sides together. You can still choose different items for the left and right side.')}</label><div class="mapper-pair-choices" data-map-pair-choices><section data-map-existing-pair-label><h4 data-map-source-pair-title>Other Existing Item</h4><strong data-map-source-pair-name></strong><small data-map-source-pair-origin></small><button type="button" class="button secondary" data-map-pick="sourcePair">Choose Item</button></section><section data-map-replacement-pair-label><h4 data-map-replacement-pair-title>Other Replacement Item</h4><strong data-map-replacement-pair-name></strong><small data-map-replacement-pair-origin></small><button type="button" class="button secondary" data-map-pick="replacementPair">Choose Item</button></section></div></section>
+    <section class="mapper-pair-settings mapper-editor-section" data-map-pair-section><label data-hand-row>Target sides<select data-qb-hand><option value="">Both sides</option><option value="dominant">QB only · Dominant arm</option><option value="nonDominant">QB only · Non-dominant arm</option></select></label><label class="check-row"><input type="checkbox" data-map-pair>Use paired items ${help('Paired items','Choose a left and right item. Target both sides or use the quarterback’s throwing hand to choose one.')}</label><div class="mapper-pair-choices" data-map-pair-choices><section data-map-existing-pair-label><h4 data-map-source-pair-title>Other Existing Item</h4><strong data-map-source-pair-name></strong><small data-map-source-pair-origin></small><button type="button" class="button secondary" data-map-pick="sourcePair">Choose Item</button></section><section data-map-replacement-pair-label><h4 data-map-replacement-pair-title>Other Replacement Item</h4><strong data-map-replacement-pair-name></strong><small data-map-replacement-pair-origin></small><button type="button" class="button secondary" data-map-pick="replacementPair">Choose Item</button></section></div></section>
     <div class="mapper-options-section">
       <label data-map-match-field>Source Item Color ${help('Source Item Color','Exact color matches the chosen variant. Any color matches other variants of the same item.')}
         <select data-map-mode><option value="asset">Exact Color</option><option value="item">Any Color</option>${selection.matchMode==='exact'?'<option value="exact">Saved Exact Configuration</option>':''}</select>
@@ -95,7 +95,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     ? 'selected' : get('[data-map-color]').value;
   const collect=()=>{
     const selected=get('[data-map-limit-players]').checked?[...chosen.keys()]:[],teams=values('mapper-rule-teams'),positions=values('mapper-rule-positions');
-    const rule={...draft,action:kind==='assign'?'copy':'replace',scope:teams.length||positions.length||selected.length||MapperEditor.conditions(draft).length?'selected':allConfirmed?'all':'selected',teams,positions,playerRows:selected,playerIdentities:selected.map(row=>chosen.get(row)),matchMode:get('[data-map-mode]').value,preserveColor:newColor()==='current',preserveSide:initial.preserveSide??true,pairSides:get('[data-map-pair]').checked};
+    const rule={...draft,action:kind==='assign'?'copy':'replace',scope:teams.length||positions.length||selected.length||MapperEditor.conditions(draft).length?'selected':allConfirmed?'all':'selected',teams,positions,playerRows:selected,playerIdentities:selected.map(row=>chosen.get(row)),matchMode:get('[data-map-mode]').value,preserveColor:newColor()==='current',qbHand:get('[data-hand-row]').hidden?undefined:draft.qbHand,preserveSide:initial.preserveSide??true,pairSides:get('[data-map-pair]').checked};
     if(kind!=='assign'||!rule.additionalAssignments.length)delete rule.additionalAssignments;
     if(!rule.wearingConditions.length)delete rule.wearingConditions;
     if(rule.wearingConditions?.length > 1 && get('[data-map-wearing-operator]').value === 'any') rule.wearingOperator = 'any';
@@ -155,7 +155,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     return '';
   };
   const review=()=>{
-    const rule=collect(),summary=MapperEditor.describe(rule,items),details=[...MapperEditor.sourceSummary(rule,items).map(([role,value])=>[({'Existing':'Existing Item Source','Replacement':'Replacement Source','Only when wearing':'Wearing Item Source','Assign from':'Item Source'})[role]??role+' source',value]),['Players',mapperScopeSummary(rule)],['Only When Wearing',summary.condition||'Any equipment'],...(kind==='assign'?[]:[['Source Item Color',byId(rule.sourceId)?.categorySelection?'Any item in the selected category':mapperMatchLabel(rule.matchMode)]]),['Sides',rule.pairSides?'Both sides':'Selected side'],...(get('[data-map-keep-field]').hidden?[]:[['New Item Color',rule.colorMode==='accessory'?'Match player’s accessories':rule.preserveColor?'Keep original color':'Use chosen color']]),['Frequency',summary.frequency+'% per team · '+(rule.fillToFrequency?'Fill to Frequency':'Chance roll')],...(byId(rule.replacementId)?.categorySelection?[['Assignment','Spread items evenly across matching players. Team-brand and color settings still apply.']]:[])];
+    const rule=collect(),summary=MapperEditor.describe(rule,items),details=[...MapperEditor.sourceSummary(rule,items).map(([role,value])=>[({'Existing':'Existing Item Source','Replacement':'Replacement Source','Only when wearing':'Wearing Item Source','Assign from':'Item Source'})[role]??role+' source',value]),['Players',mapperScopeSummary(rule)],['Only When Wearing',summary.condition||'Any equipment'],...(kind==='assign'?[]:[['Source Item Color',byId(rule.sourceId)?.categorySelection?'Any item in the selected category':mapperMatchLabel(rule.matchMode)]]),['Sides',rule.qbHand?(rule.qbHand==='dominant'?'QB dominant':'QB non-dominant'):rule.pairSides?'Both sides':'Selected side'],...(get('[data-map-keep-field]').hidden?[]:[['New Item Color',rule.colorMode==='accessory'?'Match player’s accessories':rule.preserveColor?'Keep original color':'Use chosen color']]),['Frequency',summary.frequency+'% per team · '+(rule.fillToFrequency?'Fill to Frequency':'Chance roll')],...(byId(rule.replacementId)?.categorySelection?[['Assignment','Spread items evenly across matching players. Team-brand and color settings still apply.']]:[])];
     const incomplete=equipmentError();
     get('.mapper-rule-summary > details').hidden = Boolean(incomplete);
     const scope=rule.teams?.length?rule.teams.join(', ')+' players':'players on any team';
@@ -165,7 +165,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     get('[data-map-review-operation]').textContent=incomplete?(draft.sourceId||draft.replacementId?incomplete:'Choose equipment to build your rule.'):`${summary.operation} for ${recipients}${positions}${condition}.`;
     get('[data-map-options-summary]').textContent = [
       `${summary.frequency}% of matches`, rule.fillToFrequency ? 'Fill' : '',
-      rule.pairSides ? 'Both sides' : '', rule.matchMode === 'item' && kind !== 'assign' ? 'Any source color' : '',
+      rule.qbHand ? (rule.qbHand==='dominant'?'QB dominant':'QB non-dominant') : rule.pairSides ? 'Both sides' : '', rule.matchMode === 'item' && kind !== 'assign' ? 'Any source color' : '',
     ].filter(Boolean).join(' · ');
     if(kind==='assign'&&rule.additionalAssignments?.length)details.unshift(['Items in Bundle',MapperEditor.assignments(rule).map(id=>{const item=byId(id);return (item?.name??'Unavailable')+' ('+mapperSlotLabel(item?.slot)+')';}).join(' · ')]);get('[data-map-review-details]').innerHTML=details.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('');
     const blocked=pending||saving||Boolean(incomplete||targetError||playerError());
@@ -242,6 +242,8 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     const slot=kind==='assign'?replacement?.slot:source?.slot,partnerSlot=MapperEditor.pairedSlot(slot),pairAvailable=Boolean(partnerSlot);get('[data-map-pair-section]').hidden=!pairAvailable;
     const primary=kind==='assign'?replacement:source;
     get('[data-map-pair]').checked=pairAvailable&&(draft.pairSides??Boolean(MapperEditor.pairedItem(primary,items)));
+    get('[data-hand-row]').hidden=!get('[data-map-pair]').checked||!/^(Left|Right)(Arm|Elbow|Wrist|Hand)Wear$/.test(slot);
+    get('[data-qb-hand]').value=draft.qbHand||'';
     get('[data-map-pair-choices]').hidden=!get('[data-map-pair]').checked;get('[data-map-existing-pair-label]').hidden=kind==='assign';get('[data-map-replacement-pair-label]').hidden=kind==='remove';
     for(const [selected,key,name]of [[source,'sourcePairId','source'],[replacement,'replacementPairId','replacement']]){
       if(partnerSlot&&!draft[key])draft[key]=MapperEditor.pairedItem(selected,items)?.id;
@@ -355,6 +357,7 @@ function openMapperRule(prepared,initial,onSave,{action,savePath=state.activeSav
     }
     kind=nextKind;visible=[];refresh();schedule();
   });
+  get('[data-qb-hand]').onchange=event=>{draft.qbHand=event.target.value;refresh();schedule();};
   get('[data-map-pair]').onchange=event=>{draft.pairSides=event.target.checked;refresh();schedule();};
   get('[data-map-limit-players]').onchange=()=>{targetView();schedule();};get('[data-map-target-search]').oninput=()=>schedule();get('[data-map-selected-only]').onchange=()=>schedule();
   get('[data-map-target-list]').onchange=event=>{const player=visible.find(player=>player.row===Number(event.target.dataset.mapTarget));if(!player)return;if(event.target.checked)chosen.set(player.row,{row:player.row,player:player.player,team:player.team});else chosen.delete(player.row);schedule(false);};

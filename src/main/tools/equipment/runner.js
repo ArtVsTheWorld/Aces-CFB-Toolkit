@@ -119,7 +119,7 @@ function donorDetail(change, options) {
   return {
     mode: change.crossPositionMixed ? "Cross-position mixed" : change.mixed ? "Multiple/mixed" : "Single donor",
     teams: [...new Set(entries.map(item => item.donor.team))].join("; "),
-    players: `${entries.map(({ donor, groups }) => `${donor.firstName} ${donor.lastName} (${displayPosition(donor.position)}, ${donor.team}) — ${groups.join(" + ")}`).join("; ")}${vanilla.length ? `; CFB 27 Equipment Pool — ${vanilla.join("; ")}` : ""}${unlocked.length ? `; Unlocked Equipment Pool — ${unlocked.join("; ")}` : ""}${raw.length ? `; RAW Accessories Equipment Pool — ${raw.join("; ")}` : ""}${truck.length ? `; ELJAX’s Equipment Truck Pool — ${truck.join("; ")}` : ""}${ace.length ? `; Ace’s Equipment Additions — ${ace.join("; ")}` : ""}${noDrip}${paint ? `; ${paint}` : ""}${brand ? `; Brand protection — ${brand}` : ""}${change.fallbackNotes?.length ? `; Fallbacks — ${change.fallbackNotes.join("; ")}` : ""}`
+    players: `${entries.map(({ donor, groups }) => `${donor.firstName} ${donor.lastName} (${displayPosition(donor.position)}, ${donor.team}) — ${groups.join(" + ")}`).join("; ")}${vanilla.length ? `; CFB 27 Equipment Pool — ${vanilla.join("; ")}` : ""}${unlocked.length ? `; Unlocked Equipment Pool — ${unlocked.join("; ")}` : ""}${raw.length ? `; RAW Accessories Equipment Pool — ${raw.join("; ")}` : ""}${truck.length ? `; ELJAX’s Equipment Truck Pool — ${truck.join("; ")}` : ""}${ace.length ? `; Ace Equipment Additions — ${ace.join("; ")}` : ""}${noDrip}${paint ? `; ${paint}` : ""}${brand ? `; Brand protection — ${brand}` : ""}${change.fallbackNotes?.length ? `; Fallbacks — ${change.fallbackNotes.join("; ")}` : ""}`
   };
 }
 function visualAudit(row, players, oldRaw, newRaw) {

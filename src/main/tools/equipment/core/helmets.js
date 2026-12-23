@@ -131,11 +131,11 @@ const byId = new Map(HELMET_MODELS.map(model => [model.id, model]));
 const specterModels = Object.freeze(SPECTER_ITEMS.filter(item => item.baseHelmet).map(item => {
   const base = byId.get(item.baseHelmet);
   defaultRollMasks.set(item.itemName, defaultRollMasks.get(base.id));
-  return Object.freeze({...base,id:item.itemName,label:item.displayName,baseHelmet:item.baseHelmet,requiresSpecter:true,specterPending:Boolean(item.specterPending)});
+  return Object.freeze({...base,id:item.itemName,label:item.displayName,baseHelmet:item.baseHelmet,requiresSpecter:true,manualOnly:item.manualOnly,specterPending:Boolean(item.specterPending)});
 }));
 for (const model of specterModels) byId.set(model.id, model);
 export const helmetModelsFor = (usingSpecterMod = false) => usingSpecterMod
-  ? [...HELMET_MODELS, ...specterModels.filter(model => !model.specterPending)] : HELMET_MODELS;
+  ? [...HELMET_MODELS, ...specterModels.filter(model => !model.manualOnly&&!model.specterPending)] : HELMET_MODELS;
 export const helmetModel = id => byId.get(id);
 export const helmetAllowed = (id, position) => Boolean(byId.get(id)?.positions.includes(helmetPosition(position)));
 export function helmetAllowedInMix(configuration, id, position) {

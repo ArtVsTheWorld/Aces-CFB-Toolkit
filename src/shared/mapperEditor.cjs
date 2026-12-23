@@ -11,7 +11,7 @@
     GearArmSleeve_Bands_armTape_normal_OffWhite:Object.freeze({label:'Arm Bands White',message:'Arm Bands White was removed because it is a broken item. Choose another item from the catalog.'}),
     G_CompressionT_Crew_ShortSleeve_BasicJ_JER:Object.freeze({label:'Unlocked White Compression Tee',message:'The old Unlocked White Compression Tee was removed because it is not a valid selectable item in the game. Choose White Compression Tee from CFB 27 Equipment, or Irish Jamo Sleeves White from Unlocked.'}),
     ...Object.fromEntries(Object.entries(retiredAceHandwarmers).map(([asset,label])=>[asset,Object.freeze({
-      label,message:label+' was removed from Ace’s Equipment Additions. Choose another waist item.'
+      label,message:label+' was removed from Ace Equipment Additions. Choose another waist item.'
     })]))
   });
   const hiddenEquipmentAssignmentMessage=asset=>asset==='MainMenu_Helmet_Prop' ? 'This helmet is a menu prop. Choose a playable helmet to assign.' : '';
@@ -65,7 +65,7 @@
     for(const {category,slot,idSlot,members}of legacySets.values()){const id='category:'+encodeURIComponent(category)+':'+idSlot;if(!result.some(item=>item.id===id))result.push({id,name:categoryName(category)+' (saved selection)',category,slot,catalog:true,categorySelection:true,legacy:true,copyable:true,memberIds:members.map(i=>i.id),memberAssets:[...new Set(members.map(i=>i.asset))]});}
     categoryCache.set(items,result);categoryCache.set(result,result);return result;
   }
-  const sourceNames=Object.freeze({vanilla:'CFB 27 Equipment',unlocked:'Unlocked',raw:'RAW Accessories',eljax:'GameDay Gear',gameday:'GameDay Gear',ace:'Ace’s Equipment Additions',specter:'Specter’s Helmets & Visors'});
+  const sourceNames=Object.freeze({vanilla:'CFB 27 Equipment',unlocked:'Unlocked',raw:'RAW Accessories',eljax:'GameDay Gear',gameday:'GameDay Gear',ace:'Ace Equipment Additions',specter:'Specter’s Helmets & Visors'});
   const sourceIndexes=new WeakMap();
   function sourceLabels(item,items=[]){
     if(!item)return [];
@@ -134,7 +134,7 @@
     const added=(rule.action==='copy'&&Array.isArray(rule.additionalAssignments)?rule.additionalAssignments:[]).map(id=>{
       const item=get(id);return item?.categorySelection?'evenly from '+item.name:ruleItemLabel(item)??'unavailable item';
     });
-    const operation=action+(rule.pairSides?' on both sides':'')+(added.length?' + '+added.join(' + '):'');
+    const operation=action+(rule.qbHand?(rule.qbHand==='dominant'?' on the QB’s dominant side':' on the QB’s non-dominant side'):rule.pairSides?' on both sides':'')+(added.length?' + '+added.join(' + '):'');
     const color=rule.colorMode==='accessory'?', matching accessory colors':rule.preserveColor&&!empty(replacement)?", keeping each player's current color":'';
     const outfitConditions=conditions(rule);
     const hasNegation=outfitConditions.some(item=>item.negated);

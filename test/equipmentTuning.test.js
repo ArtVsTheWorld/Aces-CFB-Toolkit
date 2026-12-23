@@ -81,7 +81,7 @@ test('Quickstart chooses mouthpiece style before applying the hanging-brand chan
     assert.deepEqual(patcher.mouthpieceLimits[group],{applicationChance:rate,populationCap:rate});
     assert.equal(rollUnlockedMouthpiece(null,()=>0,false,100,false,profile).type,'mouthguard');
     assert.equal(rollUnlockedMouthpiece(null,()=>middle,false,100,false,profile).type,'pacifier');
-    assert.equal(rollUnlockedMouthpiece(null,()=>.99,false,100,false,profile).type,'hanging');
+    assert.equal(rollUnlockedMouthpiece(null,()=>.99,false,100,false,profile).type,group==='OL'?'pacifier':'hanging');
   }
 });
 

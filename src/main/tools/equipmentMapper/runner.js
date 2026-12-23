@@ -27,7 +27,7 @@ export function mapperPlayers(loaded,{includeInactive=false}={}){
     const ref=parseRef(sf(record,'CharacterVisuals'));if(ref?.tableId!==loaded.visuals.header.tableId)return [];
     const rawData=sf(loaded.visuals.records[ref.row],'RawData');if(typeof rawData!=='string')return [];
     const teamIndex=Number(sf(record,'TeamIndex'));
-    return [{row,visualRow:ref.row,active:active.has(row),shared:owners.get(ref.row).length>1,team:rosterNames.get(row)??names.get(teamIndex)??'Not on an active roster',teamIndex,player:`${sf(record,'FirstName')} ${sf(record,'LastName')}`,position:String(sf(record,'Position')),classYear:String(sf(record,'SchoolYear')),overall:Number(sf(record,'OverallRating')),branding:rosterBrands.get(row)??brands.get(teamIndex)??'',rawData}];
+    return [{row,visualRow:ref.row,active:active.has(row),shared:owners.get(ref.row).length>1,team:rosterNames.get(row)??names.get(teamIndex)??'Not on an active roster',teamIndex,player:`${sf(record,'FirstName')} ${sf(record,'LastName')}`,handedness:sf(record,'PLYR_HANDEDNESS'),position:String(sf(record,'Position')),classYear:String(sf(record,'SchoolYear')),overall:Number(sf(record,'OverallRating')),branding:rosterBrands.get(row)??brands.get(teamIndex)??'',rawData}];
   });
 }
 export function mapperSources(loaded){
@@ -45,7 +45,7 @@ export async function prepareEquipmentMapper({savePath,schemaPath,options={},pre
   const key=JSON.stringify([path.resolve(savePath),fingerprint,path.resolve(schemaPath),preparation?.schemaFingerprint??saveFingerprint(schemaPath),mods]);
   const current=currentMapperPreparation(key);
   if(current)return current;
-  const loaded=await loadEquipmentTables(savePath,schemaPath,true,false,{players:PLAYER_PICKER_FIELDS}),players=mapperPlayers(loaded),library=mapperCatalog(mods);
+  const loaded=await loadEquipmentTables(savePath,schemaPath,true,false,{players:[...PLAYER_PICKER_FIELDS,'PLYR_HANDEDNESS']}),players=mapperPlayers(loaded),library=mapperCatalog(mods);
   if(!preparation&&saveFingerprint(savePath)!==fingerprint)throw new Error('The save changed while reading equipment. Reload Equipment Mapper.');
   const describe=({rawData,branding,visualRow,teamIndex,...player})=>player;
   const described=players.map(describe);

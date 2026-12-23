@@ -86,7 +86,7 @@ export const UNLOCKED_TATTOO_POOL = Object.freeze([
 export const DEFAULT_UNLOCKED_TATTOO_SELECTION = Object.freeze(UNLOCKED_TATTOO_POOL.filter(item => item.defaultSelected).map(item => item.value));
 export const ACE_TATTOO_POOL=Object.freeze(ACE_TATTOOS.map(item=>({
   value:item.itemName,label:item.displayName,type:item.tattoo,
-  group:'Ace’s Equipment Additions · '+(item.tattoo==='leg'?'Leg Designs':'Arm Designs'),defaultSelected:true,origin:'ace'
+  group:'Ace Equipment Additions · '+(item.tattoo==='leg'?'Leg Designs':'Arm Designs'),defaultSelected:true,origin:'ace'
 })));
 const ACE_ARMS=ACE_TATTOOS.filter(item=>item.tattoo==='arm').map(item=>({asset:item.itemName,label:item.displayName,weight:1,slots:item.slots}));
 const ACE_LEGS=ACE_TATTOOS.filter(item=>item.tattoo==='leg').map(item=>({asset:item.itemName,label:item.displayName,weight:1,placement:item.placement}));
@@ -440,7 +440,7 @@ export function applyUnlockedTattooPlan(parsed, plan, {preserveLegLayers=false}=
     const title = side === "left" ? "Left" : "Right";
     setSlot(tattooElements, `${title}ArmTattoo`, item.asset);
   }
-  const label = item => item.label + (aceItem(item.asset) ? " (Ace’s Equipment Additions)" : "");
+  const label = item => item.label + (aceItem(item.asset) ? " (Ace Equipment Additions)" : "");
   const parts = [
     ...Object.entries(plan.arms).map(([side, item]) => `${side} arm: ${label(item)}`),
     ...(plan.legs ? [`${plan.legs.placement??"both legs"}: ${label(plan.legs)}; ${preserveLegLayers||aceLegs?"leg layers retained":"bare legs"}`] : [])

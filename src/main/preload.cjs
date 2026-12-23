@@ -30,6 +30,16 @@ async function invokeOperation(channel, request = {}) {
 const channels = Object.freeze({ bootstrap: "app:bootstrap", chooseSave: "dialog:choose-save", chooseFile: "dialog:choose-file", setActiveSave: "context:set-active-save", clearActiveSave: "context:clear-active-save", updateTheme: "settings:update-theme", homeContext: "home:context", homeLines: "home:lines", chooseTeamArtwork: "settings:choose-team-artwork", clearTeamArtwork: "settings:clear-team-artwork", runTool: "tools:run", prepareTool: "tools:prepare", prepareEquipmentDonors: "equipment:prepare-donors", searchPreview: "tools:search-preview", mapperTargets: "equipment:mapper-targets", listReports: "reports:list", listHistory: "history:list", getHistory: "history:get", getReview: "history:get-review", listLogs: "logs:list", clearLogs: "logs:clear", revealReport: "shell:reveal-report", openPath: "shell:open-path" });
 contextBridge.exposeInMainWorld("cfbToolkit", Object.freeze({
   bootstrap: () => ipcRenderer.invoke(channels.bootstrap),
+  previousReleases: () => ipcRenderer.invoke('rollback:list'),
+  downloadPrevious: (version,progress) => {
+    const listener=(_event,percent)=>progress(percent);
+    ipcRenderer.on('rollback:progress',listener);
+    return ipcRenderer.invoke('rollback:download',version)
+      .finally(()=>ipcRenderer.removeListener('rollback:progress',listener));
+  },
+  cancelPrevious: () => ipcRenderer.invoke('rollback:cancel'),
+  installPrevious: version => ipcRenderer.invoke('rollback:install',version),
+  revealPrevious: version => ipcRenderer.invoke('rollback:reveal',version),
   getUpdateStatus: () => ipcRenderer.invoke("updates:status"),
   checkForUpdates: () => ipcRenderer.invoke("updates:check"),
   downloadUpdate: () => ipcRenderer.invoke("updates:download"),

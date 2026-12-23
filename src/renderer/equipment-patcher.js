@@ -5,32 +5,32 @@ const PATCHER_OPTION_GROUPS = Object.freeze([
     {id:'fix-helmet',title:'Improve Helmets and Facemasks',field:'helmet',help:'Keep valid helmet combinations and fix ones that do not fit. Configure a helmet mix or choose Balance All to redistribute existing helmets too.'},
     {id:'fix-visors',title:'Hand Out Visors',field:'visor-settings-field',help:'Give clear Oakley visors to eligible players. Set how often they are added for each position, or fill toward your chosen frequency.'},
     {id:'fix-oakley-visors',title:'Brand Existing Visors',help:'Give existing unbranded visors Oakley branding. The visor keeps its current tint; this option does not add missing visors.',summary:'Existing visors keep their tint and gain Oakley branding.'},
-    {id:'fix-unlocked-mouthpieces',title:'Add Mouthpieces',field:'unlocked-mouthpiece-color-field',requirement:'Unlocked v0.99+',help:'Add mouthpieces using your chosen frequency, styles and colors. Existing mouthpieces stay unless you choose to reroll them. Requires CFB27 Unlocked v0.99+ by Orckestra.'}
+    {id:'fix-unlocked-mouthpieces',title:'Add Mouthpieces',field:'unlocked-mouthpiece-color-field',requirement:'Unlocked v1.01+',help:'Add mouthpieces using your chosen frequency, styles and colors. Existing mouthpieces stay unless you choose to reroll them. Requires CFB27 Unlocked v1.01+ by Orckestra.'}
   ]},
   {title:'Uniform Fit',options:[
     {id:'fix-pants',title:'Above-Knee Pants',help:'Change long pants to the above-knee style.',summary:'Long pants change to the above-knee style.'},
     {id:'fix-rolled',title:'Rolled-Jersey Undershirts',field:'undershirt-field',help:'Add undershirts to rolled jerseys. With Unlocked, up to 2% of Standard and Muscular players in Lowest jerseys can keep the bare-midriff look.'},
-    {id:'fix-unlocked-lower-jersey',title:'Lower Rolled Jersey',field:'lower-uniform-settings',requirement:'Unlocked v0.99+',help:'Lower supported rolled jerseys and fit an undershirt when needed. Set the frequency for all positions or adjust each position separately. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
-    {id:'fix-unlocked-cutoff-pants',title:'Cutoff Pants',field:'cutoff-uniform-settings',requirement:'Unlocked v0.99+',help:'Add cutoff pants at your chosen frequencies. Players wearing cutoff pants lose their knee braces. You can also replace all below-knee pants. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
+    {id:'fix-unlocked-lower-jersey',title:'Lower Rolled Jersey',field:'lower-uniform-settings',requirement:'Unlocked v1.01+',help:'Lower supported rolled jerseys and fit an undershirt when needed. Set the frequency for all positions or adjust each position separately. Requires CFB27 Unlocked v1.01+ by Orckestra.'},
+    {id:'fix-unlocked-cutoff-pants',title:'Cutoff Pants',field:'cutoff-uniform-settings',requirement:'Unlocked v1.01+',help:'Add cutoff pants at your chosen frequencies. Players wearing cutoff pants lose their knee braces. You can also replace all below-knee pants. Requires CFB27 Unlocked v1.01+ by Orckestra.'},
     {id:'fix-socks',title:'Mid-Sock Replacement',help:'Replace mid socks using the usual sock mix. Offensive linemen keep mid socks. If Unlocked Sock Styles is also selected, that option takes priority.',summary:'Replace mid socks using the usual mix; offensive linemen keep mid socks.'},
-    {id:'fix-unlocked-socks',title:'Unlocked Sock Styles',requirement:'Unlocked v0.99+',help:'Change vanilla mid socks to Crew Cut and vanilla high socks to Unlocked High Socks. Takes priority over Mid-Sock Replacement. Requires CFB27 Unlocked v0.99+ by Orckestra.',summary:'Mid socks become Crew Cut; high socks become Unlocked High Socks.'}
+    {id:'fix-unlocked-socks',title:'Unlocked Sock Styles',requirement:'Unlocked v1.01+',help:'Change vanilla mid socks to Crew Cut and vanilla high socks to Unlocked High Socks. Takes priority over Mid-Sock Replacement. Requires CFB27 Unlocked v1.01+ by Orckestra.',summary:'Mid socks become Crew Cut; high socks become Unlocked High Socks.'}
   ]},
   {title:'Footwear',options:[
     {id:'fix-balance-cleats',title:'Balance Cleats',field:'cleat-balance-field',help:'Repair missing or mismatched pairs and known brand or height issues. Balance Variety also spreads out overused models at the same height.'},
   ]},
   {title:'Accessories & Appearance',options:[
     {id:'fix-sleeves',title:'Equipment Compatibility',help:'Fix supported equipment combinations that overlap or do not fit together.',summary:'Correct supported overlapping or incompatible gear combinations.'},
-    {id:'fix-unlocked-recolor',title:'Recolor Accessories',field:'unlocked-color-field',requirement:'Unlocked v0.99+',help:'Recolor existing accessories using shared colors or a mix for each team. Tape can use its own mix. Towels use black if a selected mod has a matching style. All other colors use white towels. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
+    {id:'fix-unlocked-recolor',title:'Recolor Accessories',field:'unlocked-color-field',requirement:'Unlocked v1.01+',help:'Recolor existing accessories using shared colors or a mix for each team. Tape can use its own mix. Towels use black if a selected mod has a matching style. All other colors use white towels. Requires CFB27 Unlocked v1.01+ by Orckestra.'},
     {id:'fix-nike',title:'Nike Thigh Pads',help:'Replace generic thigh pads with Nike thigh pads.',summary:'Generic thigh pads become Nike thigh pads.'},
     {id:'fix-remove-equipment',title:'Remove Specific Item(s)',field:'remove-equipment-field',help:'Choose items by name from the removable equipment categories. Remove them from your filtered players after other selected changes. Matches items they started with as well as items in their final outfit.'},
     {id:'fix-handwarmers',title:'Remove Handwarmers',help:'Remove existing handwarmers. Waist playcall bands and all other equipment stay.',summary:'Remove handwarmers while keeping waist playcall bands.'},
-    {id:'fix-unlocked-tattoos',title:'Add Tattoos',field:'unlocked-tattoo-field',requirement:'Unlocked v0.99+',help:'Add tattoos from your selected designs. Choose the frequency, placement and arm pairing. Existing tattoos are kept. Cannot be combined with Clear Tattoos. Requires CFB27 Unlocked v0.99+ by Orckestra.'},
+    {id:'fix-unlocked-tattoos',title:'Add Tattoos',field:'unlocked-tattoo-field',requirement:'Unlocked v1.01+',help:'Add tattoos from your selected designs. Choose the frequency, placement and arm pairing. Existing tattoos are kept. Cannot be combined with Clear Tattoos. Requires CFB27 Unlocked v1.01+ by Orckestra.'},
     {id:'fix-clear-tattoos',title:'Clear Tattoos',help:'Remove tattoos from eligible players without changing their equipment. Cannot be combined with Add Tattoos.',summary:'Remove existing tattoos without changing equipment.'}
   ]}
 ]);
 
 const PATCHER_SOURCES = Object.freeze({
-  'Unlocked v0.99+': 'unlocked'
+  'Unlocked v1.01+': 'unlocked'
 });
 
 function focusedEquipmentMarkup({ name, body, controls, previewLabel }) {

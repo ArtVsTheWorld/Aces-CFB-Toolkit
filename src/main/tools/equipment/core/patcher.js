@@ -4,7 +4,7 @@ import {toolProgressCount} from '../../../services/toolProgress.js';
 import {isOriginalEaPlayer,originalEaProtectionEnabled} from '../../../services/originalEaPlayers.js';
 import { parseRef, sf } from "../openSave.js";
 import { UNLOCKED_ROLLED_HOODIE, RETIRED_EQUIPMENT_ITEMS, isRawJamoItem, brandedEquipmentItems, normalBrand, itemBrand, canGenerateItem, equipmentDisplayName, equipmentItem, isInvalidMouthpieceAsset, recolorEquipmentItem, recolorMouthpieceItem, UNLOCKED_POOLS, RAW_ACCESSORIES_POOLS, EQUIPMENT_TRUCK_POOLS } from "../catalog.js";
-import { enforceArmSleeveCompatibility, isHangingMouthpiece } from "./compatibility.js";
+import { equippedMask, LONG_SLEEVE_UNDERSHIRTS, enforceArmSleeveCompatibility, isHangingMouthpiece } from "./compatibility.js";
 import { canGenerateEquipment, createGeneratedEquipmentState, enforceGeneratedEquipmentCompatibility, finalGeneratedChanges, generatedItemConflict, recordGeneratedEquipment } from "./generatedCompatibility.js";
 import { BRAND_SLOTS, assignCompatibleBrandEquipment, guardBrandEquipment } from "./brandCompatibility.js";
 import { buildFacePaintPool, facePaintOptionsForPosition, MOD_FACE_PAINT_ITEMS, VANILLA_FACE_PAINT_OPTIONS } from "./facepaint.js";
@@ -23,6 +23,7 @@ import {ACE_MID_LENGTH_CUTOFF,isMidLengthCutoffPosition,removeCutoffKneeBraces,u
 import {LOWEST_JERSEYS,LOWEST_UNTUCKED,allowRareMidriffs,lowestJerseyFit,putLowestUndershirt,isSleevelessHoodie,fitLowestLoadouts} from './lowestJerseyFit.js';
 import {makeLowestHoodiePlan,applyLowestPromotion,lowestHoodieAllowance} from './lowestHoodies.js';
 import {conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,fitAxiomVisor,helmetModel,isRareFacemask,rollCompatibleFacemask} from './helmets.js';
+import {elbowTeeAllowed} from './armFit.js';
 import {specterItem} from '../specterInventory.js';
 import {DEFAULT_VISOR_FREQUENCIES} from './passSettings.js';
 import {cleatCatalog,SHOE_MODEL_SLOTS} from '../cleatCatalog.js';
@@ -271,7 +272,20 @@ export function applyUnlockedRandomizerEquipment(loadouts, target, rng, perCateg
   const brandedGloves = brandedEquipmentItems("Gloves", target.branding).filter(item => /^GearHand_(?!None)/i.test(item.itemName));
   const teamColorGloves = brandedGloves.filter(item => /_(?:TeamColor|SecondaryColor)$/i.test(item.itemName));
   if (allowGloves && target.position!=="QB") rollItem("gloves", "Gloves", configuration ? brandedGloves : teamColorGloves.length ? teamColorGloves : brandedGloves, ["LeftHandWear", "RightHandWear"]);
-  if(!fitOptions.quickstartFinishesGear)rollItem("mouthpieces", "Mouthpiece", configuration ? [...UNLOCKED_POOLS.unlockedMouthpieces, ...UNLOCKED_POOLS.colorfulHangingMouthpieces] : UNLOCKED_POOLS.unlockedMouthpieces, ["MouthWear"]);
+  if(!fitOptions.quickstartFinishesGear){
+    const pool=configuration?[...UNLOCKED_POOLS.unlockedMouthpieces,...UNLOCKED_POOLS.colorfulHangingMouthpieces]:UNLOCKED_POOLS.unlockedMouthpieces;
+    if(positionGroup(target.position)!=='OL')rollItem('mouthpieces','Mouthpiece',pool,['MouthWear']);
+    else if(origin==='unlocked'&&!loadouts.some(l=>equippedMask(l.loadoutElements,true))){
+      // The normal picker contains hanging designs. Keep its enabled rolls,
+      // but draw the actual OL model from the eight verified alternatives.
+      const slots=['MouthWear'];
+      const allowed=[...UNLOCKED_POOLS.standardPacifiers,...UNLOCKED_POOLS.mouthguards]
+        .filter(item=>canGenerateEquipment(loadouts,item,slots,target.position,fitOptions));
+      if(allowed.length&&rollConfiguredItem(selected('mouthpieces',pool),()=>true,rng,chance('mouthpieces'),configuration?.mouthpieces)){
+        applyCatalogItem(loadouts,'Mouthpiece',choose(allowed,rng),slots,changes,state);
+      }
+    }
+  }
   rollItem("undershirts", "Undershirt", UNLOCKED_POOLS.undershirts, ["InnerShirt"]);
   rollItem("wristTape", "Wrist tape", UNLOCKED_POOLS.wristTape, ["LeftWristWear", "RightWristWear"]);
   rollItem("legSleeves", "Leg sleeve", UNLOCKED_POOLS.legSleeves, ["InnerPants"]);
@@ -443,10 +457,13 @@ function applySpecterEquipment(loadouts,target,rng,state,options){
   for(const category of modPoolDefinitions().specter){
     const {id,label}=category,choice=configuration?.[id];
     if(!choice || (!choice.chance&&!choice.rollGroups?.some(group=>group.chance>0)))continue;
-    const visor=id==='visors',slot=visor?'Visor':'HeadWear',visorLimit=DEFAULT_VISOR_FREQUENCIES[positionGroup(target.position)]??0;
+    const curry=id==='curry';
+    if(curry&&target.position!=='QB')continue;
+    const visor=id==='visors',slot=curry?'MouthWear':visor?'Visor':'HeadWear',visorLimit=DEFAULT_VISOR_FREQUENCIES[positionGroup(target.position)]??0;
     if(visor&&(options.quickstartFinishesGear||visorLimit===0))continue;
     const eligible=item=>loadouts.every(({loadoutElements:elements})=>{
       const get=slot=>elements.find(element=>slotOf(element)===slot)?.itemAssetName;
+      if(curry)return !equippedMask(elements,options.usingUnlockedMod)&&(!get('MouthWear')||/_None$/i.test(get('MouthWear')));
       if(visor)return !get('Visor')||/(?:^|_)None$/i.test(get('Visor'));
       const model=helmetModel(item.itemName);
       return facemaskFitsHelmet(get('FaceMask'),item.itemName)
@@ -465,7 +482,11 @@ function applyAceEquipment(loadouts,target,rng,state,options){
   const changes=[],configuration=options.modPools?.ace;
   const active=asset=>Boolean(asset)&&!/(?:^|_)None$/i.test(asset);
   let selectedAceFacePaint = false;
-  for(const category of modPoolDefinitions(options).ace){
+  // Roll elbow additions after the sleeves and shirts that constrain them.
+  const elbows=['teamBrandDoubleBands','shortElbowSupport','nikeProCombatShort'];
+  const ordered=[...modPoolDefinitions(options).ace].sort((a,b)=>Number(elbows.includes(a.id))-Number(elbows.includes(b.id)));
+  for(const category of ordered){
+    if(elbows.includes(category.id)&&category.id!=='teamBrandDoubleBands'&&!['OL','DT','EDGE','DL','LEDGE','REDGE'].includes(positionGroup(target.position)))continue;
     if (category.id === 'tattoos' || category.id === 'jerseys' || ['noseTape162','whiteFaceMarks','restrepoCross'].includes(category.id) && selectedAceFacePaint) continue;
     const choice=configuration?.[category.id];
     const chance=modCategoryChance(configuration,category.id,(category.defaultChance??10)/100);
@@ -476,9 +497,15 @@ function applyAceEquipment(loadouts,target,rng,state,options){
     // base roll, so the add-on's own roll can replace that selection.
     const canReplace = ['jerseys', 'pants', 'facepaint', 'qaShoulderPads', 'compactPads', 'oversizedSleeves', 'restrepoCross', 'highRollPads', 'whiteFaceMarks', 'shortestSleeves', 'noseTape162', 'lowLogoSocks', 'veryHighScrunchedSocks'].includes(category.id);
     const availableSlots=item=>item.slots.filter(slot=>{
+      if(elbows.includes(category.id)&&loadouts.some(({loadoutElements:elements})=>{
+        const get=key=>elements.find(e=>slotOf(e)===key)?.itemAssetName;
+        const sleeve=get(slot.replace('Elbow','Arm'));
+        return LONG_SLEEVE_UNDERSHIRTS.has(get('InnerShirt'))||
+          (active(sleeve)&&/sleeve/i.test(equipmentDisplayName(sleeve))&&!/shortest|quarter/i.test(equipmentDisplayName(sleeve)));
+      }))return false;
       const requiredFreeSlots=category.id === 'waistGear' ? [slot,'WaistWearOverride'] : [slot];
       if (category.id === 'highRollPads' && loadouts.some(({loadoutElements}) => !uniformItem(loadoutElements, 'OuterShirt'))) return false;
-      if (['teamLogoHeadbands','battleSkullCaps'].includes(category.id) && (slot !== 'FaceWear' || currentSlotItems(loadouts, ['HeadWear']).filter(active)
+      if (['teamLogoHeadbands','battleSkullCaps','teamBrandHeadband','teamBrandSkullCaps','paisleyBandanas'].includes(category.id) && (slot !== 'FaceWear' || currentSlotItems(loadouts, ['HeadWear']).filter(active)
           .some(asset => !equipmentItem(asset, options)?.slots.includes('HeadWear') || MapperEditor.hiddenEquipmentAssignmentMessage(asset)))) return false;
       const current = currentSlotItems(loadouts, requiredFreeSlots);
       const occupied = !canReplace && current.some(asset => active(asset) && !(slot === 'FaceWear' && /^FaceGear_BalaclavaNone$/i.test(asset))) ||
@@ -609,7 +636,7 @@ function guardDonorHeadbands(loadouts, originals, position, options) {
     loadout.loadoutElements = elements.filter(element => {
       const asset = element.itemAssetName;
       const slot = slotOf(element);
-      if (!/^FaceGear_Ace_(?:TeamLogoHeadband|SkullCap)_/i.test(asset ?? '') || uniformItem(original, slot) === asset) return true;
+      if (!/^FaceGear_Ace_(?:TeamLogoHeadband|BrandHeadband|SkullCap|TeamCap|Bandana)_/i.test(asset ?? '') || uniformItem(original, slot) === asset) return true;
       const item = equipmentItem(asset, options);
       const reason = generatedItemConflict(elements, item, [slot], position, options);
       if (!reason) return true;
@@ -637,7 +664,13 @@ function copySlots(targetElements, donorElements, allowedSlots = null, { preserv
     return RETIRED_EQUIPMENT_ITEMS.has(element.itemAssetName)
       || (archivedHeadband && !mods.usingEquipmentTruckMod)
       || (!separateWaistPlaycalls && !mods.usingEquipmentTruckMod && stockPlaycall(element))
+      || (slotOf(element)==='MouthWear'&&positionGroup(position)==='OL'&&isHangingMouthpiece(element.itemAssetName))
+      || specterItem(element.itemAssetName)?.curry
+      || specterItem(element.itemAssetName)?.manualOnly
+      || /^GearSpats_AEA_|^Gear_JerseyStyle_Ace(?:PeekUntucked|Roll54)$/i.test(element.itemAssetName??'')
+      || (item&&['shortElbowSupport','nikeProCombatShort'].includes(item.poolCategory)&&!['OL','DT','EDGE','DL','LEDGE','REDGE'].includes(positionGroup(position)))
       || !canCopyDonorAsset(element.itemAssetName,mods)
+      || !elbowTeeAllowed(element.itemAssetName,position)
       || !premiumJewelryAllowed(element.itemAssetName,overall)
       || (element.itemAssetName===ACE_MID_LENGTH_CUTOFF&&!isMidLengthCutoffPosition(position))
       || (item&&(item.tattoo&&!item.verifiedPlacement||!item.slots.includes(slotOf(element))));
@@ -863,7 +896,7 @@ export function patchFreshmanEquipment(playerRecords, visualsRecords, visualsTab
     const facePaint = targetVisuals.loadouts.map((loadout,index)=>{
       const asset=loadout.loadoutElements.find(element=>slotOf(element)==='FacePaint')?.itemAssetName;
       const origin=Object.entries({vanilla:vanillaChanges,unlocked:unlockedChanges,raw:rawChanges,eljax:equipmentTruckChanges,ace:aceChanges}).find(([,changes])=>changes.some(change=>change.slots.includes('FacePaint')&&change.newItem===asset))?.[0];
-      return {loadout:index,asset,source:origin?({vanilla:'CFB 27 Equipment Pool',unlocked:'Unlocked Equipment Pool',raw:'RAW Accessories Equipment Pool',eljax:'Equipment Truck Pool',ace:'Ace’s Equipment Additions'})[origin]:'Copied from donor',...(origin?{origin}:{})};
+      return {loadout:index,asset,source:origin?({vanilla:'CFB 27 Equipment Pool',unlocked:'Unlocked Equipment Pool',raw:'RAW Accessories Equipment Pool',eljax:'Equipment Truck Pool',ace:'Ace Equipment Additions'})[origin]:'Copied from donor',...(origin?{origin}:{})};
     });
     const newRawData = JSON.stringify(targetVisuals.parsed);
     cleatUsage.update(targetVisuals.loadouts);

@@ -192,9 +192,9 @@ function organizeMouthpieceEditor(dialog,root,copyNodes){
   const application=equipmentSettingsCard('Application', '', [enabled,limits]);
   const styles=document.createElement('div');styles.className='mouthpiece-style-grid';styles.append(...['standard','pacifier','hanging'].map(field));
   const total=document.createElement('div');total.className='percentage-total global-style-total';total.innerHTML='<strong aria-live="polite"></strong><button type="button" class="button secondary">Normalize to 100%</button>';
-  const styleCard=equipmentSettingsCard('Style Mix','Of the mouthpieces added or rerolled, choose the share of each style. These three values must total 100%. Standard and Pacifier cannot be worn with a balaclava.',[styles,total]);
+  const styleCard=equipmentSettingsCard('Style Mix','Of the mouthpieces added or rerolled, choose the share of each style. These three values must total 100%. Offensive linemen use Standard and Pacifier only. Both require an uncovered mouth.',[styles,total]);
   grid.remove();global.append(application,styleCard);
-  total.querySelector('button').onclick=()=>{for(const group of equipmentPassGroups)balanceWholeInputs(['standard','pacifier','hanging'].map(style=>read('mouthpiece-'+group.replace('/','-')+'-'+style)));read('mouthpiece-positions-json').dispatchEvent(new Event('input',{bubbles:true}));};
+  total.querySelector('button').onclick=()=>{for(const group of equipmentPassGroups)balanceWholeInputs((group==='OL'?['standard','pacifier']:['standard','pacifier','hanging']).map(style=>read('mouthpiece-'+group.replace('/','-')+'-'+style)));read('mouthpiece-positions-json').dispatchEvent(new Event('input',{bubbles:true}));};
   const syncGlobal=global.sync;global.sync=()=>{
     syncGlobal();const custom=mode.value==='custom';styleCard.hidden=!custom;
     const count=equipmentPassGroups.filter(g=>read('mouthpiece-enabled-'+g.replace('/','-')).checked).length;

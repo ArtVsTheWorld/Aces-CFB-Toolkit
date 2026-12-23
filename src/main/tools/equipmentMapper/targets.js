@@ -3,7 +3,7 @@ import MapperEditor from '../../../shared/mapperEditor.cjs';
 import {randomUUID} from 'node:crypto';
 import {saveFingerprint} from '../jersey/planStore.js';
 import {normalizeMapperRules,sameColorFamily} from './core.js';
-import {expandMapperRules,mapperRuleMatches,validateMapperSelections} from './rules.js';
+import {handMatches,expandMapperRules,mapperRuleMatches,validateMapperSelections} from './rules.js';
 import {displayPosition} from '../../../shared/localization.js';
 import {equipmentModContext} from '../equipment/catalog.js';
 
@@ -41,14 +41,15 @@ export function queryMapperTargets({savePath,sessionId,fingerprint,rule,query=''
     if(/unavailable.*catalog/.test(error.message))throw Error('Select available catalog items before choosing players. '+error.message);
     throw error;
   }
-  const key=JSON.stringify([parts.map(part=>[part.action,part.sourceId,part.replacementId,part.matchMode]),MapperEditor.conditions(normalized),normalized.wearingOperator??'all']);
+  const key=JSON.stringify([normalized.qbHand,parts.map(part=>[part.action,part.sourceId,part.replacementId,part.matchMode]),MapperEditor.conditions(normalized),normalized.wearingOperator??'all']);
   if(!source.matches.has(key)){
     const rows=new Set();let unreadable=0;
     const modContext=equipmentModContext(source.library.mods),colorsMatch=(asset,other)=>sameColorFamily(asset,other,modContext);
     for(const player of source.players){
       try{
         const raw=JSON.parse(player.rawData);if(!Array.isArray(raw?.loadouts))throw Error();
-        if(mapperRuleMatches(raw,parts,items,source.library.resolution??{},colorsMatch))rows.add(player.row);
+        const scoped=parts.filter(part=>handMatches(player,part));
+        if(scoped.length&&mapperRuleMatches(raw,scoped,items,source.library.resolution??{},colorsMatch))rows.add(player.row);
       }catch{unreadable++;}
     }
     source.matches.set(key,{rows,unreadable});while(source.matches.size>8)source.matches.delete(source.matches.keys().next().value);

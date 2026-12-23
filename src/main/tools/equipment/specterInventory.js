@@ -26,6 +26,153 @@ const item = (itemName, displayName, category, slot, pending, baseHelmet) => Obj
   ...(pending?{specterPending:true,displayOnly:true}:{}), ...(baseHelmet?{baseHelmet}:{})
 });
 export const SPECTER_ITEMS = Object.freeze([
+  ...[
+  {
+    "itemName": "GearHelmet_Speed_Flex_Shoc",
+    "displayName": "Riddell SpeedFlex Shoc Visor",
+    "itemId": 56434001,
+    "slots": [
+      "HeadWear"
+    ],
+    "origin": "specter",
+    "category": "Helmet",
+    "tags": [],
+    "manualOnly": true,
+    "baseHelmet": "GearHelmet_Speed_Flex"
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_Black",
+    "displayName": "Curry Mouthpiece Black",
+    "itemId": 56434023,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_Clear",
+    "displayName": "Curry Mouthpiece Clear",
+    "itemId": 56434028,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_LightBlue",
+    "displayName": "Curry Mouthpiece Light Blue",
+    "itemId": 56434025,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_Lime",
+    "displayName": "Curry Mouthpiece Lime",
+    "itemId": 56434026,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_Pink",
+    "displayName": "Curry Mouthpiece Pink",
+    "itemId": 56434024,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_SecondaryColor",
+    "displayName": "Curry Mouthpiece Secondary Color",
+    "itemId": 56434022,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_TeamColor",
+    "displayName": "Curry Mouthpiece Team Color",
+    "itemId": 56434021,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_TieDye",
+    "displayName": "Curry Mouthpiece Tie Dye",
+    "itemId": 56434027,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "GearMouthpiece_SpecterCurry_White",
+    "displayName": "Curry Mouthpiece White",
+    "itemId": 56434020,
+    "slots": [
+      "MouthWear"
+    ],
+    "origin": "specter",
+    "category": "Mouthpiece",
+    "tags": [],
+    "curry": true
+  },
+  {
+    "itemName": "gearvisor_visoroakley_strongmirror",
+    "displayName": "Oakley Clear Mirror Strong",
+    "itemId": 56434031,
+    "slots": [
+      "Visor"
+    ],
+    "origin": "specter",
+    "category": "Visor",
+    "tags": [],
+    "manualOnly": true
+  },
+  {
+    "itemName": "gearvisor_visorstrongmirror",
+    "displayName": "Clear Mirror Strong",
+    "itemId": 56434030,
+    "slots": [
+      "Visor"
+    ],
+    "origin": "specter",
+    "category": "Visor",
+    "tags": [],
+    "manualOnly": true
+  }
+].map(Object.freeze),
   ...helmets.map(([asset,name,base,pending])=>item(asset,name,'Helmet','HeadWear',pending,base)),
   ...visors.map(([asset,name,pending])=>item(asset,name,'Visor','Visor',pending)),
   ...chinGear.map(([asset,name])=>item(asset,name,'Mouthpiece',null,true))

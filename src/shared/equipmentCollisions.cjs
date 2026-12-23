@@ -8,14 +8,14 @@
       {key:'eljax', name:'GameDay Gear', label:'Handwarmer Standard Logo'}
     ]
   }]);
-  const aceVersion='1.90';
-  const dependencyMessage="Ace’s Equipment Additions requires CFB27 Unlocked 1.0+. Give Equipment Additions higher priority than Unlocked (and Real CFB Player Tattoos if you use it) in the mod manager.";
+  const aceVersion='2.35';
+  const dependencyMessage="Ace Equipment Additions requires CFB27 Unlocked 1.01+. Give Equipment Additions higher priority than Unlocked (and Real CFB Player Tattoos if you use it) in the mod manager.";
   const aceHelp=`Includes the full v${aceVersion} catalog. ${dependencyMessage}`;
-  const aceQaAsset=value=>typeof value==='string'&&/(?:^|:)\b(?:ace_compact_pads|geararmSleeve_ace_relaxed_[a-z]+|gearvisor_ace_challengerxl|facemarks_ace_restrepocross|facegear_ace_skullcap_[a-z]+|ace_low_profile_pads|facemarks_ace_castellanos|elbowgear_ace_fulllogo_[a-z]+|gearneckpad_ace_np_[a-z0-9_]+|geararmsleeve_ace_(?:doubleSleeve|shortest)_[a-z_]+|facemarks_ace_nosetape_[a-z0-9_]+|backplate_ace_xenithwhite|gear_socks_ace_lowlogosweatbands(?:_[a-z]+)?|(?:guardiancap|facegear)_ace_teamlogoheadband_[a-z]+|calfgear_ace_thinband_white|gearkneebrace_ace_thincalfband_[a-z]+|gearlegbase_ace_calfsleeves_[a-z]+|gearwrist_ace_wristbanddetached_[a-z]+|gear_socks_ace_veryhighscrunched|waist_ace_longpantsstrings)$/i.test(value);
-  const specterVersion='1.13.4';
+  const aceQaAsset=value=>typeof value==='string'&&/(?:^|:)\b(?:backplate_ace_nxtrnd|elbowgear_(?:ace_doublebands|aeapro_|aeasupp)_[a-z]+|facegear_ace_brandheadband_[a-z]+|geararmsleeve_ace_teamshooter_[a-z]+|gearspats_aea_[a-z_]+|gear_jerseystyle_ace(?:peekuntucked|roll54)|gear_undershirt_ace_(?:elbow|halfjamo)_[a-z]+|thighpad_ace_splitlogo|ace_compact_pads|geararmSleeve_ace_relaxed_[a-z]+|gearvisor_ace_challengerxl|facemarks_ace_restrepocross|facegear_ace_(?:skullcap|teamcap|bandana)_[a-z]+|gearwrist_glovetapedlarge_(?:teamcolor|secondarycolor)|ace_low_profile_pads|facemarks_ace_castellanos|elbowgear_ace_fulllogo_[a-z]+|gearneckpad_ace_np_[a-z0-9_]+|geararmsleeve_ace_(?:doubleSleeve|shortest)_[a-z_]+|facemarks_ace_nosetape_[a-z0-9_]+|backplate_ace_xenithwhite|gear_socks_ace_lowlogosweatbands(?:_[a-z]+)?|(?:guardiancap|facegear)_ace_teamlogoheadband_[a-z]+|calfgear_ace_thinband_white|gearkneebrace_ace_thincalfband_[a-z]+|gearlegbase_ace_calfsleeves_[a-z]+|gearwrist_ace_wristbanddetached_[a-z]+|gear_socks_ace_veryhighscrunched|waist_ace_longpantsstrings)$/i.test(value);
+  const specterVersion='1.14.2';
   const specterHelp=`Verified with Specter’s Helmets & Visors v${specterVersion}. Some styles are still being checked in-game.`;
   function validateAce(ace,unlocked){
-    if(ace!==undefined&&typeof ace!=='boolean')throw Error('Choose Ace’s Equipment Additions using its checkbox.');
+    if(ace!==undefined&&typeof ace!=='boolean')throw Error('Choose Ace Equipment Additions using its checkbox.');
     if(ace&&unlocked!==true)throw Error(dependencyMessage);
     return ace===true;
   }

@@ -106,7 +106,7 @@ test('a barless Axiom assignment fills an empty visor slot but asks before repla
 });
 test('close helmet pairings preserve the mask design and fall back only when the result is predictable',()=>{
  const from='GearHelmet_SchuttF7',to='GearHelmet_SchuttF7Pro',oldMask='GearFaceMask_F73BarRB';
- const exact='GearFaceMask_F7Pro3BarRB',fallback='GearFaceMask_F7Pro2Bar',alternate='GearFaceMask_F7Pro3BarLB';
+ const exact='GearFaceMask_F7Pro3BarLB',fallback='GearFaceMask_F7Pro2Bar',alternate='GearFaceMask_F7Pro3BarRB';
  const rules=[{action:'replace',sourceId:id('HeadWear',from),replacementId:id('HeadWear',to),matchMode:'asset',scope:'all'}];
  const players=[player(1,[e('HeadWear',from),e('FaceMask',oldMask)]),player(2,[e('HeadWear',from),e('FaceMask','GearFaceMask_F7RobotJagged')])];
  const plan=masks=>{
@@ -120,7 +120,8 @@ test('close helmet pairings preserve the mask design and fall back only when the
  assert.equal(close.changes[1].edits.length,1);
  assert.equal(asset(close.changes[1].newRawData,'FaceMask'),'GearFaceMask_F7RobotJagged');
  assert.equal(asset(plan([fallback]).changes[0].newRawData,'FaceMask'),fallback);
- assert.deepEqual(plan([fallback,alternate]).compatibilityWarnings.map(w=>w.row),[1]);
+ // Unlocked reuses the alternate for the Garrett custom. It is no longer a competing 3 Bar style.
+ assert.equal(asset(plan([fallback,alternate]).changes[0].newRawData,'FaceMask'),fallback);
 });
 test('AEA 1.71 automatically fits the visible 3 Bar RB instead of the Myles Garrett Custom',()=>{
  const from='GearHelmet_SchuttF7',to='GearHelmet_SchuttF7Pro',oldMask='GearFaceMask_F73BarRB';

@@ -9,13 +9,15 @@ import {ACE_LEG_TATTOO_SLOTS,aceColorFamily,isAceLegTattoo} from '../equipment/a
 import {isRecolorableTowel,sameTowelStyle,towelTheme} from '../equipment/towelColors.js';
 import {mapperLibrary,mapperBrandLabel,mapperDigest as digest,resolveMapperSlot,mapperElements,mapperContext,mapperRuleLoadouts,mapperTattooItem} from './library.js';
 export {mapperLibrary} from './library.js';
-import {countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
+import {handMatches,countMapperAllocationChanges,expandMapperRules,mapperMatches,mapperRuleCaps,mapperWearingMatches,mapperCategoryAssignments,validateMapperSelections} from './rules.js';
 import {AXIOM_VISOR_REASON,conflictingFacemask,facemaskFitsHelmet,facemaskPositionAllowed,helmetModel,OAKLEY_CLEAR_VISOR,requiresAxiomVisor} from '../equipment/core/helmets.js';
 const clone=value=>structuredClone(value);
 const active=asset=>asset&&!/(?:^|_)none$/i.test(asset)&&asset!=='FaceGear_BalaclavaNone';
 const itemAt=(elements,slot)=>elements.find(item=>item?.slotType===slot);
 const scopeIndexes=new WeakMap();
-const inScope=(player,rule)=>{if(!scopeIndexes.has(rule))scopeIndexes.set(rule,{teams:new Set(rule.teams??[]),positions:new Set(rule.positions??[]),rows:new Set((rule.playerRows??[]).map(Number))});const s=scopeIndexes.get(rule);return(!s.teams.size||s.teams.has(player.team))&&(!s.positions.size||s.positions.has(player.position))&&(!s.rows.size||s.rows.has(player.row));};
+const inScope=(player,rule)=>{
+  if(!handMatches(player,rule))return false;
+  if(!scopeIndexes.has(rule))scopeIndexes.set(rule,{teams:new Set(rule.teams??[]),positions:new Set(rule.positions??[]),rows:new Set((rule.playerRows??[]).map(Number))});const s=scopeIndexes.get(rule);return(!s.teams.size||s.teams.has(player.team))&&(!s.positions.size||s.positions.has(player.position))&&(!s.rows.size||s.rows.has(player.row));};
 
 function compatible(elements,changedSlots,player,originalElements,options={},requestedSlots=changedSlots){
   const get=slot=>itemAt(elements,slot)?.itemAssetName;
@@ -91,16 +93,23 @@ export function buildMapperPreview(players,library,inputRules){
   const colorsMatch=(asset,other)=>sameColorFamily(asset,other,modContext);
   const bySlotAsset=new Map(library.items.map(item=>[item.slot+'|'+item.asset,item]));
   for(const [index,rule] of originalRules.entries()){
+    if(rule.qbHand&&(!['dominant','nonDominant'].includes(rule.qbHand)||!rule.pairSides||! /^(Left|Right)(Arm|Elbow|Wrist|Hand)Wear$/.test(items.get(rule.replacementId)?.slot)))throw Error('Choose paired arm gear for QB handedness.');
     validateMapperSelections(rule,rules.filter(part=>part.reportRule===index+1),items);
     for(const [key,field]of [['teams','team'],['positions','position'],['playerRows','row']])if(rule[key]?.some(value=>!players.some(player=>String(player[field])===String(value))))throw new Error('A selected team, position, or player is no longer available. Review the mapping targets.');
     if(rule.playerRows?.length&&(!Array.isArray(rule.playerIdentities)||rule.playerRows.some(row=>!rule.playerIdentities.some(identity=>Number(identity.row)===Number(row)&&players.some(player=>player.row===Number(row)&&player.player===identity.player&&player.team===identity.team)))))throw new Error('Selected player identities changed. Reselect players before using this mapping in another save.');
   }
   const ruleIndexes=new Map(rules.map((rule,index)=>[rule,index]));
-  function mapPlayer(player,activeRules,categoryAssignments){
+  function mapPlayer(player,activeRules,categoryAssignments,staging=false){
     let raw;try{raw=JSON.parse(player.rawData);}catch{return {problem:'Target equipment cannot be read. Narrow the scope or repair the original data before mapping.'};}
     if(!Array.isArray(raw?.loadouts)){return {problem:'Target equipment has no valid loadout array.'};}
     const originalRaw=clone(raw),audits=[],touched=new Set(),failure=[],outfitWarnings=[],claims=new Map(),palettes=new Map(),playerCounts=originalRules.map(()=>({matched:0,changed:0}));
+    let input=originalRaw,lastRule;
     for(const rule of activeRules){
+      if(lastRule!==rule.reportRule){
+        if(lastRule!==undefined)input=clone(raw);
+        lastRule=rule.reportRule;
+        palettes.clear();
+      }
       const ruleIndex=ruleIndexes.get(rule);
       if(categoryAssignments.has(rule)&&!categoryAssignments.get(rule).has(player.row)){
         if(rule.additionalAssignments?.length)failure.push(`Mapping ${rule.reportRule}: could not assign the full bundle.`);
@@ -116,12 +125,11 @@ export function buildMapperPreview(players,library,inputRules){
       if(mapperTattooItem(replacement)&&applicable.length>1){failure.push('Multiple tattoo layers cannot be safely mapped.');continue;}
       for(const loadout of applicable){
         const loadoutIndex=raw.loadouts.indexOf(loadout);
-        if(!mapperWearingMatches(originalRaw,originalRaw.loadouts[loadoutIndex]??loadout,rule,items,resolution,colorsMatch))continue;
+        if(!mapperWearingMatches(input,input.loadouts[loadoutIndex]??loadout,rule,items,resolution,colorsMatch))continue;
         const elements=loadout.loadoutElements;
         if(elements.some(element=>!element||typeof element!=='object')){failure.push('Target equipment contains malformed slot entries.');continue;}
-        // Every source matches the original outfit, just like frequency
-        // allocation. One mapping must not manufacture another rule's source.
-        const resolved=mapperElements(originalRaw.loadouts[loadoutIndex]?.loadoutElements??[],resolution);
+        // Both halves of a paired rule see the same input.
+        const resolved=mapperElements(input.loadouts[loadoutIndex]?.loadoutElements??[],resolution);
         const matches=rule.action==='copy'?[replacement.slot]:mapperMatches(resolved,source,rule,resolution,colorsMatch);
         for(const matchedSlot of matches){
           playerCounts[rule.reportRule-1].matched++;
@@ -170,7 +178,7 @@ export function buildMapperPreview(players,library,inputRules){
           for(const [dependent,element]of Object.entries(chosen.context))proposals.push([dependent,element]);
           for(const [targetSlot,proposal]of proposals){
             const claimKey=`${loadoutIndex}|${targetSlot}`,claim=claims.get(claimKey);
-            if(claim&&!isDeepStrictEqual(claim.proposal,proposal)){
+            if(claim&&claim.rule===rule.reportRule&&!isDeepStrictEqual(claim.proposal,proposal)){
               failure.push(`Mappings ${claim.rule} and ${rule.reportRule} assign different equipment to ${targetSlot.replace(/([a-z])([A-Z])/g,'$1 $2')}. Choose one assignment or separate their player filters.`);
               continue;
             }
@@ -182,11 +190,33 @@ export function buildMapperPreview(players,library,inputRules){
         }
       }
     }
-    if(!claims.size&&!failure.length)return {playerCounts};
+    // A later rule can undo an earlier one. Ignore order-only changes and
+    // empty placeholders when no equipment remains in the original slot.
+    if(!staging&&activeRules.length>1){
+      for(const key of touched){
+        const [index,slot]=key.split('|');
+        const elements=raw.loadouts[index].loadoutElements;
+        const original=originalRaw.loadouts[index].loadoutElements;
+        const inSlot=e=>resolveMapperSlot(e,resolution)===slot;
+        const before=original.find(inSlot),after=elements.find(inSlot);
+        if(!isDeepStrictEqual(before,after)&&!(before===undefined&&MapperEditor.emptyAsset(after?.itemAssetName,slot)))continue;
+        touched.delete(key);
+        if(after)elements.splice(elements.indexOf(after),1);
+        if(before)elements.splice(original.indexOf(before),0,clone(before));
+        for(let i=audits.length-1;i>=0;i--){
+          const edit=audits[i];
+          if(edit.loadout===Number(index)&&edit.slot===slot){
+            playerCounts[edit.rule-1].changed--;
+            audits.splice(i,1);
+          }
+        }
+      }
+    }
+    if(!touched.size&&!failure.length)return {playerCounts};
     if(player.shared)failure.push('This player shares CharacterVisuals with another player. No shared row will be changed.');
     for(const [index,loadout]of (raw.loadouts??[]).entries()){
       const slots=[...touched].filter(key=>key.startsWith(`${index}|`)).map(key=>key.split('|')[1]);
-      if(slots.length){
+      if(!staging&&slots.length){
         // Claims include explicit no-op assignments, which still lock the slot.
         const requestedSlots=[...claims.keys()].filter(key=>key.startsWith(`${index}|`)).map(key=>key.split('|')[1]);
         const issue=compatible(mapperElements(loadout.loadoutElements,resolution),slots,player,mapperElements(originalRaw.loadouts[index]?.loadoutElements??[],resolution),modContext,requestedSlots);
@@ -214,26 +244,48 @@ export function buildMapperPreview(players,library,inputRules){
     return {playerCounts,change,warning};
   }
 
-  const cappedCategories=rules.filter(rule=>rule.frequency>0&&rule.frequency<100&&items.get(rule.replacementId)?.categorySelection);
-  const scopedCategories=cappedCategories.length?mapperRuleCaps(players,rules.map(rule=>({...rule,frequency:100})),items,resolution,inScope,colorsMatch).matches:null;
-  // Keep the same category candidate in the frequency check and in Preview.
-  // This matters when its color or asset is already present on the player.
-  const fixedCategories=scopedCategories?mapperCategoryAssignments(players,cappedCategories,items,scopedCategories,resolution,colorsMatch,modContext):new Map();
   const alreadyWearing=new Set(),preflightProblems=new Map();
-  const {selections,matches,allocations}=mapperRuleCaps(players,rules,items,resolution,inScope,colorsMatch,(player,parts)=>{
-    const mapped=mapPlayer(player,parts,fixedCategories);
-    if(mapped.problem)preflightProblems.set(player.row,{row:player.row,player:player.player,team:player.team,reason:mapped.problem});
-    else if(!mapped.change)alreadyWearing.add(player.row);
-    return Boolean(mapped.change);
-  });
-  const assignments=mapperCategoryAssignments(players,rules,items,selections,resolution,colorsMatch,modContext);
-  // Balance selected category styles where that still changes every selected
-  // outfit. Keep the verified preflight picks if balancing would restore a no-op.
-  for(const number of new Set(cappedCategories.map(rule=>rule.reportRule))){
-    const parts=rules.filter(rule=>rule.reportRule===number),selected=selections.get(number);
-    if(players.some(player=>selected.has(player.row)&&!mapPlayer(player,parts,assignments).change)){
-      for(const part of parts)if(fixedCategories.has(part))assignments.set(part,fixedCategories.get(part));
+  const selections=new Map(),matches=new Map(),assignments=new Map(),allocations=[];
+  let staged=players;
+  // Allocate each rule against the outfit produced by earlier rules. Replay
+  // the plan on the original records below to audit the final outfit once.
+  for(const number of new Set(rules.map(rule=>rule.reportRule))){
+    const batch=rules.filter(rule=>rule.reportRule===number);
+    const plan=allocate(batch,staged);
+    selections.set(number,plan.selections.get(number));
+    matches.set(number,plan.matches.get(number));
+    allocations.push(...plan.allocations);
+    for(const [part,picks] of plan.assignments)assignments.set(part,picks);
+    if(number===originalRules.length)break;
+    staged=staged.map(player=>{
+      if(!selections.get(number).has(player.row))return player;
+      const result=mapPlayer(player,batch.filter(part=>inScope(player,part)),assignments,true);
+      return result.change?{...player,rawData:result.change.newRawData}:player;
+    });
+  }
+  function allocate(batch,staged){
+    const cappedCategories=batch.filter(rule=>rule.frequency>0&&rule.frequency<100&&items.get(rule.replacementId)?.categorySelection);
+    const scopedCategories=cappedCategories.length?mapperRuleCaps(staged,batch.map(rule=>({...rule,frequency:100})),items,resolution,inScope,colorsMatch).matches:null;
+    // Keep the same category candidate in the frequency check and in Preview.
+    // This matters when its color or asset is already present on the player.
+    const fixedCategories=scopedCategories?mapperCategoryAssignments(staged,cappedCategories,items,scopedCategories,resolution,colorsMatch,modContext):new Map();
+
+    const {selections,matches,allocations}=mapperRuleCaps(staged,batch,items,resolution,inScope,colorsMatch,(player,parts)=>{
+      const mapped=mapPlayer(player,parts.filter(part=>inScope(player,part)),fixedCategories);
+      if(mapped.problem)preflightProblems.set(player.row,{row:player.row,player:player.player,team:player.team,reason:mapped.problem});
+      else if(!mapped.change)alreadyWearing.add(player.row);
+      return Boolean(mapped.change);
+    });
+    const assignments=mapperCategoryAssignments(staged,batch,items,selections,resolution,colorsMatch,modContext);
+    // Balance selected category styles where that still changes every selected
+    // outfit. Keep the verified preflight picks if balancing would restore a no-op.
+    for(const number of new Set(cappedCategories.map(rule=>rule.reportRule))){
+      const parts=batch.filter(rule=>rule.reportRule===number),selected=selections.get(number);
+      if(staged.some(player=>selected.has(player.row)&&!mapPlayer(player,parts.filter(part=>inScope(player,part)),assignments).change)){
+        for(const part of parts)if(fixedCategories.has(part))assignments.set(part,fixedCategories.get(part));
+      }
     }
+    return {selections,matches,allocations,assignments};
   }
   const visited=new Set();
   for(const player of players){

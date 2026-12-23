@@ -1,3 +1,4 @@
+import {elbowTeeAllowed} from './armFit.js';
 import { isCutoffPants, isMidLengthCutoffPosition, isLowestJerseyPosition, ACE_MID_LENGTH_CUTOFF, STANDARD_LOWEST_JERSEYS, cutoffPantsConflict, cutoffTowelConflict, KNEE_BRACE_SLOTS, CUTOFF_KNEE_BRACE_CONFLICT, isCutoffKneeBrace, stockSleevelessConflict, STOCK_SLEEVELESS_CONFLICT } from "./uniformCompatibility.js";
 import { canGenerateItem, equipmentItem, equipmentSemantics, equipmentDisplayName, equipmentTags } from "../catalog.js";
 import { armAccessoryRestrictions, sleeveUndershirtConflict, relaxedTeeJerseyConflict, relaxedTeeNeckwearConflict, equippedMask, isMaskOrBalaclava, isHangingMouthpiece } from "./compatibility.js";
@@ -14,6 +15,9 @@ const HIGH_ROLL_JERSEYS = new Set([
 
 export function generatedItemConflict(elements, item, slots = item.slots, position = "", options={}) {
   if (!canGenerateItem(item)) return "Item is not eligible for pool generation";
+  if(slots.includes('MouthWear')&&/^(OL|LT|LG|C|RG|RT)$/i.test(position)&&isHangingMouthpiece(item.itemName))return 'Offensive linemen use non-hanging mouthpieces';
+  if(/^ElbowGear_aea(?:pro|supp)_/i.test(item.itemName)&&!/^(OL|LT|LG|C|RG|RT|DL|DT|LE|RE|DE|EDGE|LEDG|REDG|LEDGE|REDGE)$/i.test(position))return 'This elbow support is for offensive and defensive linemen';
+  if(!elbowTeeAllowed(item.itemName,position))return 'Logo Elbow Tees are for wide receivers and defensive backs only';
   const semantic = item.semantic;
   const proposed=elements.filter(element=>!slots.includes(element.slotType)).concat(slots.map(slotType=>({slotType,itemAssetName:item.itemName})));
   const jersey = get(proposed, 'OuterShirt');
@@ -93,6 +97,7 @@ export function generatedItemConflict(elements, item, slots = item.slots, positi
 // Pool-only targeting must not restrict deliberate Equipment Mapper edits.
 export function allowedPoolPosition(item, position){
   if(!item)return false;const p=String(position).toUpperCase();
+  if(!elbowTeeAllowed(item.itemName,p))return false;
   if(item.itemName===ACE_MID_LENGTH_CUTOFF&&!isMidLengthCutoffPosition(p))return false;
   if(STANDARD_LOWEST_JERSEYS.includes(item.itemName)&&!isLowestJerseyPosition(p))return false;
   if(item.allowedPositions&&!item.allowedPositions.includes(p))return false;

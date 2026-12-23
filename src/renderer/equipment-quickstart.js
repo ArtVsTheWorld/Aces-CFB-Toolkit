@@ -1,6 +1,6 @@
 const QUICKSTART_MOD_CHOICES = Object.freeze([
   ['unlocked','quickstart-unlocked','Unlocked','Adds Unlocked accessories and fit corrections, including team accessory colors and matching tape.'],
-  ['ace','quickstart-ace','Ace’s Equipment Additions','Adds compatible gear from Ace’s Equipment Additions. Requires Unlocked v1.0+.'],
+  ['ace','quickstart-ace','Ace Equipment Additions','Adds compatible gear from Ace Equipment Additions. Requires Unlocked v1.01+.'],
   ['specter','quickstart-specter-pool','Specter’s Helmets & Visors','Adds compatible Specter helmets and expands the styles for new visors.'],
 ]);
 

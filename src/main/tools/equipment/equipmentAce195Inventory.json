@@ -1,0 +1,180 @@
+{
+  "source": {
+    "file": "Ace Equipment Additions 1.95.1.mod",
+    "sha256": "d57ff0ffb11750bee74697411c9656416d864fd7c69137d9fa6f006c0d33e8e6"
+  },
+  "items": [
+    {
+      "itemName": "FaceGear_Ace_Bandana_Black",
+      "displayName": "Paisley Bandana Black",
+      "origin": "ace",
+      "category": "Paisley Bandanas",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045918,
+      "requiresAceQa": true,
+      "poolCategory": "paisleyBandanas",
+      "colorFamily": "paisleyBandanas",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_Bandana_Primary",
+      "displayName": "Paisley Bandana Primary",
+      "origin": "ace",
+      "category": "Paisley Bandanas",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045920,
+      "requiresAceQa": true,
+      "poolCategory": "paisleyBandanas",
+      "colorFamily": "paisleyBandanas",
+      "themeColors": [
+        "primary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_Bandana_Secondary",
+      "displayName": "Paisley Bandana Secondary",
+      "origin": "ace",
+      "category": "Paisley Bandanas",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045921,
+      "requiresAceQa": true,
+      "poolCategory": "paisleyBandanas",
+      "colorFamily": "paisleyBandanas",
+      "themeColors": [
+        "secondary"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_Bandana_White",
+      "displayName": "Paisley Bandana White",
+      "origin": "ace",
+      "category": "Paisley Bandanas",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045919,
+      "requiresAceQa": true,
+      "poolCategory": "paisleyBandanas",
+      "colorFamily": "paisleyBandanas",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_TeamCap_Black",
+      "displayName": "Team Brand Skull Cap Black",
+      "origin": "ace",
+      "category": "Team Brand Skull Caps",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045912,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandSkullCaps",
+      "colorFamily": "teamBrandSkullCaps",
+      "themeColors": [
+        "black"
+      ]
+    },
+    {
+      "itemName": "FaceGear_Ace_TeamCap_White",
+      "displayName": "Team Brand Skull Cap White",
+      "origin": "ace",
+      "category": "Team Brand Skull Caps",
+      "slots": [
+        "FaceWear",
+        "NeckWear"
+      ],
+      "menuSlots": [
+        128,
+        140
+      ],
+      "itemId": 41045913,
+      "requiresAceQa": true,
+      "poolCategory": "teamBrandSkullCaps",
+      "colorFamily": "teamBrandSkullCaps",
+      "themeColors": [
+        "white"
+      ]
+    },
+    {
+      "itemName": "GearWrist_gloveTapedLarge_SecondaryColor",
+      "displayName": "Glove Taped Large Secondary",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 41045911,
+      "requiresAceQa": true,
+      "colorFamily": "largeGloveTape",
+      "themeColors": [
+        "secondary"
+      ],
+      "tags": [
+        "GearWrist_Tape"
+      ]
+    },
+    {
+      "itemName": "GearWrist_gloveTapedLarge_TeamColor",
+      "displayName": "Glove Taped Large Primary",
+      "origin": "ace",
+      "category": "Wrist Wear",
+      "slots": [
+        "LeftWristWear",
+        "RightWristWear"
+      ],
+      "menuSlots": [
+        120,
+        121
+      ],
+      "itemId": 41045910,
+      "requiresAceQa": true,
+      "colorFamily": "largeGloveTape",
+      "themeColors": [
+        "primary"
+      ],
+      "tags": [
+        "GearWrist_Tape"
+      ]
+    }
+  ]
+}

@@ -59,7 +59,7 @@ for (const frequency of [0, 25, 75, 100]) test(`added and rerolled mouthpieces u
     const beforeQB = visuals[2].RawData;
     const result = applyGlobalEquipmentFixes(players, visuals, 10, { unlockedMouthpieceFix: true, rerollExistingMouthpieces: true, brandedMouthpieceFrequency: frequency, allowRandomMouthpieceColors: colorful, seed: 123 });
     assert.equal(visuals[2].RawData, beforeQB); assert.equal(result.unlockedMouthpiecePlayersChanged, 0);
-    for (const entry of result.existingMouthpieceColorChanges) { const actual = equipmentItem(entry.newItem); assert.ok(actual); if ([0, 100].includes(frequency)) assert.equal(isBrandedMouthpiece(actual), frequency === 100); }
+    for (const entry of result.existingMouthpieceColorChanges) { const actual = equipmentItem(entry.newItem); assert.ok(actual); if ([0, 100].includes(frequency)) assert.equal(isBrandedMouthpiece(actual), entry.row !== 1 && frequency === 100); }
     const additions = Array.from({ length: 60 }, (_, row) => player(row)), emptyVisuals = additions.map(() => visual([item("MouthWear", "GearMouthpiece_None")]));
     const added = applyGlobalEquipmentFixes(additions, emptyVisuals, 10, { unlockedMouthpieceFix: true, brandedMouthpieceFrequency: frequency, seed: 17 });
     assert.ok(added.unlockedMouthpieceChanges.length); assert.ok(added.unlockedMouthpieceChanges.length <= 51);
